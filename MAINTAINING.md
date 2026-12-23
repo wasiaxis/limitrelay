@@ -3,7 +3,6 @@
 ## Each week
 - Label new issues (`bug`, `enhancement`, `good first issue`, `help wanted`) and answer them.
 - Review open pull requests: tests green, one subject, docs updated, no personal data.
-- Merge dependency updates once their tests pass.
 - Check the **Actions** tab and the **Security** tab for private reports.
 
 ## Reviewing a pull request safely
