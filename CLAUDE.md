@@ -1,6 +1,6 @@
 # LimitRelay
 
-Public MIT tool: AI coding limits in one place, and moving work to another AI when one runs out.
+Public Apache-2.0 tool: AI coding limits in one place, and moving work to another AI when one runs out.
 
 - All LimitRelay work, notes and history stay in this repo. Read `notes/HANDOFF.md` first and `notes/RESEARCH.md` before a feature.
 - Check what competitors do and what their users ask for, and offer more, before building.

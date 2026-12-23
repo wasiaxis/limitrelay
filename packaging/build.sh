@@ -36,7 +36,7 @@ Name: limitrelay
 Version: $version
 Release: 1
 Summary: AI coding limits under any CLI, with relay and account switching
-License: MIT
+License: Apache-2.0
 URL: https://github.com/wasiaxis/limitrelay
 BuildArch: noarch
 Requires: nodejs >= 18, python3

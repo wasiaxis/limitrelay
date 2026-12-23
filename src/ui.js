@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { current, SUPPORT } from './core.js';
 
 export const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
-export const COPYRIGHT = `© 2026 WasiAxis (Waseem Saleem Samejo) · MIT licence`;
+export const COPYRIGHT = `© 2026 WasiAxis (Waseem Saleem Samejo) · Apache 2.0 licence`;
 
 const colour = () => process.env.NO_COLOR === undefined && (process.stdout.isTTY || process.env.FORCE_COLOR);
 const paint = (code, text) => (colour() ? `\x1b[${code}m${text}\x1b[0m` : text);

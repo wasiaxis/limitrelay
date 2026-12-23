@@ -55,7 +55,7 @@ Automated tests must pass and a maintainer must approve. We aim to reply within 
 - No personal paths, keys or account data in code, tests or issues.
 - Say which operating systems you tried.
 
-See [Architecture](docs/architecture.md) for the layout. Contributions are accepted under the [MIT licence](LICENSE). Forks must follow the [branding rules](TRADEMARKS.md).
+See [Architecture](docs/architecture.md) for the layout. Contributions are accepted under the [Apache 2.0 licence](LICENSE). Forks must follow the [branding rules](TRADEMARKS.md).
 
 ## For maintainers
 

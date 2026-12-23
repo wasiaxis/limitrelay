@@ -1,6 +1,6 @@
 # Names and branding
 
-The source code is open under the [MIT licence](LICENSE). **The names and branding are not part of that licence.**
+The source code is open under the [Apache 2.0 licence](LICENSE). **The names and branding are not part of that licence.**
 
 "WasiAxis", "LimitRelay", the LimitRelay banner and any WasiAxis logo identify WasiAxis and its work. They are claimed as trademarks of WasiAxis.
 

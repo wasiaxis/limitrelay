@@ -113,7 +113,7 @@ Pull requests are welcome, and testing on your operating system helps as much as
 
 ## Licence
 
-[MIT](LICENSE) © 2026 WasiAxis (Waseem Saleem Samejo). The WasiAxis and LimitRelay names and branding are not covered by it: see [TRADEMARKS.md](TRADEMARKS.md).
+[Apache 2.0](LICENSE) © 2026 WasiAxis (Waseem Saleem Samejo). The WasiAxis and LimitRelay names and branding are not covered by it: see [TRADEMARKS.md](TRADEMARKS.md). Versions up to 0.2.1 were released under the MIT licence.
 
 ---
 
