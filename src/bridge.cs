@@ -52,6 +52,7 @@ namespace LimitRelay
         static IntPtr Console_;
         static List<string> Lines = new List<string>();
         static List<string> Details = new List<string>();
+        static List<string> More = new List<string>();
         static List<string[]> Keys = new List<string[]>(); // key, request, label
         static int Rows = 30, Cols = 100, Height = 28, Keep = 2, Wanted = 2;
         static bool Dirty = true, Overlay = false, IsConsole = false;
@@ -106,11 +107,11 @@ namespace LimitRelay
             Out(b.Append("\x1b\x38").ToString());
         }
 
-        static void ShowDetails()
+        static void ShowList(List<string> list)
         {
             var b = new StringBuilder("\x1b\x37");
             for (int i = 0; i < Height; i++)
-                b.Append("\x1b[" + (i + 1) + ";1H\x1b[0m\x1b[2K" + (i < Details.Count ? " " + Details[i] : ""));
+                b.Append("\x1b[" + (i + 1) + ";1H\x1b[0m\x1b[2K" + (i < list.Count ? " " + list[i] : ""));
             b.Append("\x1b[" + Height + ";1H\x1b[7m press any key to go back \x1b[0m\x1b\x38");
             Out(b.ToString());
         }
@@ -145,7 +146,7 @@ namespace LimitRelay
                         foreach (var k in Keys)
                         {
                             if (data.Length == 0 || k[0] != data.Substring(0, 1)) continue;
-                            if (k[0] == "d") { Overlay = true; ShowDetails(); return; }
+                            if (k[0] == "d" || k[0] == "m") { Overlay = true; ShowList(k[0] == "d" ? Details : More); return; }
                             File.WriteAllText(Request, k[1], new UTF8Encoding(false));
                         }
                     }
@@ -226,17 +227,18 @@ namespace LimitRelay
                     using (var p = Process.Start(info))
                     {
                         p.StandardInput.Close();
-                        var lines = new List<string>(); var details = new List<string>(); var keys = new List<string[]>();
+                        var lines = new List<string>(); var details = new List<string>(); var more = new List<string>(); var keys = new List<string[]>();
                         string row;
                         while ((row = p.StandardOutput.ReadLine()) != null)
                         {
                             string[] f = row.Split('\t');
                             if (f[0] == "L" && f.Length > 1) lines.Add(f[1]);
                             else if (f[0] == "D" && f.Length > 1) details.Add(f[1]);
+                            else if (f[0] == "M" && f.Length > 1) more.Add(f[1]);
                             else if (f[0] == "K" && f.Length > 3) keys.Add(new[] { f[1], f[2], f[3] });
                         }
                         p.WaitForExit();
-                        if (lines.Count > 0) lock (Lock) { Lines = lines; Details = details; Keys = keys; Dirty = true; }
+                        if (lines.Count > 0) lock (Lock) { Lines = lines; Details = details; More = more; Keys = keys; Dirty = true; }
                     }
                 }
                 catch (Exception) { }

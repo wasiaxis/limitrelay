@@ -27,6 +27,8 @@ flowchart LR
 | `src/insights.js` | Forecast and notifications |
 | `src/render.js`, `src/card.js` | Terminal output and the usage card |
 | `src/setup.js` | Reversible integrations |
+| `src/statusline.js` | Codex status line MCP server and footer UI |
+| `plugin/opencode/` | OpenCode sidebar and home-screen TUI plugin |
 | `hooks/register.tsx` | Claude Code panel |
 
 ## Where readings come from
@@ -37,6 +39,8 @@ flowchart LR
 | Codex | `codex app-server` |
 | Antigravity | `agy usage --json` and its status line input |
 | DeepSeek | The balance API, with your key |
+
+The native Codex status line also receives Codex's live snapshot with each draw. Both it and the OpenCode plugin fill in the other AIs from LimitRelay's cached rows, refreshed in the background; the OpenCode plugin asks again every 30 seconds.
 
 A number is shown only when the tool reported it. A window whose reset time has passed counts as empty.
 

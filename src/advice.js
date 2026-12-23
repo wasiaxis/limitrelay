@@ -41,7 +41,8 @@ export function report(t = now()) {
   }).filter(Boolean);
   if (!rows.length) return 'Nothing to report yet: the week fills in as you use your AIs.';
   const busiest = rows.filter((r) => r.window === '5-hour').sort((a, b) => b.total - a.total)[0];
+  const top = Math.max(22, ...rows.map((r) => r.title.length + 2));
   return ['Your last 7 days (oldest first, highest reading of each day)', '',
-    ...rows.map((r) => `  ${r.title.padEnd(22)}${r.window.padEnd(8)}${spark(r.days)}  peak ${String(Math.round(r.peak)).padStart(3)}%  ran high ${r.hits}×`),
+    ...rows.map((r) => `  ${r.title.padEnd(top)}${r.window.padEnd(8)}${spark(r.days)}  peak ${String(Math.round(r.peak)).padStart(3)}%  ran high ${r.hits}×`),
     '', ...(busiest ? [`Used most: ${busiest.title}`] : []), `"Ran high" means it passed ${config().crit}%.`].join('\n');
 }

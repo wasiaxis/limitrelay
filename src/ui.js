@@ -22,7 +22,7 @@ ${logo()}
   ${paint(1, `Welcome to LimitRelay ${VERSION}`)} ${paint(2, 'by WasiAxis')}
   ${paint(2, 'Your AI limits in sight, and your work never stops at one.')}
 
-  ${paint(36, '1')}  open a new terminal tab and start claude, codex, agy, opencode or gemini
+  ${paint(36, '1')}  open a new terminal tab and start claude, codex, agy, opencode, copilot, cursor-agent or qwen
   ${paint(36, '2')}  press ${paint(1, 'Ctrl+]')} to switch account or move your work
   ${paint(36, '3')}  run ${paint(1, 'limitrelay doctor')} if something looks off
 `;

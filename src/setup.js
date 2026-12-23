@@ -49,6 +49,94 @@ const agyDir = () => path.join(home(), '.gemini', 'antigravity-cli');
 const agyFile = () => path.join(agyDir(), 'settings.json');
 export const previousAgy = () => readJson(path.join(stateDir(), 'previous-agy-statusline.json'), {}).statusLine ?? null;
 
+// Codex's native footer statusline is a custom MCP server: ndjson JSON-RPC over stdio.
+const CODEX_SERVER = 'limitrelay-statusline';
+const quoteArg = (value) => `"${String(value).replace(/"/g, '""')}"`;
+function codex(args) {
+  const exe = which('codex');
+  if (!exe) return null;
+  const shell = /\.(cmd|bat)$/i.test(exe);
+  return spawnSync(shell ? `"${exe}"` : exe, shell ? args.map(quoteArg) : args, { encoding: 'utf8', timeout: 20000, windowsHide: true, shell });
+}
+function codexServer() {
+  const r = codex(['mcp', 'get', CODEX_SERVER, '--json']);
+  if (!r || r.status !== 0) return null;
+  try { return JSON.parse(r.stdout); } catch { return null; }
+}
+const codexOurs = (cfg) => {
+  const t = cfg?.transport;
+  const args = t?.args ?? [];
+  return t?.type === 'stdio' && args.some((a) => String(a).endsWith('limitrelay.js')) && args.includes('statusline') && args.includes('codex');
+};
+const codexWanted = () => [node, bin, 'statusline', 'codex'];
+
+/** Adds LimitRelay as a custom Codex status line provider; Codex picks it in /statusline. */
+function setupCodex(only) {
+  if (!which('codex')) return only ? 'Codex status line: codex is not installed.' : null;
+  const existing = codexServer();
+  if (existing && !codexOurs(existing)) return `Codex status line: skipped; an MCP server named ${CODEX_SERVER} already exists.`;
+  const [wantedCommand, ...wantedArgs] = codexWanted();
+  const transport = existing?.transport;
+  if (existing && transport?.command === wantedCommand && JSON.stringify(transport.args) === JSON.stringify(wantedArgs)) {
+    return 'Codex status line: already added. In Codex open /statusline and choose LimitRelay limits.';
+  }
+  if (existing) {
+    const removed = codex(['mcp', 'remove', CODEX_SERVER]);
+    if (!removed || removed.status !== 0) return 'Codex status line: could not update its MCP server.';
+  }
+  const added = codex(['mcp', 'add', CODEX_SERVER, '--', wantedCommand, ...wantedArgs]);
+  if (!added || added.status !== 0) return 'Codex status line: could not add its MCP server.';
+  return 'Codex status line: added. In Codex open /statusline and choose LimitRelay limits.';
+}
+
+function uninstallCodex() {
+  const existing = codexServer();
+  if (!existing || !codexOurs(existing)) return null;
+  const removed = codex(['mcp', 'remove', CODEX_SERVER]);
+  return removed?.status === 0 ? 'Codex status line: removed from Codex.' : null;
+}
+
+// OpenCode discovers local TUI plugins under <config>/plugins/<name>/.
+const opencodeDir = () => path.join(process.env.XDG_CONFIG_HOME || path.join(home(), '.config'), 'opencode');
+const opencodePluginDir = () => path.join(opencodeDir(), 'plugins', 'limitrelay');
+const pluginSource = (name) => fileURLToPath(new URL(`../plugin/opencode/${name}`, import.meta.url));
+const OPENCODE_FILES = ['tui.tsx', 'format.js'];
+
+/** Copies LimitRelay's native OpenCode sidebar plugin where OpenCode discovers it. */
+function setupOpenCode(only) {
+  const hasTool = Boolean(which('opencode')) || existsSync(opencodeDir());
+  if (!hasTool) return only ? 'OpenCode status line: opencode is not installed.' : null;
+  const dir = opencodePluginDir();
+  if (existsSync(dir) && !existsSync(path.join(dir, 'command.json'))) {
+    return 'OpenCode status line: skipped; the plugins/limitrelay folder already exists.';
+  }
+  mkdirSync(dir, { recursive: true });
+  let changed = false;
+  for (const name of OPENCODE_FILES) {
+    const from = pluginSource(name);
+    const to = path.join(dir, name);
+    if (!existsSync(to) || readFileSync(to, 'utf8') !== readFileSync(from, 'utf8')) {
+      copyFileSync(from, to);
+      changed = true;
+    }
+  }
+  const commandFile = path.join(dir, 'command.json');
+  const old = readJson(commandFile, null);
+  if (!old || old.plugin !== 'limitrelay' || old.node !== node || old.bin !== bin) {
+    writeJson(commandFile, { plugin: 'limitrelay', node, bin });
+    changed = true;
+  }
+  return changed ? 'OpenCode status line: set up. Restart OpenCode to see your limits in the sidebar.' : 'OpenCode status line: already set up.';
+}
+
+function uninstallOpenCode() {
+  const dir = opencodePluginDir();
+  const marker = readJson(path.join(dir, 'command.json'), null);
+  if (!marker || marker.plugin !== 'limitrelay') return null;
+  rmSync(dir, { recursive: true, force: true });
+  return 'OpenCode status line: removed.';
+}
+
 /** Antigravity's own status line hands us its quota, also when it is not started through LimitRelay. */
 function setupAgy() {
   if (!existsSync(agyDir())) return null;
@@ -134,8 +222,10 @@ function uninstallShell() {
 
 export const setup = (only) => [
   (!only || only === 'claude') && setupClaude(),
+  (!only || only === 'codex') && setupCodex(only === 'codex'),
   (!only || only === 'agy') && setupAgy(),
+  (!only || only === 'opencode') && setupOpenCode(only === 'opencode'),
   (!only || only === 'shell') && setupShell(),
 ].filter(Boolean).join('\n');
 
-export const uninstall = () => [uninstallClaude(), uninstallAgy(), uninstallShell()].filter(Boolean).join('\n');
+export const uninstall = () => [uninstallClaude(), uninstallCodex(), uninstallAgy(), uninstallOpenCode(), uninstallShell()].filter(Boolean).join('\n');

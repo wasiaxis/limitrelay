@@ -101,9 +101,9 @@ def main():
         set_size(master, height, cols)
         state["dirty"] = True
 
-    def details():
+    def details(which):
         _, _, height, _ = layout()
-        lines = bar.get("details", [])
+        lines = bar.get(which, [])
         buf = b"\x1b7"
         for i in range(height):
             buf += b"\x1b[%d;1H\x1b[0m\x1b[2K %s" % (i + 1, (lines[i] if i < len(lines) else "").encode())
@@ -158,9 +158,9 @@ def main():
                         u = re.match(rb"\x1b\[(\d+)(?:;1)?u", data)
                         key = chr(int(u.group(1))) if u else data[:1].decode("latin1")
                         hit = next((k for k in bar["keys"] if k["key"] == key), None)
-                        if hit and hit["key"] == "d":
+                        if hit and hit["key"] in ("d", "m"):
                             state.update(overlay=True, armed=0.0)
-                            details()
+                            details("details" if hit["key"] == "d" else "more")
                             continue
                         if hit:
                             with open(opts["request"], "w", encoding="utf-8") as fh:

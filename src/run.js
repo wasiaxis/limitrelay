@@ -28,12 +28,23 @@ export const TOOLS = {
     subs: ['usage', 'models', 'login', 'logout', 'mcp', 'plugin', 'plugins', 'update', 'help', 'changelog', 'install', 'agent', 'agents', 'acp', 'server', 'conversations', 'mic-serve', 'remote-control'] },
   opencode: { exe: 'opencode', name: 'OpenCode', prompt: (p) => ['--prompt', p], print: [],
     subs: ['upgrade', 'update', 'uninstall', 'acp', 'api', 'debug', 'auth', 'mcp', 'plugin', 'migrate', 'models', 'stats', 'run', 'session', 'service', 'reload', 'pair', 'serve'] },
-  gemini: { exe: 'gemini', name: 'Gemini CLI', prompt: (p) => ['-i', p], print: PRINT, subs: ['mcp', 'extensions', 'skills', 'hooks'] },
+  copilot: { exe: 'copilot', name: 'Copilot CLI', prompt: (p) => ['-i', p], print: PRINT,
+    // AWS also ships a `copilot`: its commands pass through untouched
+    subs: ['login', 'logout', 'mcp', 'help', 'init', 'update', 'version', 'plugin', 'completion', 'app', 'env', 'svc', 'job', 'deploy', 'pipeline', 'task', 'secret', 'storage'] },
+  cursor: { exe: 'cursor-agent', name: 'Cursor CLI', prompt: (p) => [p], print: PRINT, subs: ['login', 'logout', 'status', 'mcp', 'update', 'ls', 'resume', 'models', 'whoami', 'help', 'install-shell-integration'] },
+  qwen: { exe: 'qwen', name: 'Qwen Code', prompt: (p) => ['-i', p], print: PRINT, subs: ['mcp', 'extensions', 'auth', 'hooks', 'skills'] },
   deepseek: { exe: 'deepseek', name: 'DeepSeek', prompt: (p) => [p], print: PRINT, subs: ['login', 'logout', 'doctor', 'update'] },
 };
 
+// CLIs the user added with `limitrelay tools add`
+for (const [id, c] of Object.entries(config().custom)) {
+  TOOLS[id] ??= { exe: c.command, name: c.name, print: PRINT, subs: [], prompt: (p) => (c.flag === 'positional' ? [p] : c.flag ? [c.flag, p] : []) };
+}
+
 export const toolFor = (word) => Object.keys(TOOLS).find((k) => k === word || TOOLS[k].exe === word) ?? null;
-export const installed = () => Object.keys(TOOLS).filter((k) => which(TOOLS[k].exe));
+export const installed = () => Object.keys(TOOLS).filter((k) => !config().hidden.includes(k) && which(TOOLS[k].exe));
+/** The user's order first, then anything it does not mention. */
+export const preferred = () => [...new Set([...config().order, ...Object.keys(TOOLS)])];
 
 /** Scripts, one-off prompts and subcommands run untouched. */
 export function passthrough(tool, args, tty = Boolean(process.stdin.isTTY && process.stdout.isTTY)) {
@@ -57,7 +68,7 @@ export function warnLow(rows, tool) {
 export const spare = (rows, tool, now_) => (accounts.TOOLS[tool] ? accounts.names(tool).find((n) => n !== now_ && hasRoom(rows, tool, n)) : undefined);
 export const next = (rows, tool) => {
   const have = installed();
-  return config().order.find((t) => t !== tool && have.includes(t) && hasRoom(rows, t));
+  return preferred().find((t) => t !== tool && have.includes(t) && hasRoom(rows, t));
 };
 
 /** Asks the supervisor around this chat to act. False when there is none. */

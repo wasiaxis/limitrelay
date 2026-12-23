@@ -78,8 +78,8 @@ export function mainDir(tool) {
 }
 
 export const DEFAULTS = {
-  theme: 'default', warn: 70, crit: 90, cap5h: 97, capweek: 98, auto: 'off', notify: true, bar: true, tips: true, goodbye: true, updates: 'notify', webhook: '', panel: 'full',
-  order: ['claude', 'codex', 'antigravity', 'opencode', 'gemini'],
+  theme: 'default', warn: 70, crit: 90, cap5h: 97, capweek: 98, auto: 'off', notify: true, bar: true, tips: true, goodbye: true, updates: 'notify', webhook: '', panel: 'full', hidden: [], custom: {},
+  order: ['claude', 'codex', 'antigravity', 'opencode', 'copilot', 'cursor', 'qwen'],
 };
 const configFile = () => path.join(stateDir(), 'config.json');
 export function config() {

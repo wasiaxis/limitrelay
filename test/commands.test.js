@@ -33,6 +33,8 @@ test('every command answers', () => {
     [['settings'], /cap5h/], [['cap', '5h', '96'], /96%/], [['warn', '60'], /60%/], [['crit', '85'], /85%/], [['theme', 'mono'], /mono/],
     [['auto', 'on'], /Auto switch on/], [['auto', 'off'], /off/], [['notify', 'off'], /off/], [['bar', 'on'], /on/],
     [['handoffs'], /No handoffs/], [['handoffs', 'clear'], /Deleted 0/], [['panel-info'], /"targets"/], [['models', 'claude'], /Claude|figures|^$/],
+    [['tools'], /Also popular[\s\S]*Pi +pi/], [['tools', 'hide', 'codex'], /hidden/], [['tools', 'show', 'codex'], /shown/],
+    [['tools', 'add', 'aider'], /Added aider/], [['tools'], /Aider +aider/], [['tools', 'remove', 'aider'], /Removed/],
     [['completion', 'fish'], /complete -c limitrelay/], [['best'], /Use Claude|used up/], [['report'], /last 7 days/],
     [['config', 'set', 'webhook', 'https://example.invalid/x'], /example/], [['config', 'set', 'webhook', 'off'], /webhook: /],
     [['completion', 'zsh'], /compdef/], [['completion', 'bash'], /complete/], [['completion', 'powershell'], /Register-ArgumentCompleter/],
@@ -47,6 +49,32 @@ test('every command answers', () => {
   assert.doesNotMatch(cli([]), /99\.0\.0/);
   cli(['card', 'c.svg']);
   assert.ok(existsSync(path.join(dir, 'c.svg')));
+});
+
+test('tools install runs npm only for what was asked', { skip: process.platform === 'win32' }, () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'lr-'));
+  writeFileSync(path.join(dir, 'npm'), `#!/bin/sh\necho "NPM $@"\n`, { mode: 0o755 });
+  const env = { PATH: dir, HOME: dir, LIMITRELAY_HOME: path.join(dir, 'state'), LIMITRELAY_NO_UPDATE_CHECK: '1' };
+  const cli = (args) => execFileSync(process.execPath, [bin, ...args], { env, encoding: 'utf8' });
+  assert.match(cli(['tools', 'install', 'qwen']), /NPM install -g @qwen-code\/qwen-code[\s\S]*is installed/);
+  assert.match(cli(['tools', 'install', 'aider']), /install it from https:\/\/aider\.chat/);
+  assert.throws(() => cli(['tools', 'install', 'nothing']));
+});
+
+test('tool updates use the tool\'s own updater, and the leaderboard shows the change', { skip: process.platform === 'win32' }, async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'lr-'));
+  writeFileSync(path.join(dir, 'claude'), `#!/bin/sh\necho "CLAUDE $@"\n`, { mode: 0o755 });
+  writeFileSync(path.join(dir, 'qwen'), '#!/bin/sh\n', { mode: 0o755 });
+  const env = { PATH: dir, HOME: dir, LIMITRELAY_HOME: path.join(dir, 'state'), LIMITRELAY_NO_UPDATE_CHECK: '1' };
+  const cli = (args) => execFileSync(process.execPath, [bin, ...args], { env, encoding: 'utf8' });
+  assert.match(cli(['tools', 'update']), /claude update[\s\S]*Qwen Code +with whatever you installed it with/);
+  assert.match(cli(['tools', 'update', 'claude']), /CLAUDE update[\s\S]*Claude Code: done/);
+  assert.match(cli(['trending']), /Coding agents[\s\S]*1 +Codex/);
+  assert.match(cli(['trending', 'all']), /MCP servers[\s\S]*Ollama/);
+  assert.doesNotMatch(cli(['tools']), /Ollama/);
+  const { catalog, leaderboard } = await import('../src/manage.js');
+  const doubled = async (url) => ({ ok: true, json: async () => ({ downloads: 2 * (catalog().tools.find((t) => t.npm && url.endsWith(t.npm))?.weekly ?? 0), stargazers_count: 5 }) });
+  assert.match(await leaderboard(true, '', doubled), /▲100%/);
 });
 
 test('meters, charts and countdowns', () => {
@@ -80,6 +108,25 @@ test('best picks the most room, then the week that lapses soonest', async () => 
   const row = (provider, pct, resets) => ({ provider, label: '', windows: { seven_day: { pct, resets } } });
   const later = Date.now() / 1000;
   assert.deepEqual(rank([row('a', 50, later + 900), row('b', 20, later + 9000), row('c', 20, later + 900)]).map((x) => x.row.provider), ['c', 'b', 'a']);
+});
+
+test('the weekly report lines up shorter and longer AI names', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'lr-'));
+  const env = { ...process.env, PATH: path.join(dir, 'bin'), HOME: dir, USERPROFILE: dir, LIMITRELAY_HOME: path.join(dir, 'state'), NO_COLOR: '1', LIMITRELAY_NO_UPDATE_CHECK: '1' };
+  mkdirSync(env.PATH);
+  mkdirSync(env.LIMITRELAY_HOME, { recursive: true });
+  const today = Math.floor(Date.now() / 86400000);
+  writeFileSync(path.join(env.LIMITRELAY_HOME, 'history.json'), JSON.stringify({
+    'claude|main|five_hour': { days: { [today]: 10 }, hits: [] },
+    'antigravity|Claude/GPT|seven_day': { days: { [today]: 50 }, hits: [] },
+  }));
+  const out = execFileSync(process.execPath, [bin, 'report'], { env, encoding: 'utf8', timeout: 15000 });
+  const lines = out.split('\n').filter((line) => /5-hour|weekly/.test(line) && /peak/.test(line));
+  assert.equal(lines.length, 2);
+  const starts = lines.map((line) => line.search(/5-hour|weekly/));
+  assert.equal(starts[0], starts[1], lines.join('\n'));
+  assert.ok(lines.some((line) => line.includes('Antigravity Claude/GPT')));
+  assert.ok(lines.some((line) => /Claude\s+5-hour/.test(line)));
 });
 
 test('the full panel lists every AI in a box of the asked size', async () => {

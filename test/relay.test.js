@@ -47,12 +47,12 @@ test('a CLI gets a shorter terminal, the panel below it, and its exit code back'
 });
 
 test('Ctrl+] then a number moves the work to another AI with a handoff file', { skip }, () => {
-  const { dir, run } = sandbox(['opencode', 'gemini']);
-  const r = run([['READY-opencode', ''], ['Ctrl+]', '\x1d'], ['1 Gemini CLI', '1'], ['READY-gemini', 'q']], ['opencode']);
+  const { dir, run } = sandbox(['opencode', 'qwen']);
+  const r = run([['READY-opencode', ''], ['Ctrl+]', '\x1d'], ['1 Qwen Code', '1'], ['READY-qwen', 'q']], ['opencode']);
   assert.equal(r.status, 3, r.stdout.slice(-2000));
-  assert.match(r.stdout, /I-AM gemini rows=38 .*args=\["-i","I switched to you from OpenCode\. Read /);
+  assert.match(r.stdout, /I-AM qwen rows=\d+ .*args=\["-i","I switched to you from OpenCode\. Read /);
   const files = readdirSync(path.join(dir, '.limitrelay', 'handoffs'));
-  assert.match(readFileSync(path.join(dir, '.limitrelay', 'handoffs', files[0]), 'utf8'), /# Handoff: opencode → gemini/);
+  assert.match(readFileSync(path.join(dir, '.limitrelay', 'handoffs', files[0]), 'utf8'), /# Handoff: opencode → qwen/);
 });
 
 test('switching account reopens the same conversation with only the login separate', { skip }, () => {
@@ -77,7 +77,7 @@ test('switching account reopens the same conversation with only the login separa
 });
 
 test('at the cap the work moves by itself', { skip }, () => {
-  const { dir, env, cli, run } = sandbox(['codex', 'gemini']);
+  const { dir, env, cli, run } = sandbox(['codex', 'qwen']);
   // a codex whose limit is nearly used up
   writeFileSync(path.join(env.PATH, 'codex'), fake('codex').replace("if (process.argv[2] === 'app-server') process.exit(0);", `if (process.argv[2] === 'app-server') {
   require('readline').createInterface({ input: process.stdin }).on('line', (l) => {
@@ -89,8 +89,8 @@ test('at the cap the work moves by itself', { skip }, () => {
 }`));
   env.LIMITRELAY_CHECK_MS = '1500';
   assert.match(cli(['auto', 'on']), /Auto switch on/);
-  const r = run([['READY-gemini', 'q']], ['codex']);
-  assert.match(r.stdout, /I-AM gemini .*switched to you from Codex/, r.stdout.slice(-2000));
+  const r = run([['READY-qwen', 'q']], ['codex']);
+  assert.match(r.stdout, /I-AM qwen .*switched to you from Codex/, r.stdout.slice(-2000));
 });
 
 test('shell setup adds its block once and uninstall takes only that away', { skip }, () => {

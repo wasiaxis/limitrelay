@@ -7,8 +7,9 @@
 - A usage card you can share, without account names
 
 ## Stay in your terminal
-- A two-line panel under Claude Code, Codex, Antigravity, OpenCode and Gemini CLI
+- A boxed panel under Claude Code, Codex, Antigravity, OpenCode, Copilot CLI, Cursor CLI and Qwen Code
 - A clickable panel inside Claude Code
+- Native status lines: a LimitRelay footer in Codex, and an OpenCode sidebar and home-screen plugin
 - Desktop alerts at your warning and critical levels
 - Four colour themes, including a colour-blind safe one
 

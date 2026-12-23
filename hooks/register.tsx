@@ -161,6 +161,9 @@ export const register: Register = on => {
           <Button key="suggest" plain onPress={() => act($, ['suggest', '--open'])}>
             <Text dimColor>suggest a feature</Text>
           </Button>
+          <Button key="more" plain onPress={() => act($, ['tools'])}>
+            <Text dimColor>more AIs</Text>
+          </Button>
           <Button key="fold" plain onPress={() => update($, folded, () => true)}>
             <Text dimColor>hide ▴</Text>
           </Button>
