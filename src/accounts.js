@@ -63,7 +63,9 @@ export const pins = (tool) => Object.entries(load()[tool]?.pins ?? {});
 export function current(tool) {
   if (!TOOLS[tool]) return 'main';
   // set by the LimitRelay window this runs in, which may differ from what new windows use
-  if (process.env.LIMITRELAY_TOOL === tool && names(tool).includes(process.env.LIMITRELAY_ACCOUNT)) return process.env.LIMITRELAY_ACCOUNT;
+  // the name is taken from our own list, never passed through from the environment
+  const mine = process.env.LIMITRELAY_TOOL === tool && names(tool).find((n) => n === process.env.LIMITRELAY_ACCOUNT);
+  if (mine) return mine;
   const dir = process.env[TOOLS[tool].variable];
   if (dir) return names(tool).find((n) => path.resolve(folder(tool, n)) === path.resolve(dir)) ?? 'main';
   if (tool === 'claude' && process.env.CLAUDECODE) return 'main';

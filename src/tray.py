@@ -55,7 +55,7 @@ def refresh(*_):
         parts.append(f"{tight}{data['left']}%")
     indicator.set_label(' '.join(p for p in parts if p) if data['left'] is not None else 'LimitRelay', '🟢 100%')
     menu = Gtk.Menu()
-    add(menu, 'LimitRelay · room left')
+    add(menu, f"LimitRelay · {'used' if data.get('look', {}).get('figures') == 'used' else 'room left'}")
     for p in data.get('problems', []):
         add(menu, f"⚠  {p['name']}: {p['text']}", lambda _, u=p['url']: webbrowser.open(u))
     if data.get('update'):

@@ -12,6 +12,7 @@
 - New LimitRelay pop-up windows on macOS and Windows, in light and dark, worked by mouse or keyboard (arrows, Enter, Esc, number keys); a hand pointer on everything you can click, and a footer with the credit and support links
 - Fixed: after switching accounts, an open main chat could record its limits under the new account
 - The widget menu: icons on every action, a hand pointer and hover light, Manage accounts at the top, ⌘1–⌘4 for the links on macOS, and a footer with the year, version and "Made with love in Pakistan"
+- The widget shows the same direction as the terminal and panel (used; `widget figures left` for room left), labels whose figure is in the menu bar, and follows the chat in use
 - A colour of your own for the widget, by its code (`limitrelay widget accent '#ff8800'`)
 - macOS: figures show within a second of arriving, the open drop-down asks for newer ones, and an old figure says how old it is
 - Fixed: an idle Claude chat could write an older, lower figure over a newer one

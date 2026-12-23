@@ -4,6 +4,7 @@ import { readJson, stateDir, writeJson } from './core.js';
 
 export const ACCENTS = { blue: [66, 133, 244], green: [30, 158, 98], purple: [137, 87, 229], orange: [224, 122, 40], pink: [219, 68, 140], graphite: [110, 116, 128] };
 export const CHOICES = {
+  figures: ['used', 'left'], // used is what the terminal, the panel and the AIs themselves show
   theme: ['system', 'light', 'dark'],
   accent: Object.keys(ACCENTS),
   layout: ['tall', 'wide', 'compact', 'tiles', 'rings', 'mini'],
@@ -29,8 +30,8 @@ const fits = (key, value) => CHOICES[key].includes(value) || (key === 'accent' &
 export function look() {
   const saved = readJson(file(), {});
   const chosen = Object.fromEntries(Object.entries(CHOICES).map(([k, all]) => [k, fits(k, saved[k]) ? saved[k] : all[0]]));
-  // whose figure sits beside the clock: the lowest, the highest, or one card
-  return { ...chosen, shows: typeof saved.shows === 'string' && saved.shows ? saved.shows : 'lowest', hidden: Array.isArray(saved.hidden) ? saved.hidden : [] };
+  // whose figure sits beside the clock: the chat in use, the lowest, the highest, or one card
+  return { ...chosen, shows: typeof saved.shows === 'string' && saved.shows ? saved.shows : 'in use', hidden: Array.isArray(saved.hidden) ? saved.hidden : [] };
 }
 
 export function setLook(key, value) {

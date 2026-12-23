@@ -32,9 +32,10 @@ export function view(rows) {
   const level = (left) => (100 - left >= crit ? 'crit' : 100 - left >= warn ? 'warn' : 'ok');
   const mine = look();
   // other accounts have no card unless asked for: they are not what a new window would use
-  const shownRows = mine.accounts === 'all' ? rows.map((r) => ({ ...r, active: true, other: r.active === false })) : rows;
+  const chatting = (r) => r.provider === 'claude' && r.t && now() - r.t < 600;
+  const shownRows = rows.map((r) => (r.active === false && (mine.accounts === 'all' || chatting(r)) ? { ...r, active: true, other: true } : r));
   const all = rank(shownRows).map((x) => ({
-    id: `${x.row.provider}|${x.row.label ?? ''}`, other: Boolean(x.row.other),
+    id: `${x.row.provider}|${x.row.label ?? ''}`, other: Boolean(x.row.other), chat: chatting(x.row) ? (x.row.selected === false ? 1 : 2) * 1e10 + x.row.t : 0,
     old: x.row.t && now() - x.row.t > 180 ? `${until(2 * now() - x.row.t)} ago` : '',
     name: title(x.row) + (x.row.label && x.row.selected ? '  ✓' : ''), provider: x.row.provider, left: x.left, level: level(x.left),
     windows: Object.keys(TAGS).map((k) => [k, x.row.windows[k] ?? {}]).map(([k, w]) => ({ k, w: current(w) })).filter((y) => y.w && y.w.pct !== undefined)
@@ -51,13 +52,27 @@ export function view(rows) {
   const tightest = items.filter((i) => !i.other).reduce((a, b) => (!a || b.left < a.left ? b : a), null);
   const roomiest = items.reduce((a, b) => (!a || b.left > a.left ? b : a), null);
   // a card that was picked and has no reading now gives way to the lowest
-  const barred = mine.shows === 'highest' ? roomiest : (all.find((i) => i.id === mine.shows) ?? tightest);
+  // the chat in use: the account new windows start on while it is chatting, else whichever chatted last
+  const inUse = all.filter((i) => i.chat).sort((a, b) => b.chat - a.chat)[0];
+  const picked = { lowest: tightest, highest: roomiest, 'in use': inUse ?? tightest }[mine.shows];
+  const barred = picked ?? all.find((i) => i.id === mine.shows) ?? tightest;
   const soon = rank(rows).filter((x) => x.tight.resets && x.left < 100).sort((a, b) => a.tight.resets - b.tight.resets)[0];
   const first = items.flatMap((i) => i.windows.filter((w) => w.full).map((w) => ({ i, w }))).sort((a, b) => a.w.full - b.w.full)[0];
   const plain = (text) => text.replace('  ✓', '');
   const next = first ? `${plain(first.i.name)} runs out in ${first.w.out}` : soon && `${title(soon.row)} resets in ${until(soon.tight.resets)}`;
   const summary = [roomiest && `Most room: ${plain(roomiest.name)}`, next].filter(Boolean).join('  ·  ');
-  return { choices: CHOICES, accents: ACCENTS, look: { ...mine, rgb: rgbOf(mine.accent) }, cards: all.map(({ id, name: text }) => ({ id, name: text.replace('  ✓', ''), shown: !mine.hidden.includes(id) })), credit: credit(), accounts: accounts(), problems: problems(rows), update: available(), atLogin: isLogin(), best: TOOLS[pick(rows, installed(), preferred())]?.name ?? null, owner: BRAND.owner, links: { support: SUPPORT.sponsor, star: SUPPORT.repo, site: SUPPORT.site, whatsapp: SUPPORT.whatsapp }, summary, left: barred?.left ?? null, level: barred?.level ?? 'ok', title: barred ? `${barred.name} ${barred.left}%` : 'no reading yet', bar: barred ? { provider: barred.provider, name: barred.name.replace('  ✓', ''), limits: barred.windows.map(({ short, left, level }) => ({ short, left, level })) } : null, items };
+  // one direction everywhere: what is shown is turned round only here, after all the choosing and colouring
+  if (mine.figures === 'used') {
+    for (const item of items) {
+      item.left = 100 - item.left;
+      for (const w of item.windows) w.left = 100 - w.left;
+    }
+    if (barred && !items.includes(barred)) {
+      barred.left = 100 - barred.left;
+      for (const w of barred.windows) w.left = 100 - w.left;
+    }
+  }
+  return { choices: CHOICES, accents: ACCENTS, look: { ...mine, rgb: rgbOf(mine.accent) }, cards: all.map(({ id, name: text }) => ({ id, name: text.replace('  ✓', ''), shown: !mine.hidden.includes(id) })), credit: credit(), accounts: accounts(), problems: problems(rows), update: available(), atLogin: isLogin(), best: TOOLS[pick(rows, installed(), preferred())]?.name ?? null, owner: BRAND.owner, links: { support: SUPPORT.sponsor, star: SUPPORT.repo, site: SUPPORT.site, whatsapp: SUPPORT.whatsapp }, summary, left: barred?.left ?? null, level: barred?.level ?? 'ok', title: barred ? `${barred.name} ${barred.left}% ${mine.figures}` : 'no reading yet', bar: barred ? { provider: barred.provider, name: barred.name.replace('  ✓', ''), limits: barred.windows.map(({ short, left, level }) => ({ short, left, level })) } : null, items };
 }
 
 /** For SwiftBar, xbar and Argos, for those who already use one. */
@@ -336,12 +351,12 @@ export async function customize(rows, ui = dialogs) {
   const word = (w) => w[0].toUpperCase() + w.slice(1);
   const lines = [['theme', 'Theme', 'circle.lefthalf.filled'], ['accent', 'Colour', 'paintpalette'], ['layout', 'Layout', 'rectangle.3.group'],
     ['order', 'Card order', 'arrow.up.arrow.down'], ['links', 'Links row', 'link'], ['accounts', 'Accounts shown', 'person.2'],
-    ['icon', 'Menu bar icon', 'menubar.rectangle'], ['text', 'Menu bar text', 'textformat'], ...(process.platform === 'darwin' ? [['border', 'Moving border', 'sparkles']] : [])];
+    ['icon', 'Menu bar icon', 'menubar.rectangle'], ['text', 'Menu bar text', 'textformat'], ['figures', 'Figures show', 'percent'], ...(process.platform === 'darwin' ? [['border', 'Moving border', 'sparkles']] : [])];
   let at = 0;
   for (;;) {
     const mine = look();
     const { cards } = view(rows);
-    const shows = cards.find((c) => c.id === mine.shows)?.name ?? (mine.shows === 'highest' ? 'Most room' : 'Least room');
+    const shows = cards.find((c) => c.id === mine.shows)?.name ?? ({ 'in use': 'The chat in use', highest: 'Most room' }[mine.shows] ?? 'Least room');
     const items = [...lines.map(([k, text]) => `${text}:  ${word(mine[k])}`), `Menu bar figure:  ${shows}`, 'Choose which cards show…', 'Put everything back'];
     at = await ui.pick('Customize\nChoose a line to change it. The widget follows at once.', items, { icons: [...lines.map((l) => l[2]), 'gauge', 'square.grid.2x2', 'arrow.uturn.backward'], at: at ?? 0 });
     if (at === null) return;
@@ -354,7 +369,7 @@ export async function customize(rows, ui = dialogs) {
       else if (picked !== null) setLook(key, CHOICES[key][picked]);
     }
     else if (at === lines.length) {
-      const all = [['lowest', 'Least room'], ['highest', 'Most room'], ...cards.map((c) => [c.id, c.name])];
+      const all = [['in use', 'The chat in use'], ['lowest', 'Least room'], ['highest', 'Most room'], ...cards.map((c) => [c.id, c.name])];
       const picked = await ui.pick('Menu bar figure\nWhose figure sits beside the clock?', all.map(([id, text]) => `${id === look().shows ? '✓ ' : ''}${text}`), { back: true });
       if (picked !== null) showInBar(all[picked][0]);
     } else if (at === lines.length + 2) reset();

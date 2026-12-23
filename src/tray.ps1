@@ -289,13 +289,13 @@ function Set-Feel($items) {
 function Update-View {
   $view = Get-View
   Set-Icon $view
-  $tip = if ($view) { "LimitRelay: $($view.title) left" } else { 'LimitRelay: no reading yet' }
-  if ($view -and $view.bar) { $tip = "$($view.bar.name): " + (@($view.bar.limits | ForEach-Object { "$($_.short) $($_.left)%" }) -join ', ') + ' left' }
+  $tip = if ($view) { "LimitRelay: $($view.title)" } else { 'LimitRelay: no reading yet' }
+  if ($view -and $view.bar) { $tip = "$($view.bar.name): " + (@($view.bar.limits | ForEach-Object { "$($_.short) $($_.left)%" }) -join ', ') + " $($view.look.figures)" }
   if ($view -and $view.update) { $tip += " - update $($view.update) ready" }
   $tray.Text = $tip.Substring(0, [Math]::Min(63, $tip.Length))
   $menu.Items.Clear()
   Set-Theme $view
-  [void](Add-Row 'LimitRelay  room left' $accent 11)
+  [void](Add-Row "LimitRelay  $(if ($view -and $view.look.figures -eq 'used') { 'used' } else { 'room left' })" $accent 11)
   [void]$menu.Items.Add('-')
   foreach ($p in @($view.problems | Where-Object { $_ })) {
     $row = Add-Row "$([char]0x26A0)  $($p.name): $($p.text)" ([System.Drawing.Color]::FromArgb(200, 40, 40)) 10

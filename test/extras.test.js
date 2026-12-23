@@ -77,12 +77,12 @@ test('the demo tells its story and the widgets show the tightest figure', async 
   assert.equal(glide(0, 4).replace(/\u001b\[[0-9;]*m/g, ''), '░░░░');
   assert.match(story().at(-1)[0], /made-up figures/);
   const v = view([{ provider: 'codex', account: 'main', windows: { five_hour: { pct: 25, resets: null } } }, { provider: 'claude', account: 'main', windows: { five_hour: { pct: 95, resets: null } } }]);
-  assert.equal(v.left, 5);
+  assert.equal(v.left, 95); // used, as the terminal says it
   assert.match(print({ ...v, accounts: [{ tool: 'claude', name: 'Claude Code', selected: 'work', names: ['main', 'work'] }] }), /--✓ work \| bash="limitrelay" param1=use param2=claude param3=work/);
   assert.match(print({ ...v, update: '9.9.9' }), /Update to 9\.9\.9 \| bash="limitrelay" param1=update/);
   assert.equal(v.level, 'crit');
   assert.equal(v.items.length, 2);
-  assert.match(print(v), /^◆ 5% \| color=red\n---\nChatGPT · Codex/);
+  assert.match(print(v), /^◆ 95% \| color=red\n---\nChatGPT · Codex/);
 });
 
 test('a provider outage is shown for the tools you use, and can be turned off', async () => {
@@ -294,7 +294,7 @@ test('the widget follows the chosen theme, order and hidden cards', async () => 
     l.reset(); got.push(w.view(rows).items.length);
     console.log(got.join('|'));`;
   const out = execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, LIMITRELAY_HOME: temp() }, encoding: 'utf8', timeout: 60000 });
-  assert.equal(out.trim(), 'tall|2|light|wide|least room|copilot|1|refused|90|claude|M|#ff8800|255.136.0|2');
+  assert.equal(out.trim(), 'tall|2|light|wide|least room|copilot|1|refused|10|claude|M|#ff8800|255.136.0|2');
 });
 
 test('an idle chat cannot lower a figure that has already been seen', async () => {
@@ -309,4 +309,19 @@ test('an idle chat cannot lower a figure that has already been seen', async () =
     console.log(got.join());`;
   const out = execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, LIMITRELAY_HOME: temp() }, encoding: 'utf8', timeout: 60000 });
   assert.equal(out.trim(), '40,40,55,3,1');
+});
+
+test('the menu bar says the same as the terminal: the chat in use, and how much is used', async () => {
+  const code = `const w = await import(${JSON.stringify(new URL('../src/widget.js', import.meta.url).href)});
+    const l = await import(${JSON.stringify(new URL('../src/look.js', import.meta.url).href)});
+    const t = Date.now() / 1000;
+    const row = (provider, label, pct, extra) => ({ provider, label, active: true, selected: true, t: t - 30, note: '', windows: { five_hour: { pct, resets: t + 3600 } }, ...extra });
+    const rows = [row('antigravity', 'Gemini', 90), row('claude', 'main', 14, { t: t - 3000 }), row('claude', 'work', 54, { active: false, selected: false })];
+    const v = w.view(rows);
+    const got = [v.bar.name, v.left, v.level, v.items.find((i) => i.name.includes('work')).left];
+    l.setLook('figures', 'left');
+    got.push(w.view(rows).left);
+    console.log(got.join('|'));`;
+  const out = execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, LIMITRELAY_HOME: temp() }, encoding: 'utf8', timeout: 60000 });
+  assert.match(out.trim(), /^Claude work\|54\|ok\|54\|46$/);
 });

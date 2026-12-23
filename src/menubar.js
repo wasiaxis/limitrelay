@@ -83,7 +83,7 @@ const header = (v, width = WIDTH) => picture(width, 62, () => {
   const mid = v.left === null ? '–' : String(v.left);
   write(mid, 34 - widthOf(mid, digits(13, 0.4)) / 2, 23, digits(13, 0.4), P.ink);
   write('LimitRelay', 66, 32, font(16, 0.4), P.ink);
-  writeRight('room left', width - 16, 35, font(10), P.faint);
+  writeRight(v.look.figures === 'used' ? 'used' : 'room left', width - 16, 35, font(10), P.faint);
   write(fit(v.summary || 'Waiting for the first reading', font(11), width - 82), 66, 14, font(11), P.soft);
 });
 
@@ -141,12 +141,18 @@ const dot = (v) => picture(10, 10, () => rounded(0, 0, 10, 10, 5, LEVEL[v.level]
 const meters = (v, ink) => {
   const limits = v.bar.limits.slice(0, 2);
   const row = limits.length > 1 ? 10 : 12;
-  return picture(60, 20, () => limits.forEach((w, n) => {
+  return picture(80, 20, () => limits.forEach((w, n) => {
     const y = limits.length > 1 ? 10 - n * row : 4;
-    write(w.short, 14 - widthOf(w.short, font(8.5, 0.4)), y, font(8.5, 0.4), ink.colorWithAlphaComponent(0.7));
-    rounded(17, y + 3, 24, 4, 2, ink.colorWithAlphaComponent(0.25));
-    if (w.left > 0) rounded(17, y + 3, Math.max(4, (24 * w.left) / 100), 4, 2, METER[w.level]());
-    writeRight(String(w.left), 59, y, digits(9, 0.4), ink);
+    if (!n) {
+      const c = BRAND[v.bar.provider] || [120, 120, 130];
+      rounded(0, 2, 17, 16, 4.5, rgb(c[0], c[1], c[2]));
+      const mark = MARK[v.bar.provider] || '◆';
+      write(mark, 8.5 - widthOf(mark, font(10, 0.5)) / 2, 4, font(10, 0.5), $.NSColor.whiteColor);
+    }
+    write(w.short, 34 - widthOf(w.short, font(8.5, 0.4)), y, font(8.5, 0.4), ink.colorWithAlphaComponent(0.7));
+    rounded(37, y + 3, 24, 4, 2, ink.colorWithAlphaComponent(0.25));
+    if (w.left > 0) rounded(37, y + 3, Math.max(4, (24 * w.left) / 100), 4, 2, METER[w.level]());
+    writeRight(String(w.left), 79, y, digits(9, 0.4), ink);
   }));
 };
 const ICONS = { ring: (v) => gauge(v), battery, badge, dot };
@@ -187,7 +193,7 @@ const LINKS = [['support', 'heart.fill', 'Support', [235, 72, 140]], ['star', 's
 
 const appName = (a) => (a.tool === 'codex' ? 'ChatGPT · Codex' : a.name);
 const word = (w) => w[0].toUpperCase() + w.slice(1);
-const SETTINGS = [['theme', 'Theme', 'circle.lefthalf.filled'], ['accent', 'Colour', 'paintpalette'], ['layout', 'Layout', 'rectangle.3.group'],
+const SETTINGS = [['figures', 'Figures show', 'percent'], ['theme', 'Theme', 'circle.lefthalf.filled'], ['accent', 'Colour', 'paintpalette'], ['layout', 'Layout', 'rectangle.3.group'],
   ['order', 'Card order', 'arrow.up.arrow.down'], ['links', 'Links row', 'link'], ['accounts', 'Accounts shown', 'person.2'],
   ['border', 'Moving border', 'sparkles']];
 const BESIDE = [['icon', 'Icon', 'menubar.rectangle'], ['text', 'Text', 'textformat']];
@@ -208,7 +214,7 @@ const choicePage = ([key, title, icon]) => ({ title, rows: (v) => v.choices[key]
 const cardsPage = { title: 'Which cards show', rows: (v) => v.cards.map((c) => ({ title: c.name, icon: c.shown ? 'eye' : 'eye.slash', on: c.shown, run: ['card', c.id] })) };
 const everyAccountPage = { title: 'Accounts', rows: (v) => v.accounts.map((a) => ({ title: `${appName(a)}: ${a.labels[a.names.indexOf(a.selected)]}`, icon: 'person.crop.circle', more: true, run: ['page', accountsPage(a.tool)] }))
   .concat([{ title: 'Manage accounts…', icon: 'person.2', run: ['behind', 'manage'] }]) };
-const figurePage = { title: 'Whose figure', rows: (v) => [['lowest', 'Least room'], ['highest', 'Most room']].concat(v.cards.map((c) => [c.id, c.name]))
+const figurePage = { title: 'Whose figure', rows: (v) => [['in use', 'The chat in use'], ['lowest', 'Least room'], ['highest', 'Most room']].concat(v.cards.map((c) => [c.id, c.name]))
   .map(([id, title]) => ({ title, on: v.look.shows === id, run: ['shows', id] })) };
 const barPage = { title: 'Menu bar item', rows: (v) => BESIDE.map((s) => ({ title: `${s[1]}:  ${word(v.look[s[0]])}`, icon: s[2], more: true, run: ['page', choicePage(s)] }))
   .concat([{ title: 'Whose figure', icon: 'gauge', more: true, run: ['page', figurePage] }]) };
@@ -579,7 +585,7 @@ function run(argv) {
       beside();
       draw();
       cli_(`widget ${key} ${quote(value)}`);
-      if (key === 'order' || key === 'accounts') refresh();
+      if (key === 'order' || key === 'accounts' || key === 'figures') refresh();
       else stamp = changed();
     },
     shows: (id) => { cli_(`widget shows ${quote(id)}`); refresh(); },
@@ -665,6 +671,8 @@ function run(argv) {
     }[v.look.text];
     // the meters already carry the figures: only a name is worth adding
     if (bars) words = v.look.text === 'name and percent' ? v.bar.name : '';
+    // a figure with no owner reads as whichever AI one has in mind
+    else if (words && v.bar && v.look.icon !== 'badge' && v.look.text !== 'name and percent') words = `${MARK[v.bar.provider] || ''} ${words}`;
     // with neither icon nor words there would be nothing to click
     const icon = bars ? (x) => meters(x, dark ? $.NSColor.whiteColor : $.NSColor.blackColor) : ICONS[v.look.icon === 'bars' ? 'ring' : v.look.icon] || (words ? null : ICONS.ring);
     item.button.image = icon ? icon(v) : $();
