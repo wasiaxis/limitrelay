@@ -93,8 +93,8 @@ export function updater() {
 export async function update(run = true) {
   let latest = null;
   try {
-    const res = await fetch('https://api.github.com/repos/wasiaxis/limitrelay/releases/latest', { headers: { 'User-Agent': 'limitrelay' }, signal: AbortSignal.timeout(10000) });
-    latest = (await res.json()).tag_name?.replace(/^v/, '') ?? null;
+    const res = await fetch('https://github.com/wasiaxis/limitrelay/releases/latest/download/SHA256SUMS', { signal: AbortSignal.timeout(10000) });
+    latest = /limitrelay-(\d+\.\d+\.\d+)\.tar\.gz/.exec(await res.text())?.[1] ?? null;
   } catch { /* offline */ }
   if (!latest) return `You have ${VERSION}. Could not ask GitHub for the newest version.`;
   const newer = latest.localeCompare(VERSION, undefined, { numeric: true }) > 0;

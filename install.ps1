@@ -15,7 +15,14 @@
   Ok "Node.js $(node -v)"
 
   $version = $env:LIMITRELAY_VERSION
-  if (-not $version) { $version = (Invoke-RestMethod "https://api.github.com/repos/$repo/releases/latest").tag_name.TrimStart('v') }
+  if (-not $version) {
+    # the newest release's checksum file names its version; no API, so no rate limit
+    $sums = Join-Path ([IO.Path]::GetTempPath()) "limitrelay-$([Guid]::NewGuid())"
+    Invoke-WebRequest "https://github.com/$repo/releases/latest/download/SHA256SUMS" -OutFile $sums -UseBasicParsing
+    if ((Get-Content $sums -Raw) -match 'limitrelay-(\d+\.\d+\.\d+)\.zip') { $version = $Matches[1] }
+    Remove-Item $sums
+    if (-not $version) { throw 'Could not find the newest release' }
+  }
   $name = "limitrelay-$version.zip"
   $base = "https://github.com/$repo/releases/download/v$version"
   $tmp = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid())

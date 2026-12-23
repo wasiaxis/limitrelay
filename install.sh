@@ -29,7 +29,8 @@ main() {
 
   version="${LIMITRELAY_VERSION:-}"
   if [ -z "$version" ]; then
-    version="$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" | sed -n 's/.*"tag_name": *"v\([^"]*\)".*/\1/p' | head -1)"
+    # the newest release's checksum file names its version; no API, so no rate limit
+    version="$(curl -fsSL "https://github.com/$REPO/releases/latest/download/SHA256SUMS" | sed -n 's/.* limitrelay-\([0-9][0-9.]*\)\.tar\.gz$/\1/p')"
   fi
   [ -n "$version" ] || fail "could not find the newest release"
 
