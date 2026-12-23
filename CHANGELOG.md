@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.8.3
+
+- The widget no longer takes the account of whichever window started it: it could mark the wrong account as in use.
+- The Claude panel always marks the account its own chat is signed in to.
+- Two windows on two accounts: both are marked in use, and neither is greyed out.
+- The Mac widget shows the breathing dot on the account in use.
+- `limitrelay setup` adds the Claude panel, with its `/limits` command, instead of leaving it to two commands typed by hand.
+- Account chips show what is in use with the breathing dot, under Terminal and under Desktop apps, with a clearer key to the marks.
+- Long account names are shown in full, and an unnamed login is called "main" everywhere.
+- A widget started at login finds your tools again: accounts, Antigravity among them, were missing from its lists.
+- Renaming an account keeps its figures.
+- The Claude panel says when it was updated and the window needs a restart.
+- `limitrelay update` on a git checkout goes back to `main` when another branch holds nothing of its own, instead of failing, or reporting an update that did not happen.
+
 ## 0.8.2
 
 - Windows: the figures now sit on the taskbar, and a click opens a panel like the one on macOS (the tray icon remains as a fallback)

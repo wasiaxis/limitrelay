@@ -498,3 +498,44 @@ test('the Windows taskbar widget keeps its side and never covers an icon', { ski
   const out = execFileSync('powershell', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-Command', ask], { encoding: 'utf8', timeout: 90000 });
   assert.deepEqual(out.trim().split(/\r?\n/), cases.map(([, said]) => said));
 });
+
+test('updating a checkout left on a merged branch goes back to main, and leaves other work alone', async () => {
+  const { toMain } = await import('../src/manage.js');
+  const from = temp();
+  const dir = path.join(temp(), 'copy');
+  const git = (at, ...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-C', at, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  const commit = (at, name) => { writeFileSync(path.join(at, name), name); git(at, 'add', name); git(at, 'commit', '-qm', name); };
+  git(from, 'init', '-q');
+  git(from, 'checkout', '-q', '-b', 'main');
+  commit(from, 'a');
+  git(from, 'branch', 'done');
+  execFileSync('git', ['clone', '-q', from, dir], { stdio: 'ignore' });
+  git(dir, 'switch', '-q', 'done');
+  git(from, 'branch', '-D', 'done');
+  commit(from, 'b');
+  assert.equal(toMain(dir), null);
+  assert.equal(git(dir, 'branch', '--show-current'), 'main');
+
+  git(dir, 'switch', '-q', '-c', 'mine');
+  commit(dir, 'c');
+  assert.match(toMain(dir), /commits that are not in main/);
+  assert.equal(git(dir, 'branch', '--show-current'), 'mine');
+});
+
+test('the widget does not take the account of the window that started it, and a rename keeps the figures', async () => {
+  const accounts = await import('../src/accounts.js');
+  const { stateDir, writeJson, readJson } = await import('../src/core.js');
+  accounts.create('claude', 'work');
+  accounts.use('claude', 'work');
+  const before = process.cwd();
+  process.env.CLAUDECODE = '1';
+  assert.equal(accounts.current('claude'), 'main');
+  accounts.outside();
+  process.chdir(before);
+  assert.equal(accounts.current('claude'), 'work');
+
+  writeJson(path.join(stateDir(), 'claude@work.json'), { windows: {}, t: 5 });
+  accounts.rename('claude', 'work', 'job');
+  assert.equal(readJson(path.join(stateDir(), 'claude@job.json'), {}).t, 5);
+  accounts.remove('claude', 'job');
+});

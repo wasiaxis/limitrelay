@@ -417,6 +417,18 @@ export function updater() {
   return null;
 }
 
+/** A git checkout left on another branch goes back to main, unless that would leave work behind. */
+export function toMain(at, git = 'git') {
+  const run = (...args) => spawnSync(git, ['-C', at, ...args], { encoding: 'utf8' });
+  const branch = run('branch', '--show-current').stdout.trim();
+  if (branch === 'main') return null;
+  const stay = (why) => `Update: this folder is on ${branch || 'a single commit'} and ${why}. Nothing was changed; switch to main, then run limitrelay update.`;
+  if (run('fetch', '--quiet', 'origin', 'main').status !== 0) return stay('main could not be fetched');
+  if (run('status', '--porcelain', '--untracked-files=no').stdout.trim()) return stay('has changes that are not committed');
+  if (run('merge-base', '--is-ancestor', 'HEAD', 'origin/main').status !== 0) return stay('has commits that are not in main');
+  return run('switch', '--quiet', 'main').status === 0 ? null : stay('could not switch to main');
+}
+
 export async function update(run = true) {
   const found = await latest();
   if (!found) return `You have ${VERSION}. Could not ask GitHub for the newest version.`;
@@ -427,6 +439,8 @@ export async function update(run = true) {
   const exe = which(how[0]);
   if (!exe) return `LimitRelay ${found} is out. Run: ${how[0]} ${how[1].join(' ')}`;
   console.log(`  ${VERSION}  →  ${tint('1;32', found)}\n  ${tint(2, `${how[0]} ${how[1].join(' ')}`)}\n`);
+  const left = how[0] === 'git' && toMain(root, exe);
+  if (left) return left;
   const r = spawnSync(exe, how[1], { stdio: 'inherit', shell: /\.(cmd|bat)$/i.test(exe) });
   return r.status === 0 ? `Updated: LimitRelay ${found} is ready.\nTip: run limitrelay setup again to get anything new.` : 'Update: did not finish; the message above says why.';
 }

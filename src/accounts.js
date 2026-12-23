@@ -1,7 +1,7 @@
 // More than one login per tool, sharing one history: an extra account is a folder holding only its own login.
 // Everything else is linked to the main folder, so resuming on the other account continues the same conversation.
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, readdirSync, rmSync, statSync, symlinkSync } from 'node:fs';
+import { copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, symlinkSync } from 'node:fs';
 import path from 'node:path';
 import { accountsDir, home, mainDir, readJson, run, stateDir, which, writeJson } from './core.js';
 
@@ -77,6 +77,24 @@ export function current(tool) {
 export function inside(tool) {
   const dir = process.env[TOOLS[tool].variable];
   return dir ? (names(tool).find((n) => path.resolve(folder(tool, n)) === path.resolve(dir)) ?? 'main') : 'main';
+}
+
+/** For what belongs to the desktop rather than to one chat or window, such as the widget: forget which session
+ *  happened to start it, so it says what a new window would use. A folder you set yourself is kept. */
+export function outside() {
+  for (const k of ['CLAUDECODE', 'LIMITRELAY_TOOL', 'LIMITRELAY_ACCOUNT', 'LIMITRELAY_SUPERVISOR']) delete process.env[k];
+  for (const { variable } of Object.values(TOOLS)) {
+    const dir = process.env[variable];
+    if (dir && path.resolve(dir).startsWith(path.resolve(accountsDir()) + path.sep)) delete process.env[variable];
+  }
+  process.chdir(home()); // and not the account tied to whichever project it was started in
+  // started at login it gets the system's short PATH, which misses where the tools are usually installed
+  if (process.platform !== 'win32') {
+    const usual = ['.local/bin', '.opencode/bin', '.npm-global/bin', '.bun/bin', '.cargo/bin'].map((d) => path.join(home(), d))
+      .concat('/opt/homebrew/bin', '/usr/local/bin', path.dirname(process.execPath));
+    const have = (process.env.PATH ?? '').split(path.delimiter);
+    process.env.PATH = have.concat(usual.filter((d) => !have.includes(d))).join(path.delimiter);
+  }
 }
 
 /** A process environment signed in to that account. */
@@ -215,6 +233,10 @@ export function rename(tool, from, raw) {
   }
   const t = d[tool];
   const kept = slug(tool, from);
+  // the figures read for it go by its name, so they go with it
+  const figures = (n) => path.join(stateDir(), `claude@${n}.json`);
+  if (tool === 'claude' && existsSync(figures(from))) renameSync(figures(from), figures(to));
+  rmSync(path.join(stateDir(), 'rows.json'), { force: true });
   t.list = t.list.map((n) => (n === from ? to : n));
   t.dirs = { ...t.dirs, [to]: kept };
   delete t.dirs[from];

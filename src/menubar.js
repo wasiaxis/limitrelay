@@ -84,7 +84,10 @@ const header = (v, width = WIDTH) => picture(width, 62, () => {
   write(mid, 34 - widthOf(mid, digits(13, 0.4)) / 2, 23, digits(13, 0.4), P.ink);
   write('LimitRelay', 66, 32, font(16, 0.4), P.ink);
   writeRight(v.look.figures === 'used' ? 'used' : 'room left', width - 16, 35, font(10), P.faint);
-  write(fit(v.summary || 'Waiting for the first reading', font(11), width - 82), 66, 14, font(11), P.soft);
+  const said = v.summary || 'Waiting for the first reading';
+  // when both halves do not fit, keep the one that is about to matter
+  const short = widthOf(said, font(11)) > width - 82 ? said.split('  ·  ').pop() : said;
+  write(fit(short, font(11), width - 82), 66, 14, font(11), P.soft);
 });
 
 const cardHeight = (i) => 36 + i.windows.length * 18;
@@ -117,9 +120,10 @@ const line = (i) => picture(WIDTH, 34, () => {
   rounded(16, 8, 18, 18, 5, rgb(brand[0], brand[1], brand[2]));
   const initial = MARK[i.provider] || i.name.slice(0, 2);
   write(initial, 25 - widthOf(initial, font(10, 0.5)) / 2, 11, font(10, 0.5), $.NSColor.whiteColor);
-  write(fit(i.name, font(12, 0.3), 158), 42, 10, font(12, 0.3), P.ink);
-  rounded(208, 14, 70, 6, 3, P.track);
-  if (i.left > 0) rounded(208, 14, Math.max(6, (70 * i.left) / 100), 6, 3, METER[i.level]());
+  const whole = widthOf(i.name, font(12, 0.3)) > 190 ? i.name.replace(' · Codex', '') : i.name;
+  write(fit(whole, font(12, 0.3), 190), 42, 10, font(12, 0.3), P.ink);
+  rounded(238, 14, 42, 6, 3, P.track);
+  if (i.left > 0) rounded(238, 14, Math.max(6, (42 * i.left) / 100), 6, 3, METER[i.level]());
   writeRight(`${i.left}%`, WIDTH - 16, 9, digits(13, 0.5), LEVEL[i.level]());
 });
 
@@ -219,14 +223,18 @@ let TAB = 'desktop';
 function accountLists(v) {
   const desktop = (v.desktop || []).map((a) => ({
     id: a.id, title: a.title,
-    chips: a.profiles.map((p) => ({ words: p.label, on: p.open, faded: !p.open && !p.ready, mark: p.open ? '●' : p.ready ? '✓' : '○', run: ['page', appPage(a, p.name)] })),
+    chips: a.profiles.map((p) => ({ words: p.label, on: p.open, faded: !p.open && !p.ready, state: p.open ? 'live' : p.ready ? 'ready' : 'off', run: ['page', appPage(a, p.name)] })),
   }));
   const terminal = (v.accounts || []).map((a) => ({
     id: a.tool, title: a.tool === 'codex' ? 'ChatGPT' : 'Claude',
-    chips: a.names.map((n, i) => ({ words: a.labels[i], on: n === a.selected, mark: n === a.selected ? '●' : '', run: ['page', accountPage(a.tool, n)] })),
+    chips: a.names.map((n, i) => {
+      // the dot is the account in use now, as on its card; the green edge is where new windows start
+      const card = (v.items || []).find((x) => x.id === `${a.tool}|${a.names.length > 1 ? a.labels[i] : ''}`);
+      return { words: a.labels[i], on: n === a.selected, state: card && card.live ? 'live' : '', run: ['page', accountPage(a.tool, n)] };
+    }),
   })).concat((v.profiles || []).map((p) => ({
     id: p.tool, title: p.title,
-    chips: p.names.map((n) => ({ words: calledOf(p, n) || 'usual', run: ['page', profilePage(p, n)] })),
+    chips: p.names.map((n) => ({ words: calledOf(p, n) || 'main', run: ['page', profilePage(p, n)] })),
   })));
   return { desktop, terminal };
 }
@@ -412,6 +420,9 @@ function build(v, tallest, page, wideAs, tight = 0) {
       });
       top += 34;
     }
+    // where each layout has room for the dot: by the AI's mark
+    const spot = halves ? (mine.layout === 'rings' ? [10, 10] : [25, 7]) : compact ? [29, 5] : [33, 6];
+    const mark = (i, x, at) => { if (i.live) put(liveDot(), x + spot[0], at + spot[1], 9, 9); };
     // cards, each into the column that is shortest so far
     const ends = Array(columns).fill(top);
     if (halves) {
@@ -420,7 +431,8 @@ function build(v, tallest, page, wideAs, tight = 0) {
         const img = halves(i);
         const at = top + Math.floor(n / across) * img.size.height;
         image(img, 8 + (n % across) * HALF, at);
-        if (i.other) places[places.length - 1][0].alphaValue = 0.55;
+        if (i.other && !i.live) places[places.length - 1][0].alphaValue = 0.55;
+        mark(i, 8 + (n % across) * HALF, at);
         bottom = at + img.size.height;
       });
       ends.fill(bottom);
@@ -428,7 +440,8 @@ function build(v, tallest, page, wideAs, tight = 0) {
       const col = ends.indexOf(Math.min(...ends));
       const img = compact ? line(i) : card(i);
       image(img, col * WIDTH, ends[col]);
-      if (i.other) places[places.length - 1][0].alphaValue = 0.55;
+      if (i.other && !i.live) places[places.length - 1][0].alphaValue = 0.55;
+      mark(i, col * WIDTH, ends[col]);
       ends[col] += img.size.height;
     });
     top = Math.max(...ends);
@@ -468,16 +481,41 @@ function build(v, tallest, page, wideAs, tight = 0) {
           box.borderWidth = 1;
           box.borderColor = line;
           put(box, x, y, wide - 4, 26);
-          const l = $.NSTextField.labelWithString(chip.mark ? `${chip.mark} ${chip.words}` : chip.words);
-          l.font = font(11, chip.on ? 0.3 : 0.1);
+          const f = font(11, chip.on ? 0.3 : 0.1);
+          // the mark and the words are centred together
+          const lead = chip.state ? 14 : 0;
+          const worded = Math.min(Math.ceil(widthOf(chip.words, f)) + 6, wide - 12 - lead);
+          const start = x + Math.max(4, (wide - 4 - lead - worded) / 2);
+          if (chip.state) put(stateMark(chip.state), start, y + 9, 9, 9);
+          const l = $.NSTextField.labelWithString(chip.words);
+          l.font = f;
           l.textColor = chip.on ? P.ok : chip.faded ? P.faint : P.ink;
-          l.alignment = 1;
           l.lineBreakMode = 4;
-          put(l, x + 1, y + 6, wide - 8, 15);
+          put(l, start + lead, y + 6, worded, 15);
           targets.push({ box, x, at: y, w: wide - 4, h: 26, framed: true, line, fill, hover: rgb(...ACCENT, 0.24), run: chip.run });
         });
       });
-      text(shownTab === 'desktop' ? '● open    ✓ signed in    ○ not yet' : '● used for new windows    click for options', font(10, 0.2), P.faint, 18, top + tall - 20, width - 36);
+      // the key to the marks, drawn with the marks themselves
+      let kx = 18;
+      const ky = top + tall - 19;
+      const key = (mark, words, size) => {
+        put(mark, kx, ky + 2, size, 9);
+        const w = Math.ceil(widthOf(words, font(10, 0.2))) + 6;
+        text(words, font(10, 0.2), P.soft, kx + size + 3, ky - 1, w);
+        kx += size + w + 14;
+      };
+      if (shownTab === 'desktop') {
+        key(stateMark('live'), 'Open now', 9);
+        key(stateMark('ready'), 'Signed in', 9);
+        key(stateMark('off'), 'Not signed in', 9);
+      } else {
+        key(stateMark('live'), 'In use now', 9);
+        const edge_ = tile(P.bar.ok.colorWithAlphaComponent(0.16), 4.5);
+        edge_.borderWidth = 1;
+        edge_.borderColor = P.bar.ok;
+        key(edge_, 'New windows', 16);
+        text('Click for options', font(10, 0.2), P.faint, width - 112, ky - 1, 96);
+      }
       top += tall;
       separator();
     }
@@ -646,6 +684,51 @@ function edge(view, width, height, style, colour) {
   window_.addSublayer(turning);
   view.layer.addSublayer(window_);
   move(turning, 'transform.rotation.z', 0, style === 'relay' ? 2 * Math.PI : -2 * Math.PI, style === 'relay' ? 5 : 18);
+}
+
+/** The dot of an account in use: it breathes, and stays still when macOS is asked to reduce motion. */
+function liveDot() {
+  const view = $.NSView.alloc.initWithFrame($.NSMakeRect(0, 0, 9, 9));
+  view.wantsLayer = true;
+  const dot = $.CALayer.layer;
+  dot.frame = $.NSMakeRect(0, 0, 9, 9);
+  dot.contents = picture(9, 9, () => {
+    rounded(0, 0, 9, 9, 4.5, P.back);
+    rounded(1.5, 1.5, 6, 6, 3, P.bar.ok);
+  });
+  view.layer.addSublayer(dot);
+  if (!$.NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion) {
+    const a = $.CABasicAnimation.animationWithKeyPath('opacity');
+    a.fromValue = $.NSNumber.numberWithDouble(1);
+    a.toValue = $.NSNumber.numberWithDouble(0.35);
+    a.duration = 0.9;
+    a.autoreverses = true;
+    a.repeatCount = 1e9;
+    a.timeOffset = (Date.now() / 1000) % 1.8; // a redraw carries on where the last one was
+    dot.addAnimationForKey(a, 'opacity');
+  }
+  return view;
+}
+
+/** A chip's state at a glance: live breathes, signed in is ticked, not signed in is an empty ring. */
+function stateMark(state) {
+  if (state === 'live') return liveDot();
+  const view = $.NSImageView.alloc.initWithFrame($.NSMakeRect(0, 0, 9, 9));
+  view.image = picture(9, 9, () => {
+    const path = $.NSBezierPath.bezierPath;
+    if (state === 'ready') {
+      path.moveToPoint($.NSMakePoint(1, 4.6));
+      path.lineToPoint($.NSMakePoint(3.6, 2));
+      path.lineToPoint($.NSMakePoint(8.2, 7.4));
+      P.ok.setStroke;
+    } else {
+      path.appendBezierPathWithOvalInRect($.NSMakeRect(1.2, 1.2, 6.6, 6.6));
+      P.faint.setStroke;
+    }
+    path.lineWidth = 1.6;
+    path.stroke;
+  });
+  return view;
 }
 
 function run(argv) {
