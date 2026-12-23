@@ -338,6 +338,7 @@ function Update-View {
     (Add-Row "$([char]0x25B6)  Start work in $($view.best)" $null 10).add_Click({ Start-Process powershell -ArgumentList '-NoExit', '-Command', "& '$Node' '$Cli' go" })
   }
   (Add-Row 'Open LimitRelay' $null 10).add_Click({ Start-Process powershell -ArgumentList '-NoExit', '-Command', "& '$Node' '$Cli'" })
+  if ($view -and $view.desktop) { (Add-Row 'Desktop apps...' $null 10).add_Click({ Start-Process -FilePath $Node -ArgumentList "`"$Cli`" widget apps" -WindowStyle Hidden }) }
   (Add-Row 'Customize...' $null 10).add_Click({ Start-Process -FilePath $Node -ArgumentList "`"$Cli`" widget customize" -WindowStyle Hidden })
   (Add-Row 'Refresh' $null 10).add_Click({ Update-View })
   [void]$menu.Items.Add('-')

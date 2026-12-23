@@ -118,6 +118,29 @@ export function share(tool, name) {
   writeJson(out, { mcpServers: m.mcpServers ?? {}, projects: m.projects ?? {}, hasCompletedOnboarding: true, theme: m.theme ?? 'dark' });
 }
 
+/** What the tool saved about the login in a folder: the email, and a key for comparing. Never stored by us. */
+function saved(tool, name) {
+  if (tool === 'claude') {
+    const own = process.env.CLAUDE_CONFIG_DIR && mainDir(tool) === process.env.CLAUDE_CONFIG_DIR ? mainDir(tool) : home();
+    const a = readJson(path.join(name === 'main' ? own : folder(tool, name), '.claude.json'), {}).oauthAccount;
+    return a?.accountUuid ? { email: a.emailAddress ?? '', key: `${a.accountUuid} ${a.organizationUuid}` } : null;
+  }
+  try {
+    const claims = JSON.parse(Buffer.from(readJson(path.join(folder(tool, name), 'auth.json'), {}).tokens.id_token.split('.')[1], 'base64url'));
+    const about = claims['https://api.openai.com/auth'] ?? {};
+    return claims.email && about.chatgpt_account_id ? { email: claims.email, plan: about.chatgpt_plan_type ?? '', key: `${claims.email} ${about.chatgpt_account_id}` } : null;
+  } catch { return null; }
+}
+
+/** The email an account is signed in with, or ''. For showing on screen. */
+export const email = (tool, name) => (TOOLS[tool] && saved(tool, name)?.email) || '';
+
+/** Another account signed in to the very same login, or null. */
+export function twin(tool, name) {
+  const mine = TOOLS[tool] && saved(tool, name)?.key;
+  return (mine && names(tool).find((n) => n !== name && saved(tool, n)?.key === mine)) || null;
+}
+
 /** Who is signed in, or null. Shown on screen only, never stored. */
 export async function who(tool, name) {
   const exe = which(tool);
@@ -131,7 +154,10 @@ export async function who(tool, name) {
   }
   const r = spawnSync(exe, ['login', 'status'], { env: env(tool, name), encoding: 'utf8', timeout: 60000, shell: /\.(cmd|bat)$/i.test(exe) });
   const out = `${r.stdout ?? ''}${r.stderr ?? ''}`.trim();
-  return r.status === 0 && out && !/not logged in/i.test(out) ? out.split('\n').pop() : null;
+  if (r.status !== 0 || !out || /not logged in/i.test(out)) return null;
+  // Codex only says that someone is signed in; the email is what tells two accounts apart
+  const me = saved(tool, name);
+  return me ? `${me.email}${me.plan ? ` (${me.plan})` : ''}` : out.split('\n').pop();
 }
 
 export function create(tool, raw) {
@@ -217,6 +243,8 @@ export function remove(tool, name) {
     for (const f of readdirSync(dir)) rmSync(path.join(dir, f), { recursive: !lstatSync(path.join(dir, f)).isSymbolicLink(), force: true });
     rmSync(dir, { recursive: true, force: true });
   }
+  // and the desktop app's login for it (see desktop.js)
+  rmSync(path.join(stateDir(), 'desktop', path.basename(dir)), { recursive: true, force: true });
   const d = load();
   d[tool].list = d[tool].list.filter((n) => n !== name);
   delete d[tool].dirs?.[name];

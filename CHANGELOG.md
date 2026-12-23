@@ -2,6 +2,14 @@
 
 ## 0.8.1
 
+- More than one OpenCode or Copilot account: add, sign in, open and remove from the widget or `limitrelay profile`
+
+- A Desktop apps and Terminal switch on the widget, filtering the usage cards and accounts: every account, a dot on the windows that are open, one click to open; terminal and desktop accounts are kept apart
+
+- Fixed: the "waiting for you to sign in" window covered the browser's sign-in page; it now sits in the top right corner
+
+- Open the Claude, ChatGPT or Antigravity desktop app on another account, in a window of its own, from the widget or `limitrelay app`
+
 - Switch Claude and Codex accounts from the widget
 - Fixed: the Windows widget did not appear, and its link row was broken
 - Codex is shown as "ChatGPT · Codex", with your plan; a tidier widget menu

@@ -4,6 +4,8 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as logins from './accounts.js';
+import * as desktop from './desktop.js';
+import * as profiles from './profiles.js';
 import * as dialogs from './dialogs.js';
 import { ACCENTS, CHOICES, hex, look, reset, rgbOf, setLook, showInBar, toggleCard } from './look.js';
 import { pick, rank } from './advice.js';
@@ -21,7 +23,7 @@ const TAGS = { five_hour: '5-hour', seven_day: 'weekly', month: 'monthly' };
 
 /** The tools that can hold several logins, and which one each new window uses. */
 const accounts = () => Object.keys(logins.TOOLS).filter((t) => which(TOOLS[t].exe))
-  .map((t) => ({ tool: t, name: TOOLS[t].name, selected: logins.selected(t), names: logins.names(t), labels: logins.names(t).map((n) => logins.label(t, n)) }));
+  .map((t) => ({ tool: t, name: TOOLS[t].name, selected: logins.selected(t), names: logins.names(t), labels: logins.names(t).map((n) => logins.label(t, n)), emails: logins.names(t).map((n) => logins.email(t, n)) }));
 
 /** "Codex" says little on its own: it is what a ChatGPT plan gives. */
 export const title = (row) => (row.provider === 'codex' ? `ChatGPT${row.plan ? ` ${row.plan[0].toUpperCase()}${row.plan.slice(1)}` : ''} · Codex${row.label ? ` ${row.label}` : ''}` : name(row));
@@ -72,7 +74,7 @@ export function view(rows) {
       for (const w of barred.windows) w.left = 100 - w.left;
     }
   }
-  return { choices: CHOICES, accents: ACCENTS, look: { ...mine, rgb: rgbOf(mine.accent) }, cards: all.map(({ id, name: text }) => ({ id, name: text.replace('  ✓', ''), shown: !mine.hidden.includes(id) })), credit: credit(), accounts: accounts(), problems: problems(rows), update: available(), atLogin: isLogin(), best: TOOLS[pick(rows, installed(), preferred())]?.name ?? null, owner: BRAND.owner, links: { support: SUPPORT.sponsor, star: SUPPORT.repo, site: SUPPORT.site, whatsapp: SUPPORT.whatsapp }, summary, left: barred?.left ?? null, level: barred?.level ?? 'ok', title: barred ? `${barred.name} ${barred.left}% ${mine.figures}` : 'no reading yet', bar: barred ? { provider: barred.provider, name: barred.name.replace('  ✓', ''), limits: barred.windows.map(({ short, left, level }) => ({ short, left, level })) } : null, items };
+  return { choices: CHOICES, accents: ACCENTS, look: { ...mine, rgb: rgbOf(mine.accent) }, cards: all.map(({ id, name: text }) => ({ id, name: text.replace('  ✓', ''), shown: !mine.hidden.includes(id) })), credit: credit(), accounts: accounts(), profiles: profiles.installed(), desktop: desktop.installed(), problems: problems(rows), update: available(), atLogin: isLogin(), best: TOOLS[pick(rows, installed(), preferred())]?.name ?? null, owner: BRAND.owner, links: { support: SUPPORT.sponsor, star: SUPPORT.repo, site: SUPPORT.site, whatsapp: SUPPORT.whatsapp }, summary, left: barred?.left ?? null, level: barred?.level ?? 'ok', title: barred ? `${barred.name} ${barred.left}% ${mine.figures}` : 'no reading yet', bar: barred ? { provider: barred.provider, name: barred.name.replace('  ✓', ''), limits: barred.windows.map(({ short, left, level }) => ({ short, left, level })) } : null, items };
 }
 
 /** For SwiftBar, xbar and Argos, for those who already use one. */
@@ -218,7 +220,7 @@ export async function signIn(tool, name, ui = dialogs, wait = 600000) {
   await new Promise((resolve) => setTimeout(resolve, 2000)); // the browser first, then our window
   while (!over.signal.aborted) {
     const choice = await ui.choose(`Waiting for you to sign in…\n\nSign in with the OTHER account in the browser. This window closes by itself.\n\nPage empty, or showing your current account? Copy the link and open it in a private window.${paste ? ' If it gives you a code, press Paste code.' : ''}${note}`,
-      ['Cancel', 'Copy link', ...(paste ? ['Paste code'] : [])], over.signal);
+      ['Cancel', 'Copy link', ...(paste ? ['Paste code'] : [])], over.signal, { aside: true });
     if (over.signal.aborted) break;
     if (choice === 'Copy link') {
       if (link()) ui.copy(link());
@@ -308,7 +310,7 @@ export async function manageAccounts(ui = dialogs, login = signIn) {
   for (;;) {
     const all = (await Promise.all(tools.flatMap((tool) => logins.names(tool).map(async (name) => ({ tool, name, who: await who(tool, name) })))));
     const lines = all.map((a) => `${logins.selected(a.tool) === a.name ? '● ' : '○ '}${APPS[a.tool]}  —  ${logins.label(a.tool, a.name)}  —  ${a.who ?? 'not signed in'}`);
-    const at = await ui.pick('Your accounts\nChoose one to change it, or add another.', [...lines, ...tools.map((t) => `＋ Add a ${APPS[t]} account`)]);
+    const at = await ui.pick('Terminal accounts\nFor commands in the terminal. Choose one to change it, or add another.', [...lines, ...tools.map((t) => `＋ Add a ${APPS[t]} account`)]);
     if (at === null) return null;
     if (at >= all.length) await addAccount(tools[at - all.length], ui, login);
     else if (await changeAccount(all[at], ui, login, true)) known.clear();
@@ -401,4 +403,66 @@ export async function customColour(ui = dialogs) {
     }
     why = `\n"${typed}" is not a colour code: use # and six letters or numbers (0-9, a-f).`;
   }
+}
+
+/** Opens a desktop app signed in as that account, explaining the first time what will happen. */
+export async function openDesktop(id, name, ui = dialogs, launch = desktop.open, login = signIn) {
+  if (!desktop.APPS[id] || !desktop.profiles(id).includes(name)) return false;
+  const title = desktop.APPS[id].title;
+  const tool = desktop.APPS[id].tool;
+  // two names on one login would open two windows that look the same: say so, and offer to put it right
+  if (name !== 'main' && logins.twin(tool, name)) {
+    const other = logins.label(tool, logins.twin(tool, name));
+    const shown = logins.label(tool, name);
+    if (!(await ui.confirm(`"${shown}" is signed in to the same ${title} account as "${other}" (${logins.email(tool, name)}), so its window would look the same.\n\nSign "${shown}" in with your other account now? In the browser, choose that account, or sign out there first. Close any ${title} window already open for "${shown}".`, 'Sign in'))) return false;
+    if (await login(tool, name, ui)) logins.forget(tool, name);
+    if (logins.twin(tool, name)) {
+      await ui.tell(`"${shown}" is still the same account as "${other}". Sign out of ${title} in your browser, then try again.`);
+      return false;
+    }
+  }
+  if (desktop.fresh(id, name)) {
+    const said = `A separate ${title} window opens for "${desktop.label(id, name)}". Your usual window stays as it is.\n\nSign in there once; it is remembered. The browser hands the sign-in to whichever ${title} opened first, so for this first time quit your usual ${title} (⌘Q on a Mac), then select sign in again in the new window. Reopen your usual one afterwards.`;
+    if (!(await ui.confirm(said, 'Open'))) return false;
+  }
+  try { launch(id, name); } catch (e) { await ui.tell(e.message); return false; }
+  return true;
+}
+
+/** Every desktop app and the accounts it can be opened with. */
+export async function manageDesktop(ui = dialogs, launch = desktop.open) {
+  for (;;) {
+    const apps = desktop.installed();
+    if (!apps.length) return ui.tell('No supported desktop app was found: Claude, ChatGPT or Antigravity.');
+    const lines = apps.flatMap((a) => [...a.profiles.map((p) => ({ id: a.id, name: p.name, text: [`${a.title}  —  ${p.label}`, a.tool && logins.email(a.tool, p.name)].filter(Boolean).join('  —  ') })),
+      ...(a.extra ? [{ id: a.id, name: null, text: `＋ Add an ${a.title} account` }] : [])]);
+    const at = await ui.pick('Desktop apps\nEach account opens in its own window.', lines.map((l) => l.text), { back: true });
+    if (at === null) return null;
+    const { id, name } = lines[at];
+    if (name !== null) return openDesktop(id, name, ui, launch);
+    const typed = await ui.ask(`A short name for the other ${desktop.APPS[id].title} account:`);
+    if (!typed) continue;
+    try { await openDesktop(id, desktop.add(id, typed), ui, launch); return true; } catch (e) { await ui.tell(e.message); }
+  }
+}
+
+/** OpenCode and Copilot accounts: add one, open a window or sign in with it, or remove it. */
+export async function profile(tool, name, what, ui = dialogs) {
+  if (!profiles.TOOLS[tool]) return false;
+  const title = profiles.TOOLS[tool].title;
+  const cli = fileURLToPath(new URL('../bin/limitrelay.js', import.meta.url));
+  if (what === 'add') {
+    const typed = await ui.ask(`Add another ${title} account\n\nGive it a short name, such as work or personal. A terminal then opens for you to sign in.`);
+    if (!typed) return false;
+    try { name = profiles.add(tool, typed); } catch (e) { await ui.tell(e.message); return false; }
+    what = 'login';
+  }
+  if (!profiles.names(tool).includes(name)) return false;
+  if (what === 'remove') {
+    if (name === 'main' || !(await ui.confirm(`Remove the ${title} account "${name}"?\n\nIts sign-in and its own history are deleted.`, 'Remove'))) return false;
+    profiles.remove(tool, name);
+    return true;
+  }
+  await ui.terminal(cli, ['profile', tool, name, ...(what === 'login' ? ['login'] : [])], home());
+  return true;
 }

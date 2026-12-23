@@ -121,3 +121,11 @@ The same from a terminal: `limitrelay widget theme dark`, `widget accent purple`
 `widget order name`, `widget links hidden`, `widget accounts all`.
 The item beside the clock: `widget icon bars`, `widget text both limits`, `widget shows highest`.
 A colour of your own: `limitrelay widget accent '#ff8800'`.
+
+## OpenCode and Copilot accounts
+
+`limitrelay profile add opencode work`, then `limitrelay profile opencode work login` and `limitrelay profile opencode work`. Each account has a folder of its own, so its history is separate too. A new Copilot account may use your GitHub sign-in until you sign in inside it.
+
+## Desktop apps
+
+`limitrelay app` lists them; `limitrelay app claude work` (or `chatgpt`, `antigravity`) opens a separate window signed in as that account, leaving your usual window as it is. Sign in once per account, with your usual window of that app quit, because the browser hands the sign-in to whichever one opened first. Antigravity accounts are added with `limitrelay app add antigravity work`. macOS; on Windows, Claude and Antigravity when installed in their usual folders (not yet tried there).

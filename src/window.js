@@ -294,6 +294,8 @@ function run(argv) {
   // the same top edge every time, so that going from one screen to the next does not jump
   const screen = $.NSScreen.mainScreen.visibleFrame;
   window.setFrameTopLeftPoint($.NSMakePoint(screen.origin.x + (screen.size.width - WIDTH) / 2, screen.origin.y + screen.size.height * 0.85));
+  // beside the browser's sign-in page, never on top of it: the top right corner
+  if (spec.aside) window.setFrameTopLeftPoint($.NSMakePoint(screen.origin.x + screen.size.width - WIDTH - 12, screen.origin.y + screen.size.height - 12));
 
   if (argv[1]) {
     const rep = content.bitmapImageRepForCachingDisplayInRect(content.bounds);
@@ -301,7 +303,8 @@ function run(argv) {
     rep.representationUsingTypeProperties(4, $.NSDictionary.dictionary).writeToFileAtomically(argv[1], true);
     return '';
   }
-  app.activateIgnoringOtherApps(true);
+  // a waiting window leaves the keyboard with the browser
+  if (!spec.aside) app.activateIgnoringOtherApps(true);
   window.makeKeyAndOrderFront(null);
   window.makeFirstResponder(input || content);
   app.runModalForWindow(window);

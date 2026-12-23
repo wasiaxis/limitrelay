@@ -89,6 +89,8 @@ def refresh(*_):
     if data.get('best'):
         add(menu, f"▶  Start work in {data['best']}", lambda *_: terminal('go'))
     if shutil.which('zenity'):
+        if data.get('desktop'):
+            add(menu, 'Desktop apps…', lambda *_: subprocess.Popen([NODE, CLI, 'widget', 'apps']))
         add(menu, 'Customize…', lambda *_: subprocess.Popen([NODE, CLI, 'widget', 'customize']))
     add(menu, 'Refresh', refresh)
     add(menu, ('✓  ' if data.get('atLogin') else '') + 'Start at login', lambda *_, on=data.get('atLogin'): (subprocess.run([NODE, CLI, 'widget', 'logout' if on else 'login'], timeout=60), refresh()))

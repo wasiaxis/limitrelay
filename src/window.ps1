@@ -213,7 +213,7 @@ $form.add_KeyDown({ param($sender, $key)
   elseif ($code -eq 'Back') { $form.Close() }
   elseif ($code -match '^(D|NumPad)([1-9])$' -and [int]$Matches[2] -le $i) { Take $script:targets[[int]$Matches[2] - 1] }
 })
-$form.add_Shown({ $form.Activate(); if ($script:box) { $script:box.Focus() } else { $sink.Focus() } })
+$form.add_Shown({ if (-not $spec.aside) { $form.Activate() }; if ($script:box) { $script:box.Focus() } else { $sink.Focus() } })
 # start on the account in use, or on the button to press
 $start = $script:targets.Count - 1
 # never on a button that removes or signs out: a stray Enter must not do that
@@ -229,6 +229,8 @@ Light $start
 $area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
 $form.StartPosition = 'Manual'
 $form.Location = New-Object System.Drawing.Point ($area.X + ($area.Width - $form.Width) / 2), ($area.Y + $area.Height * 0.15)
+# beside the browser's sign-in page, never on top of it: the top right corner
+if ($spec.aside) { $form.Location = New-Object System.Drawing.Point ($area.Right - $form.Width - 12), ($area.Y + 12) }
 
 if ($Png) {
   $form.Show()

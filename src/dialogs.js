@@ -52,8 +52,8 @@ export async function tell(text) {
 }
 
 /** Buttons; the label of the one pressed, or null when closed or when `signal` takes the window away. */
-export async function choose(text, buttons, signal) {
-  if (own()) return (await show({ text, buttons }, signal))?.button ?? null;
+export async function choose(text, buttons, signal, { aside } = {}) {
+  if (own()) return (await show({ text, buttons, aside }, signal))?.button ?? null;
   // zenity names an extra button on its output; its OK button prints nothing
   const [first, ...rest] = buttons.slice().reverse();
   const r = await zenity(['--question', `--text=${text}`, `--ok-label=${first}`, `--cancel-label=${rest.at(-1) ?? 'Cancel'}`, ...rest.slice(0, -1).map((b) => `--extra-button=${b}`)], signal);

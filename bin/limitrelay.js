@@ -3,6 +3,8 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 import path from 'node:path';
+import * as desktop from '../src/desktop.js';
+import * as profiles from '../src/profiles.js';
 import * as accounts from '../src/accounts.js';
 import { best, blockedUntil, check as checkLimit, line, paces, pick, report } from '../src/advice.js';
 import { serve as serveMcp } from '../src/mcp.js';
@@ -330,6 +332,9 @@ async function main(args) {
   if (['widget', 'menubar', 'tray'].includes(command)) {
     const [, , tool, account] = args.filter((a) => !a.startsWith('--'));
     if (target === 'manage') return void (await widget.manageAccounts());
+    if (target === 'apps') return void (await widget.manageDesktop());
+    if (target === 'profile') return void (await widget.profile(tool, account, args.filter((a) => !a.startsWith('--'))[4]));
+    if (target === 'app') return void (await widget.openDesktop(tool, account));
     if (target === 'customize') return void (await widget.customize(readNow(60)));
     if (target === 'color') return void (await widget.customColour());
     if (target === 'card') return looks.toggleCard(tool);
@@ -360,6 +365,35 @@ async function main(args) {
     }
     if (target && target !== 'start') throw new Error('use: limitrelay widget [start|login|logout|stop|print]');
     return console.log(await widget.start());
+  }
+  if (command === 'profile') {
+    const [, tool, name, what] = args.filter((a) => !a.startsWith('--'));
+    if (tool === 'add') return console.log(`Added "${profiles.add(name, what)}". Sign it in: limitrelay profile ${name} ${what} login`);
+    if (tool === 'remove') return void profiles.remove(name, what);
+    if (!tool) return console.log(profiles.installed().map((p) => `${p.title}: ${p.names.join(', ')}`).join('\n') || 'Needs OpenCode or Copilot.');
+    process.exitCode = await profiles.run(tool, name ?? 'main', what === 'login');
+    return;
+  }
+  if (command === 'app') {
+    const [, id, name] = args.filter((a) => !a.startsWith('--'));
+    const wanted = id === 'chatgpt' ? 'codex' : id;
+    if (id === 'add') {
+      const app = args[2] === 'chatgpt' ? 'codex' : args[2];
+      return console.log(`Added "${desktop.add(app, args[3])}". Open it: limitrelay app ${args[2]} ${args[3]}`);
+    }
+    if (!wanted) {
+      const apps = desktop.installed();
+      if (!apps.length) return console.log('No supported desktop app was found: Claude, ChatGPT or Antigravity.');
+      return console.log(apps.map((a) => `${a.title}: ${a.profiles.map((p) => p.label).join(', ')}`).join('\n') + '\n\nOpen one: limitrelay app claude|chatgpt|antigravity <account>');
+    }
+    if (!desktop.APPS[wanted]) throw new Error('use: limitrelay app claude|chatgpt|antigravity <account>');
+    const tool = desktop.APPS[wanted].tool;
+    const account = name ? (tool ? accounts.idOf(tool, name) : name) : 'main';
+    if (tool && account !== 'main' && accounts.twin(tool, account)) {
+      return console.log(`"${desktop.label(wanted, account)}" is signed in to the same ${desktop.APPS[wanted].title} account as "${accounts.label(tool, accounts.twin(tool, account))}". Sign it in with the other account first (limitrelay accounts).`);
+    }
+    desktop.open(wanted, account);
+    return console.log(`Opening ${desktop.APPS[wanted].title} as "${desktop.label(wanted, account)}".`);
   }
   if (command === 'open') {
     if (accounts.TOOLS[target]) extra = accounts.idOf(target, extra);

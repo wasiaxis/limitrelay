@@ -11,6 +11,9 @@ process.env.LIMITRELAY_HOME = path.join(temp(), 'state');
 process.env.LIMITRELAY_NO_NOTIFY = '1';
 const bin = fileURLToPath(new URL('../bin/limitrelay.js', import.meta.url));
 
+// whatever is installed on the machine running the tests must not change what they see
+process.env.LIMITRELAY_APPS = '/nonexistent';
+
 test('a checkpoint puts files back without touching the branch or staging', async () => {
   const { list, restore, save } = await import('../src/checkpoint.js');
   const dir = temp();
@@ -136,7 +139,7 @@ test('the account screen says what can be done, and adding can be cancelled', { 
     const out = [];
     await m.accountsMenu(async () => answers.shift() ?? '', [], (t) => out.push(t));
     console.log(out.join('\\n'));`;
-  const out = execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { PATH: `${dir}:/bin:/usr/bin`, HOME: dir, LIMITRELAY_HOME: path.join(dir, 'state') }, encoding: 'utf8', timeout: 60000 });
+  const out = execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { PATH: `${dir}:/bin:/usr/bin`, HOME: dir, LIMITRELAY_HOME: path.join(dir, 'state'), LIMITRELAY_APPS: process.env.LIMITRELAY_APPS }, encoding: 'utf8', timeout: 60000 });
   assert.match(out, /What would you like to do/);
   assert.match(out, /add another account/);
   assert.match(out, /Step 2 of 3/);
@@ -156,7 +159,7 @@ test('adding and removing an account from the widget asks in windows, and a fail
     const added = a.names('codex').join() + ' using ' + a.selected('codex');
     await w.removeAccount('codex', 'mywork', ui);
     console.log([afterFail, added, a.names('codex').join(), said.length].join('|'));`;
-  const out = execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { PATH: `${dir}:/bin:/usr/bin`, HOME: dir, LIMITRELAY_HOME: path.join(dir, 'state') }, encoding: 'utf8', timeout: 60000 });
+  const out = execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { PATH: `${dir}:/bin:/usr/bin`, HOME: dir, LIMITRELAY_HOME: path.join(dir, 'state'), LIMITRELAY_APPS: process.env.LIMITRELAY_APPS }, encoding: 'utf8', timeout: 60000 });
   assert.equal(out.trim(), 'main|main,mywork using mywork|main|1');
 });
 
@@ -174,7 +177,7 @@ test('while signing in, the link can be copied and a code pasted', { skip: proce
     let copied;
     const ui = { choose: async () => presses.shift() ?? 'Cancel', ask: async () => 'abc123', copy: (t) => { copied = t; } };
     console.log((await w.signIn('claude', 'work', ui)) + '|' + copied);`;
-  const out = execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { PATH: `${dir}:/bin:/usr/bin`, HOME: dir, LIMITRELAY_HOME: path.join(dir, 'state') }, encoding: 'utf8', timeout: 60000 });
+  const out = execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { PATH: `${dir}:/bin:/usr/bin`, HOME: dir, LIMITRELAY_HOME: path.join(dir, 'state'), LIMITRELAY_APPS: process.env.LIMITRELAY_APPS }, encoding: 'utf8', timeout: 60000 });
   assert.equal(out.trim(), 'b@example.com (pro)|https://claude.ai/oauth/x?a=1');
 });
 
@@ -187,7 +190,7 @@ test('one window can be opened on one account without changing the others', { sk
     let opened;
     await w.openAccount('codex', 'work', { folder: async () => '/tmp/p', terminal: async (cli, words, cwd) => { opened = words.join(' ') + ' in ' + cwd; } });
     console.log(opened + '|' + a.selected('codex'));`;
-  const out = execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { PATH: `${dir}:/bin:/usr/bin`, HOME: dir, LIMITRELAY_HOME: path.join(dir, 'state') }, encoding: 'utf8', timeout: 60000 });
+  const out = execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { PATH: `${dir}:/bin:/usr/bin`, HOME: dir, LIMITRELAY_HOME: path.join(dir, 'state'), LIMITRELAY_APPS: process.env.LIMITRELAY_APPS }, encoding: 'utf8', timeout: 60000 });
   assert.equal(out.trim(), 'open codex work in /tmp/p|main');
 });
 
@@ -205,7 +208,7 @@ test('managing accounts: rename keeps the login folder, and a new account of the
     console.log([a.names('codex').join(), a.selected('codex'), same, a.folder('codex', 'work') === before].join('|'));
     a.remove('codex', 'office');
     console.log(a.names('codex').join());`;
-  const out = execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { PATH: `${dir}:/bin:/usr/bin`, HOME: dir, LIMITRELAY_HOME: path.join(dir, 'state') }, encoding: 'utf8', timeout: 60000 });
+  const out = execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { PATH: `${dir}:/bin:/usr/bin`, HOME: dir, LIMITRELAY_HOME: path.join(dir, 'state'), LIMITRELAY_APPS: process.env.LIMITRELAY_APPS }, encoding: 'utf8', timeout: 60000 });
   assert.equal(out.trim(), 'main,office,work|office|true|false\nmain,work');
 });
 
@@ -242,7 +245,7 @@ test('a project folder can be tied to an account, and the window says which acco
     a.remove('codex', 'office');
     got.push(a.chosen('codex', '/tmp/proj'));
     console.log(got.join());`;
-  const out = execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { PATH: `${dir}:/bin:/usr/bin`, HOME: dir, LIMITRELAY_HOME: path.join(dir, 'state') }, encoding: 'utf8', timeout: 60000 });
+  const out = execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { PATH: `${dir}:/bin:/usr/bin`, HOME: dir, LIMITRELAY_HOME: path.join(dir, 'state'), LIMITRELAY_APPS: process.env.LIMITRELAY_APPS }, encoding: 'utf8', timeout: 60000 });
   assert.equal(out.trim(), 'work,main,main,office,office,true,main');
 });
 
@@ -269,7 +272,7 @@ test('the main login can be renamed and signed out, and keeps working under its 
     try { a.create('codex', 'personal'); } catch { got.push('refused'); }
     await w.changeAccount({ tool: 'codex', name: 'main' }, { pick: async () => 5, confirm: async () => true, tell: async (t) => said.push(t) });
     console.log([...got, said[0]].join('|'));`;
-  const out = execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { PATH: `${dir}:/bin:/usr/bin`, HOME: dir, LIMITRELAY_HOME: path.join(dir, 'state') }, encoding: 'utf8', timeout: 60000 });
+  const out = execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { PATH: `${dir}:/bin:/usr/bin`, HOME: dir, LIMITRELAY_HOME: path.join(dir, 'state'), LIMITRELAY_APPS: process.env.LIMITRELAY_APPS }, encoding: 'utf8', timeout: 60000 });
   assert.equal(out.trim(), 'personal|main|main|refused|✓ Signed out of "personal".');
 });
 
@@ -324,4 +327,59 @@ test('the menu bar says the same as the terminal: the chat in use, and how much 
     console.log(got.join('|'));`;
   const out = execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, LIMITRELAY_HOME: temp() }, encoding: 'utf8', timeout: 60000 });
   assert.match(out.trim(), /^Claude work\|54\|ok\|54\|46$/);
+});
+
+test('a desktop app gets a folder of its own for each extra account, and loses it with the account', async () => {
+  const code = `const d = await import(${JSON.stringify(new URL('../src/desktop.js', import.meta.url).href)});
+    const a = await import(${JSON.stringify(new URL('../src/accounts.js', import.meta.url).href)});
+    const fs = await import('node:fs');
+    a.create('codex', 'work');
+    const main = d.command('codex', 'main', { platform: 'darwin', app: '/A/ChatGPT.app' });
+    const work = d.command('codex', 'work', { platform: 'darwin', app: '/A/ChatGPT.app' });
+    const win = d.command('antigravity', d.add('antigravity', 'Side'), { platform: 'win32', app: 'ag.exe' });
+    const data = d.dataDir('codex', 'work');
+    fs.mkdirSync(data, { recursive: true });
+    a.rename('codex', 'work', 'job');
+    const kept = d.dataDir('codex', 'job') === data;
+    a.remove('codex', 'job');
+    console.log(JSON.stringify([main.args, work.args.includes('--user-data-dir=' + data), Object.keys(work.env).sort(), win.cmd, win.args.length, d.profiles('antigravity'), kept, fs.existsSync(data)]));`;
+  const dir = temp();
+  const out = execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, LIMITRELAY_HOME: dir, HOME: temp(), CODEX_HOME: temp() }, encoding: 'utf8', timeout: 60000 });
+  assert.deepEqual(JSON.parse(out.trim()), [['-n', '-a', '/A/ChatGPT.app'], true, ['CODEX_ELECTRON_USER_DATA_PATH', 'CODEX_HOME'], 'ag.exe', 1, ['main', 'side'], true, false]);
+});
+
+test('two names on one ChatGPT login are noticed', async () => {
+  const code = `const a = await import(${JSON.stringify(new URL('../src/accounts.js', import.meta.url).href)});
+    const fs = await import('node:fs');
+    const save = (name, email, workspace) => fs.writeFileSync(a.folder('codex', name) + '/auth.json', JSON.stringify({ tokens: { id_token: 'x.' + Buffer.from(JSON.stringify({ email, 'https://api.openai.com/auth': { chatgpt_account_id: workspace } })).toString('base64url') + '.y' } }));
+    a.create('codex', 'work');
+    const got = [a.twin('codex', 'work')];
+    for (const [mail, ws] of [['a@x.test', '1'], ['a@x.test', '2'], ['b@x.test', '1']]) {
+      save('main', 'a@x.test', '1');
+      save('work', mail, ws);
+      got.push(a.twin('codex', 'work'));
+    }
+    console.log(JSON.stringify(got));`;
+  const out = execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, LIMITRELAY_HOME: temp(), CODEX_HOME: temp() }, encoding: 'utf8', timeout: 60000 });
+  assert.deepEqual(JSON.parse(out.trim()), [null, 'main', null, null]);
+});
+
+test('an open desktop window is told apart from the other accounts of the same app', async () => {
+  const { running } = await import('../src/desktop.js');
+  const app = '/Applications/Claude.app';
+  const list = `${app}/Contents/MacOS/Claude --user-data-dir=/d/claude-work\n${app}/Contents/Frameworks/Claude Helper.app/Contents/MacOS/Claude Helper --type=gpu`;
+  assert.deepEqual([running(list, app, null), running(list, app, '/d/claude-work'), running(list, app, '/d/claude-wor'), running(`${app}/Contents/MacOS/Claude\n`, app, null)], [false, true, false, true]);
+});
+
+test('an extra OpenCode account is pointed at its own folder; the usual one is left alone', async () => {
+  const code = `const p = await import(${JSON.stringify(new URL('../src/profiles.js', import.meta.url).href)});
+    const fs = await import('node:fs');
+    p.add('opencode', 'Work');
+    const work = p.command('opencode', 'work', true), main = p.command('opencode', 'main');
+    const dir = p.folder('opencode', 'work');
+    const got = [work.args, work.env.XDG_DATA_HOME === dir, main.args, Object.keys(main.env)];
+    p.remove('opencode', 'work');
+    console.log(JSON.stringify([...got, p.names('opencode'), fs.existsSync(dir)]));`;
+  const out = execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, LIMITRELAY_HOME: temp() }, encoding: 'utf8', timeout: 60000 });
+  assert.deepEqual(JSON.parse(out.trim()), [['auth', 'login', '--standalone'], true, [], [], ['main'], false]);
 });

@@ -5,8 +5,8 @@ ObjC.import('QuartzCore');
 const WIDTH = 340;
 let ACCENT = [66, 133, 244];
 const rgb = (r, g, b, a) => $.NSColor.colorWithSRGBRedGreenBlueAlpha(r / 255, g / 255, b / 255, a === undefined ? 1 : a);
-const MARK = { claude: 'Cl', codex: 'GP', antigravity: 'Ag', copilot: 'Cp', deepseek: 'Ds' };
-const BRAND = { claude: [217, 119, 87], codex: [16, 163, 127], antigravity: [86, 120, 246], copilot: [137, 87, 229], deepseek: [77, 107, 254] };
+const MARK = { claude: 'Cl', codex: 'GP', antigravity: 'Ag', copilot: 'Cp', deepseek: 'Ds', opencode: 'Oc' };
+const BRAND = { claude: [217, 119, 87], codex: [16, 163, 127], antigravity: [86, 120, 246], copilot: [137, 87, 229], deepseek: [77, 107, 254], opencode: [96, 104, 122] };
 
 /** Every colour for one theme. Light has darker figures and labels, so that all of it reads on white. */
 const palette = (dark) => (dark ? {
@@ -212,8 +212,56 @@ const choicePage = ([key, title, icon]) => ({ title, rows: (v) => v.choices[key]
   ? { title: 'Custom colour code…', icon: 'eyedropper', run: ['behind', 'color'] }
   : { title: `Custom:  ${v.look.accent}`, icon: 'circle.fill', tint: v.look.rgb, on: true, run: ['behind', 'color'] }]) });
 const cardsPage = { title: 'Which cards show', rows: (v) => v.cards.map((c) => ({ title: c.name, icon: c.shown ? 'eye' : 'eye.slash', on: c.shown, run: ['card', c.id] })) };
-const everyAccountPage = { title: 'Accounts', rows: (v) => v.accounts.map((a) => ({ title: `${appName(a)}: ${a.labels[a.names.indexOf(a.selected)]}`, icon: 'person.crop.circle', more: true, run: ['page', accountsPage(a.tool)] }))
-  .concat([{ title: 'Manage accounts…', icon: 'person.2', run: ['behind', 'manage'] }]) };
+const green = [46, 184, 98];
+// which of the two account lists the card shows; it lasts as long as the widget runs
+let TAB = 'desktop';
+/** What the account card lists: per app or tool, a chip for each account. */
+function accountLists(v) {
+  const desktop = (v.desktop || []).map((a) => ({
+    id: a.id, title: a.title,
+    chips: a.profiles.map((p) => ({ words: p.label, on: p.open, faded: !p.open && !p.ready, mark: p.open ? '●' : p.ready ? '✓' : '○', run: ['behind', `app ${a.id} ${p.name}`] })),
+  }));
+  const terminal = (v.accounts || []).map((a) => ({
+    id: a.tool, title: a.tool === 'codex' ? 'ChatGPT' : 'Claude',
+    chips: a.names.map((n, i) => ({ words: a.labels[i], on: n === a.selected, mark: n === a.selected ? '●' : '', run: ['use', `${a.tool} ${n}`] })),
+  })).concat((v.profiles || []).map((p) => ({
+    id: p.tool, title: p.title,
+    chips: p.names.map((n) => ({ words: n === 'main' ? 'usual' : n, run: ['behind', `profile ${p.tool} ${n} open`] })),
+  })));
+  return { desktop, terminal };
+}
+
+const desktopPage = {
+  title: 'Desktop apps', rows: (v) => (v.desktop || []).flatMap((a) => [{ head: a.title }].concat(a.profiles.map((p) => ({
+    title: p.label, icon: p.open ? 'circle.fill' : 'circle', tint: p.open ? green : null, run: ['behind', `app ${a.id} ${p.name}`],
+    sub: [p.open ? 'Open now' : p.ready ? 'Signed in · click to open' : 'Not signed in yet · click to sign in', p.email].filter(Boolean).join('  ·  '),
+  })))).concat((v.desktop || []).some((a) => a.extra) ? [{ head: ' ' }, { title: 'Add an account…', icon: 'plus.circle', run: ['behind', 'apps'] }] : []),
+};
+// the two kinds of account are kept apart, on two pages of the same shape
+const terminalPage = {
+  title: 'Terminal accounts', rows: (v) => (v.accounts || []).flatMap((a) => [{ head: appName(a) }]
+    .concat(a.names.map((n, i) => ({
+      title: a.labels[i], icon: n === a.selected ? 'checkmark.circle.fill' : 'circle', tint: n === a.selected ? green : null, more: true, run: ['page', accountPage(a.tool, n)],
+      sub: [n === a.selected ? 'In use' : '', (a.emails || [])[i] || 'Click to manage'].filter(Boolean).join('  ·  '),
+    })))
+    .concat([{ title: `Add a ${appName(a)} account…`, icon: 'plus.circle', run: ['behind', `add ${a.tool}`] }]))
+    .concat((v.profiles || []).flatMap((p) => [{ head: p.title }]
+      .concat(p.names.map((n) => ({ title: n === 'main' ? 'Your usual login' : n, icon: 'circle', more: true, run: ['page', profilePage(p, n)] })))
+      .concat([{ title: `Add ${/^[aeiou]/i.test(p.title) ? 'an' : 'a'} ${p.title} account…`, icon: 'plus.circle', run: ['behind', `profile ${p.tool} - add`] }]))),
+};
+const profilePage = (p, name) => {
+  const id = `${p.tool} ${name}`;
+  return {
+    title: `${p.title} · ${name === 'main' ? 'your usual login' : name}`, rows: () => [
+      { title: 'Open a window with it', icon: 'macwindow', run: ['behind', `profile ${id} open`] },
+      { title: 'Sign in…', icon: 'arrow.clockwise', run: ['behind', `profile ${id} login`] },
+    ].concat(name === 'main' ? [] : [{ title: 'Remove…', icon: 'trash', run: ['behind', `profile ${id} remove`] }]),
+  };
+};
+const everyAccountPage = {
+  title: 'Accounts', rows: (v) => ((v.accounts || []).length ? [{ title: 'Terminal', icon: 'terminal', more: true, sub: 'Claude and ChatGPT on the command line', run: ['page', terminalPage] }] : [])
+    .concat((v.desktop || []).length ? [{ title: 'Desktop apps', icon: 'desktopcomputer', more: true, sub: 'The Claude, ChatGPT and Antigravity windows', run: ['page', desktopPage] }] : []),
+};
 const figurePage = { title: 'Whose figure', rows: (v) => [['in use', 'The chat in use'], ['lowest', 'Least room'], ['highest', 'Most room']].concat(v.cards.map((c) => [c.id, c.name]))
   .map(([id, title]) => ({ title, on: v.look.shows === id, run: ['shows', id] })) };
 const barPage = { title: 'Menu bar item', rows: (v) => BESIDE.map((s) => ({ title: `${s[1]}:  ${word(v.look[s[0]])}`, icon: s[2], more: true, run: ['page', choicePage(s)] }))
@@ -235,37 +283,40 @@ const accountPage = (tool, name) => ({
     ];
   },
 });
-const accountsPage = (tool) => ({
-  title: tool === 'codex' ? 'ChatGPT · Codex accounts' : 'Claude accounts', rows: (v) => {
-    const a = v.accounts.find((x) => x.tool === tool);
-    return a.names.map((n, i) => ({ title: a.labels[i], icon: n === a.selected ? 'person.crop.circle.badge.checkmark' : 'person.crop.circle', more: true, run: ['page', accountPage(tool, n)] }))
-      .concat([{ title: 'Add another account…', icon: 'plus.circle', run: ['behind', `add ${tool}`] }]);
-  },
-});
 
 /**
  * The whole drop-down as one view: pictures, rows that light up, and a clear layer on top that takes the
  * mouse and the keys. `run` is told what was chosen. Returns what the panel needs to size and drive itself.
  */
-function build(v, tallest, page, wideAs) {
+function build(v, tallest, page, wideAs, tight = 0) {
+  // `tight` rises when the drop-down would not fit the screen: first smaller links and rows, then one-line cards
   const mine = v.look;
   ACCENT = mine.rgb;
   const mini = mine.layout === 'mini';
-  const compact = mini || mine.layout === 'compact';
-  const halves = { tiles: stat, rings: dial }[mine.layout];
+  const compact = mini || mine.layout === 'compact' || tight > 1;
+  const halves = tight > 1 ? undefined : { tiles: stat, rings: dial }[mine.layout];
+  // desktop or terminal, one at a time: the switch decides both the usage cards and the accounts shown
+  const lists = page ? {} : accountLists(v);
+  const tabs = Object.keys(lists).filter((k) => lists[k].length);
+  const shownTab = tabs.includes(TAB) ? TAB : tabs[0];
+  const rowHigh = tight ? 30 : 34;
+  const strip = tabs.length ? 68 + lists[shownTab].length * rowHigh : 0;
+  // Copilot and DeepSeek have no desktop app here, so they belong to the terminal only
+  const apps = (v.desktop || []).map((a) => a.id);
+  const items = shownTab === 'desktop' ? v.items.filter((i) => apps.includes(i.id.split('|')[0])) : v.items;
   const size = (i) => (compact ? 34 : cardHeight(i));
-  const stack = v.items.reduce((n, i) => n + size(i), 0);
+  // how it is arranged comes from every card and the longer list, so that switching never changes the width
+  const all = v.items;
+  const stack = all.reduce((n, i) => n + size(i), 0);
   // tiles sit two to a line, or four when two would not fit the screen
   const half = mine.layout === 'rings' ? 128 : 84;
-  const accountRows = (v.accounts || []).filter((a) => a.names.length > 1).length;
-  const shortRoom = tallest - 260; // header, one row of actions, links and footer
-  const listRoom = tallest - (190 + (7 + accountRows + (v.problems || []).length) * 29); // the same with the full list
-  const across = halves && Math.ceil(v.items.length / 2) * half > shortRoom ? 4 : 2;
-  const height = halves ? Math.ceil(v.items.length / across) * half : stack;
+  const longest = tabs.length ? Math.max(...tabs.map((k) => lists[k].length)) : 0;
+  const shortRoom = tallest - 260 - (tabs.length ? 102 + longest * rowHigh : 0); // header, switch, buttons, links and footer
+  const across = halves && Math.ceil(all.length / 2) * half > shortRoom ? 4 : 2;
   // cards that would run off the screen go side by side, whatever the layout says
-  const columns = page || halves ? 1 : mine.layout === 'wide' || stack > shortRoom ? Math.min(v.items.length > 6 ? 3 : 2, Math.max(1, v.items.length)) : 1;
-  // the actions become a row of icons in mini, and wherever the full list would push past the screen
-  const iconRow = !page && (mini || (columns === 1 && height > listRoom));
+  const columns = page || halves ? 1 : mine.layout === 'wide' || stack > shortRoom ? Math.min(all.length > 6 ? 3 : 2, Math.max(1, all.length)) : 1;
+  // the main actions are always one row of buttons
+  const iconRow = !page;
   const width = page ? wideAs : halves ? 16 + HALF * across : WIDTH * columns;
   const places = [];
   const targets = [];
@@ -321,11 +372,30 @@ function build(v, tallest, page, wideAs) {
   } else {
     image(header(v, width), 0, top);
     top += 62;
+    if (tabs.length > 1) {
+      // two halves of one pill, across the whole drop-down
+      const half = (width - 20) / 2;
+      image(picture(width - 16, 28, () => rounded(0, 0, width - 16, 28, 14, P.track.colorWithAlphaComponent(P.dark ? 0.1 : 0.08))), 8, top);
+      tabs.forEach((k, n) => {
+        const on = k === shownTab;
+        const x = 10 + n * half;
+        const fill = on ? rgb(...ACCENT, 0.28) : rgb(0, 0, 0, 0);
+        const box = tile(fill, 12);
+        put(box, x, top + 2, half, 24);
+        const l = $.NSTextField.labelWithString(k === 'desktop' ? 'Desktop apps' : 'Terminal');
+        l.font = font(11.5, on ? 0.4 : 0.2);
+        l.textColor = on ? P.ink : P.soft;
+        l.alignment = 1;
+        put(l, x, top + 6, half, 16);
+        targets.push({ box, x, at: top + 2, w: half, h: 24, framed: false, fill, hover: rgb(...ACCENT, 0.24), run: ['tab', k] });
+      });
+      top += 34;
+    }
     // cards, each into the column that is shortest so far
     const ends = Array(columns).fill(top);
     if (halves) {
       let bottom = top;
-      v.items.forEach((i, n) => {
+      items.forEach((i, n) => {
         const img = halves(i);
         const at = top + Math.floor(n / across) * img.size.height;
         image(img, 8 + (n % across) * HALF, at);
@@ -333,7 +403,7 @@ function build(v, tallest, page, wideAs) {
         bottom = at + img.size.height;
       });
       ends.fill(bottom);
-    } else v.items.forEach((i) => {
+    } else items.forEach((i) => {
       const col = ends.indexOf(Math.min(...ends));
       const img = compact ? line(i) : card(i);
       image(img, col * WIDTH, ends[col]);
@@ -342,21 +412,67 @@ function build(v, tallest, page, wideAs) {
     });
     top = Math.max(...ends);
     separator();
+    if (shownTab) {
+      const list = lists[shownTab];
+      const tall = strip - 4;
+      image(picture(width, tall, () => plate(8, 2, width - 16, tall - 4, 10)), 0, top);
+      text(shownTab === 'desktop' ? 'Desktop apps' : 'Terminal accounts', font(11, 0.3), P.faint, 18, top + 13, 160);
+      // the way to everything else about these accounts
+      const manage = tile(rgb(0, 0, 0, 0), 11);
+      put(manage, width - 90, top + 11, 72, 22);
+      text('Manage  ›', font(11, 0.2), P.soft, width - 82, top + 14, 66);
+      targets.push({ box: manage, x: width - 90, at: top + 11, w: 72, h: 22, framed: false, fill: rgb(0, 0, 0, 0), hover: rgb(...ACCENT, 0.24), run: ['page', shownTab === 'desktop' ? desktopPage : terminalPage] });
+
+      const from = 122;
+      const room = width - from - 12;
+      const columnsOf = Math.min(Math.max(2, ...list.map((a) => a.chips.length)), Math.max(2, Math.floor(room / 96)));
+      const wide = room / columnsOf; // the chips fill the card, whatever its width
+      list.forEach((a, row) => {
+        const y = top + 40 + row * rowHigh;
+        const c = BRAND[a.id] || [120, 120, 130];
+        image(picture(20, 20, () => {
+          rounded(0, 0, 20, 20, 6, rgb(c[0], c[1], c[2]));
+          const mark = MARK[a.id] || a.title.slice(0, 2);
+          write(mark, 10 - widthOf(mark, font(10, 0.5)) / 2, 4, font(10, 0.5), $.NSColor.whiteColor);
+        }), 18, y + 3);
+        text(a.title, font(12, 0.3), P.ink, 44, y + 5, from - 46);
+        const chips = a.chips.length > columnsOf
+          ? a.chips.slice(0, columnsOf - 1).concat([{ words: `+${a.chips.length - columnsOf + 1} more`, run: ['page', shownTab === 'desktop' ? desktopPage : terminalPage] }])
+          : a.chips;
+        chips.forEach((chip, n) => {
+          const x = from + n * wide;
+          const fill = chip.on ? P.bar.ok.colorWithAlphaComponent(0.16) : P.track.colorWithAlphaComponent(P.dark ? 0.08 : 0.06);
+          const line = chip.on ? P.bar.ok : P.track;
+          const box = tile(fill, 13);
+          box.borderWidth = 1;
+          box.borderColor = line;
+          put(box, x, y, wide - 4, 26);
+          const l = $.NSTextField.labelWithString(chip.mark ? `${chip.mark} ${chip.words}` : chip.words);
+          l.font = font(11, chip.on ? 0.3 : 0.1);
+          l.textColor = chip.on ? P.ok : chip.faded ? P.faint : P.ink;
+          l.alignment = 1;
+          l.lineBreakMode = 4;
+          put(l, x + 1, y + 6, wide - 8, 15);
+          targets.push({ box, x, at: y, w: wide - 4, h: 26, framed: true, line, fill, hover: rgb(...ACCENT, 0.24), run: chip.run });
+        });
+      });
+      text(shownTab === 'desktop' ? '● open    ✓ signed in    ○ not yet' : '● used for new windows    click to switch or open', font(10, 0.2), P.faint, 18, top + tall - 20, width - 36);
+      top += tall;
+      separator();
+    }
     (v.problems || []).forEach((p) => rows.push({ title: `${p.name}: ${p.text}`, icon: 'exclamationmark.triangle.fill', run: ['visit', p.url] }));
     if (v.update) rows.push({ title: `Update to ${v.update}`, icon: 'arrow.up.circle.fill', run: ['terminal', ' update'], key: 'u' });
     if (v.best) rows.push({ title: `Start work in ${v.best}`, icon: 'play.fill', run: ['terminal', ' go'], key: 's' });
     rows.push({ title: 'Open LimitRelay', icon: 'macwindow', run: ['terminal', ''], key: 'o' });
-    if ((v.accounts || []).length) rows.push({ title: 'Manage accounts…', icon: 'person.2', run: ['behind', 'manage'], key: 'm' });
-    (v.accounts || []).filter((a) => a.names.length > 1).forEach((a) => rows.push({ title: `${appName(a)}: ${a.labels[a.names.indexOf(a.selected)]}`, icon: 'person.crop.circle', run: ['page', accountsPage(a.tool)], more: true }));
+    if ((v.accounts || []).length || (v.desktop || []).length) rows.push({ title: 'Accounts', icon: 'person.2', run: ['page', everyAccountPage], key: 'm', more: true });
     rows.push({ title: 'Customize', icon: 'paintpalette', run: ['page', customizePage], key: ',', more: true });
     rows.push({ title: 'Settings', icon: 'gearshape', run: ['page', settingsPage], more: true });
   }
 
-  // two to a line when there is width for it
+  // the main actions are one row of buttons; anything that needs saying stays a line of its own above it
   if (iconRow) {
-    const short = { 'Open LimitRelay': 'Open', 'Manage accounts…': 'Accounts', Customize: 'Style', Settings: 'Settings' };
-    const few = rows.filter((r) => short[r.title] || r.key === 's' || r.key === 'u')
-      .map((r) => (r.key === 'm' && accountRows ? { ...r, run: ['page', everyAccountPage] } : r));
+    const short = { 'Open LimitRelay': 'Open', Accounts: 'Accounts', Customize: 'Style', Settings: 'Settings' };
+    const few = rows.filter((r) => short[r.title] || r.key === 's' || r.key === 'u');
     const wide = (width - 16) / few.length;
     few.forEach((r, n) => {
       const x = 8 + n * wide + 2;
@@ -371,24 +487,47 @@ function build(v, tallest, page, wideAs) {
       targets.push({ box, x, at: top, w: wide - 4, h: 44, fill: P.tile, hover: rgb(...ACCENT, 0.24), run: r.run, key: r.key });
     });
     top += 48;
-    rows = [];
+    rows = rows.filter((r) => r.icon === 'exclamationmark.triangle.fill');
   }
   const per = !page && width > WIDTH ? 2 : 1;
   const each = (width - 16) / per;
   rows.forEach((r, n) => {
     const x = 8 + (n % per) * each;
+    if (r.head) { // a section's name, not something to press
+      text(r.head, font(11, 0.3), P.faint, x + 9, top + 6, each - 18);
+      top += 24;
+      return;
+    }
+    const tall = r.sub ? 40 : 28;
     const box = tile(rgb(0, 0, 0, 0), 7);
-    put(box, x, top, each, 28);
+    put(box, x, top, each, tall);
     if (r.icon) symbol(r.icon, r.tint ? rgb(...r.tint) : rgb(...ACCENT), x + 9, top + 6, 16);
-    text(r.title, font(13), P.ink, x + 34, top + 5, each - 74);
+    text(r.title, font(13), P.ink, x + 34, top + (r.sub ? 3 : 5), each - 74);
+    if (r.sub) text(r.sub, font(11), P.faint, x + 34, top + 20, each - 60);
     if (r.on) symbol('checkmark', rgb(...ACCENT), x + each - 24, top + 8, 13);
     else if (r.more) symbol('chevron.right', P.faint, x + each - 20, top + 9, 10);
     else if (r.key) text(`⌘${r.key.toUpperCase()}`, font(12), P.faint, x + each - 34, top + 5, 30);
-    targets.push({ box, x, at: top, w: each, h: 28, fill: rgb(0, 0, 0, 0), hover: rgb(...ACCENT, 0.24), run: r.run, key: r.key });
-    if (n % per === per - 1 || n === rows.length - 1) top += 29;
+    targets.push({ box, x, at: top, w: each, h: tall, fill: rgb(0, 0, 0, 0), hover: rgb(...ACCENT, 0.24), run: r.run, key: r.key });
+    if (n % per === per - 1 || n === rows.length - 1) top += tall + 1;
   });
 
-  if (!page && !mini && mine.links === 'shown') {
+  if (!page && !mini && mine.links === 'shown' && tight) {
+    // one slim line instead of four tiles
+    separator();
+    const wide = (width - 16) / LINKS.length;
+    LINKS.forEach(([name, , word, c], n) => {
+      const x = 8 + n * wide + 3;
+      const box = edged(tile(P.tile, 8));
+      put(box, x, top, wide - 6, 24);
+      const l = $.NSTextField.labelWithString(name === 'site' ? v.owner : word);
+      l.font = font(10.5, 0.3);
+      l.textColor = tone(c);
+      l.alignment = 1;
+      put(l, x, top + 5, wide - 6, 15);
+      targets.push({ box, x, at: top, w: wide - 6, h: 24, framed: true, fill: P.tile, hover: rgb(...c, 0.24), run: ['visit', v.links[name]], key: String(n + 1) });
+    });
+    top += 28;
+  } else if (!page && !mini && mine.links === 'shown') {
     separator();
     const wide = (width - 16) / LINKS.length;
     LINKS.forEach(([name, glyph, word, c], n) => {
@@ -407,6 +546,7 @@ function build(v, tallest, page, wideAs) {
   }
   image(foot(v, width), 0, top);
   top += 26;
+  if (!page && tight < 2 && top > tallest) return build(v, tallest, page, wideAs, tight + 1);
   return { width, height: top, places, targets };
 }
 
@@ -559,9 +699,9 @@ function run(argv) {
   const light = (at) => {
     current = at < 0 ? -1 : at % built.targets.length;
     built.targets.forEach((t, i) => {
-      const framed = t.h > 28; // the tiles; rows are bare until pointed at
+      const framed = t.framed ?? (t.h > 44 || t.h === 44); // the tiles and chips; rows are bare until pointed at
       t.box.fillColor = i === current ? t.hover : t.fill;
-      t.box.borderColor = i === current ? rgb(...ACCENT) : P.edge;
+      t.box.borderColor = i === current ? rgb(...ACCENT) : (t.line ?? P.edge);
       t.box.borderWidth = i === current ? 1.5 : framed ? 1 : 0;
     });
   };
@@ -578,6 +718,7 @@ function run(argv) {
     behind: (words) => { close(); behind(words); },
     page: (next) => { pages.push(next); draw(); },
     back: () => { pages.pop(); draw(); },
+    tab: (which) => { TAB = which; draw(); },
     set: ([key, value]) => {
       // theme, colour, layout and links are drawn from here, so they change before anything is read again
       v.look[key] = value;
@@ -605,7 +746,9 @@ function run(argv) {
   /** Puts the page we are on into the panel, under the menu bar item. */
   const draw = () => {
     const frame = item.button.window.frame;
-    const screen = item.button.window.screen.visibleFrame;
+    // an icon pushed out of a full menu bar is on no screen: use the main one
+    const on = item.button.window.screen;
+    const screen = (on.isNil() ? $.NSScreen.screens.objectAtIndex(0) : on).visibleFrame;
     const page = pages[pages.length - 1];
     themed(panel, v.look.theme);
     // a page behind a row is as wide as the drop-down it came from, so nothing jumps sideways
