@@ -13,7 +13,7 @@ export async function read() {
       const v = limits?.[from];
       if (v) windows[to] = { pct: v.usedPercent ?? 0, resets: v.resetsAt ?? null };
     }
-    return { provider: 'codex', label: '', account, windows, t: limits ? now() : null, note: limits ? '' : 'Codex did not answer (signed in?)' };
+    return { provider: 'codex', label: '', account, windows, plan: /^[a-z]{2,12}$/i.test(limits?.planType ?? '') && !/unknown/i.test(limits.planType) ? limits.planType : '', t: limits ? now() : null, note: limits ? '' : 'Codex did not answer (signed in?)' };
   }));
 }
 

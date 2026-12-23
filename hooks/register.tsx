@@ -8,6 +8,9 @@ const open = atom({ plugin: 'limitrelay', key: 'open' } as const, {} as Open, { 
 const folded = atom({ plugin: 'limitrelay', key: 'folded' } as const, false, { shape: 'folded-1' })
 
 const info = atom({ plugin: 'limitrelay', key: 'info' } as const, { warn: 70, crit: 90, targets: [] } as Info, { shape: 'info-1' })
+const beat = atom({ plugin: 'limitrelay', key: 'beat' } as const, 0, { shape: 'beat-1' })
+// the live dot: it breathes, so that the account in use is found at a glance
+const PULSE = ['●', '●', '◉', '○', '◉']
 const said = atom({ plugin: 'limitrelay', key: 'said' } as const, '', { shape: 'said-1' })
 
 const NAMES: { [k: string]: string } = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', deepseek: 'DeepSeek', copilot: 'Copilot' }
@@ -91,6 +94,11 @@ export const register: Register = on => {
     await $.command.register({ name: 'relay', description: 'Move this work to another AI: /relay codex' })
     void tick($)
     $.clock.every(15000, () => void tick($))
+    // redraw for the dot only when there is more than one account to tell apart, and the panel is open
+    $.clock.every(600, () => void (async () => {
+      const list = await read($, rows)
+      if (list?.some(r => r.label) && !(await read($, folded))) await update($, beat, n => (n + 1) % PULSE.length)
+    })())
     return next(e)
   })
 
@@ -120,6 +128,8 @@ export const register: Register = on => {
     const message = await read($, said)
     const colour = shade(about)
     const many = (r: Row) => !!r.account && list.some(o => o.provider === r.provider && o.account !== r.account)
+    const mine = list.find(r => r.provider === 'claude' && r.active && many(r))
+    const dot = PULSE[await read($, beat)]!
 
     if (await read($, folded)) {
       return (
@@ -155,26 +165,24 @@ export const register: Register = on => {
       <Box flexDirection="column" borderStyle="round" borderColor="promptBorder" paddingX={1}>
         <Box flexDirection="row" justifyContent="space-between">
           <Text bold color="claude">LimitRelay <Text dimColor>by WasiAxis · used % and reset time</Text></Text>
-          <Button key="support" plain onPress={() => act($, ['support', '--open'])}>
-            <Text dimColor>support us</Text>
-          </Button>
-          <Button key="suggest" plain onPress={() => act($, ['suggest', '--open'])}>
-            <Text dimColor>suggest a feature</Text>
-          </Button>
-          <Button key="more" plain onPress={() => act($, ['tools'])}>
-            <Text dimColor>more AIs</Text>
-          </Button>
           <Button key="fold" plain onPress={() => update($, folded, () => true)}>
             <Text dimColor>hide ▴</Text>
           </Button>
         </Box>
+        {mine && (
+          <Box flexDirection="row" gap={1}>
+            <Text color="success" bold>{dot}</Text>
+            <Text>This chat uses</Text>
+            <Text color="success" bold inverse>{` ${mine.label} `}</Text>
+          </Box>
+        )}
         {list.map((r, i) => {
           const id = `${r.provider}|${r.label}`
           return (
             <Box flexDirection="column">
               <Box flexDirection="row" gap={1}>
                 <Button key={id} plain hotkey={String(i + 1)} onPress={() => toggle($, r)}>
-                  <Text bold>{`${shown[id] ? '▾' : '▸'} ${title(r)}${many(r) && r.active ? ' ●' : ''}`.padEnd(26)}</Text>
+                  <Text bold color={r === mine ? 'success' : undefined}>{`${shown[id] ? '▾' : '▸'} ${title(r)}${many(r) && r.active ? ` ${r === mine ? dot : '●'}` : ''}`.padEnd(26)}</Text>
                   {r.note ? <Text dimColor>{r.note}</Text> : r.windows.month ? cell('month', r.windows.month, true) : cell('5h', r.windows.five_hour, false)}
                   {r.note || r.windows.month ? <Text> </Text> : cell('week', r.windows.seven_day, true)}
                 </Button>
@@ -211,7 +219,17 @@ export const register: Register = on => {
           </Box>
         )}
         {about.update && <Text color="success">{`⬆ LimitRelay ${about.update} is out · run: limitrelay update`}</Text>}
-        <Text dimColor>Ctrl+] opens the menu in windows opened through LimitRelay · d for details</Text>
+        <Box flexDirection="row" gap={3}>
+          <Button key="support" plain onPress={() => act($, ['support', '--open'])}>
+            <Text dimColor>♥ support us</Text>
+          </Button>
+          <Button key="suggest" plain onPress={() => act($, ['suggest', '--open'])}>
+            <Text dimColor>suggest a feature</Text>
+          </Button>
+          <Button key="more" plain onPress={() => act($, ['tools'])}>
+            <Text dimColor>more AIs</Text>
+          </Button>
+        </Box>
         {message && <Text dimColor>{message}</Text>}
       </Box>
     )

@@ -124,7 +124,8 @@ async function waitForRoom(tool) {
   }
 }
 
-export async function supervise(word, args = [], first = null) {
+/** `chosen` pins this window to one account, whatever new windows use. */
+export async function supervise(word, args = [], first = null, chosen = null) {
   let tool = toolFor(word);
   const cmd = tool ? which(TOOLS[tool].exe) : which(word);
   if (!cmd) throw new Error(`${word} is not installed`);
@@ -146,13 +147,14 @@ export async function supervise(word, args = [], first = null) {
   for (const sig of ['SIGTERM', 'SIGHUP']) process.on(sig, () => { closing = true; child?.kill(sig); });
   let exe = cmd;
   let runArgs = first ? [...args, ...TOOLS[tool].prompt(first)] : args;
-  let account = tool && accounts.TOOLS[tool] ? accounts.current(tool) : 'main';
+  let account = tool && accounts.TOOLS[tool] ? (chosen ?? accounts.current(tool)) : 'main';
   for (;;) {
     rmSync(requestFile, { force: true });
     rmSync(`${requestFile}.stop`, { force: true });
     const started = now();
     if (account !== 'main') accounts.share(tool, account);
-    const env = { ...(tool ? accounts.env(tool, account) : process.env), LIMITRELAY_SUPERVISOR: requestFile, LIMITRELAY_TOOL: tool ?? '', LIMITRELAY_BAR: process.platform === 'win32' ? '' : '1' };
+    const env = { ...(tool ? accounts.env(tool, account) : process.env), LIMITRELAY_SUPERVISOR: requestFile, LIMITRELAY_TOOL: tool ?? '', LIMITRELAY_ACCOUNT: account, LIMITRELAY_BAR: process.platform === 'win32' ? '' : '1' };
+    if (tool && accounts.TOOLS[tool] && accounts.names(tool).length > 1 && process.stdout.isTTY) console.log(`LimitRelay: ${TOOLS[tool].name} · account "${accounts.label(tool, account)}"${accounts.pinned(tool) === account ? ' (tied to this project)' : ''}`);
     child = launch(exe, runArgs, tool, env, requestFile);
     let asked = null;
     let checking = false;
@@ -227,7 +229,7 @@ export async function supervise(word, args = [], first = null) {
     console.log(`\nLimitRelay: ${TOOLS[tool].name} → ${TOOLS[to].name}\nHandoff: ${file}\n`);
     tool = to;
     exe = which(TOOLS[tool].exe);
-    account = !accounts.TOOLS[tool] ? 'main' : hasRoom(rows, tool, accounts.selected(tool)) ? accounts.selected(tool) : (spare(rows, tool, null) ?? accounts.selected(tool));
+    account = !accounts.TOOLS[tool] ? 'main' : hasRoom(rows, tool, accounts.chosen(tool)) ? accounts.chosen(tool) : (spare(rows, tool, null) ?? accounts.chosen(tool));
     runArgs = TOOLS[tool].prompt(prompt(file, from));
   }
 }

@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.8.1
+
+- More than one OpenCode or Copilot account: add, sign in, open and remove from the widget or `limitrelay profile`
+
+- A Desktop apps and Terminal switch on the widget, filtering the usage cards and accounts: every account, a dot on the windows that are open, one click to open; terminal and desktop accounts are kept apart
+
+- Fixed: the "waiting for you to sign in" window covered the browser's sign-in page; it now sits in the top right corner
+
+- Open the Claude, ChatGPT or Antigravity desktop app on another account, in a window of its own, from the widget or `limitrelay app`
+
+- Switch Claude and Codex accounts from the widget
+- Fixed: the Windows widget did not appear, and its link row was broken
+- Codex is shown as "ChatGPT · Codex", with your plan; a tidier widget menu
+- A clearer account screen, with numbered steps for adding an account
+- Adding or removing an account from the widget happens in pop-up windows, not a terminal, with Copy link and Paste code while you sign in
+- Open one window on one account (`limitrelay open claude work`, or from the widget), leaving other windows as they are
+- Tie a project to an account (`limitrelay account here`, or from the widget); status line and panels show which account a window uses
+- New LimitRelay pop-up windows on macOS and Windows, in light and dark, worked by mouse or keyboard (arrows, Enter, Esc, number keys); a hand pointer on everything you can click, and a footer with the credit and support links
+- Fixed: after switching accounts, an open main chat could record its limits under the new account
+- The widget menu: icons on every action, a hand pointer and hover light, Manage accounts at the top, ⌘1–⌘4 for the links on macOS, and a footer with the year, version and "Made with love in Pakistan"
+- The widget shows the same direction as the terminal and panel (used; `widget figures left` for room left), labels whose figure is in the menu bar, and follows the chat in use
+- A colour of your own for the widget, by its code (`limitrelay widget accent '#ff8800'`)
+- macOS: figures show within a second of arriving, the open drop-down asks for newer ones, and an old figure says how old it is
+- Fixed: an idle Claude chat could write an older, lower figure over a newer one
+- macOS: a moving border on the drop-down (relay, code, pulse or none); it stays still with Reduce Motion
+- Light theme with its own colours, readable throughout, whatever mode the system is in; "System" follows the computer's light or dark as it changes
+- Customize the widget: light, dark or system theme, six colours, six layouts (tall, wide, compact, tiles, rings, mini), card order, which cards and accounts show, and the menu bar item itself (small 5h and weekly meters, ring, battery, badge or dot; which words; whose figure) (`limitrelay widget customize`, or `widget theme dark`)
+- macOS: the drop-down is now LimitRelay's own panel, with hover light, a hand pointer and full keyboard use
+- Manage accounts in one place: add, rename, sign in again, use, open or remove; your main login can be renamed, signed in again or signed out
+
 ## 0.8.0
 
 - Task queue: `limitrelay queue add`, then `queue run` works through it, waiting for limits to reset

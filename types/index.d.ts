@@ -5,6 +5,6 @@ export type Open = { [id: string]: string[] }
 
 declare module 'claude-code' {
   interface PluginState {
-    limitrelay: { rows: Shaped<Row[] | null>; open: Shaped<Open>; folded: Shaped<boolean>; info: Shaped<Info>; said: Shaped<string> }
+    limitrelay: { rows: Shaped<Row[] | null>; open: Shaped<Open>; folded: Shaped<boolean>; info: Shaped<Info>; said: Shaped<string>; beat: Shaped<number> }
   }
 }

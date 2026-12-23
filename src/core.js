@@ -58,7 +58,15 @@ export function current(w) {
 
 const REPO = 'https://github.com/wasiaxis/limitrelay';
 // sponsor stays empty until WasiAxis has a real sponsorship page; it shows everywhere once set
-export const SUPPORT = { site: 'https://www.wasiaxis.com/', repo: REPO, issues: `${REPO}/issues`, ideas: `${REPO}/issues/new?template=feature_request.md`, email: 'info@wasiaxis.com', whatsapp: 'https://wa.me/923156877105', sponsor: `${REPO}/blob/main/SPONSORS.md` };
+/** Name, contacts and footer: the maintainer changes them in this one file. */
+export const BRAND = JSON.parse(readFileSync(new URL('./brand.json', import.meta.url), 'utf8'));
+export const SUPPORT = { site: BRAND.site, repo: REPO, issues: `${REPO}/issues`, ideas: `${REPO}/issues/new?template=feature_request.md`, email: BRAND.email, whatsapp: BRAND.whatsapp, sponsor: `${REPO}/blob/main/SPONSORS.md` };
+/** The line at the foot of the widget and its windows. Windows draws no flags, only their two letters. */
+export function credit() {
+  const win = process.platform === 'win32';
+  const words = { ...BRAND, year: new Date().getFullYear(), version: JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version, love: win ? '♥' : '❤️', flag: win ? '' : BRAND.flag };
+  return BRAND.footer.replace(/\{(\w+)\}/g, (all, key) => words[key] ?? all).trim();
+}
 
 export function openUrl(url) {
   const [cmd, args] = process.platform === 'darwin' ? ['open', [url]] : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]] : ['xdg-open', [url]];

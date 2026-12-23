@@ -6,11 +6,16 @@ import { now, readJson, run, stateDir, which, writeJson } from '../core.js';
 const file = (account = current('claude')) => path.join(stateDir(), account === 'main' ? 'claude.json' : `claude@${account}.json`);
 
 /** Stores a reading. One reading can carry only one window, so keep the other until it resets. */
-export function record(windows, source) {
+export function record(windows, source, account) {
   if (!Object.keys(windows).length) return;
-  const old = readJson(file(), {}).windows || {};
-  for (const [k, v] of Object.entries(old)) if (!windows[k] && v.resets > now()) windows[k] = v;
-  writeJson(file(), { windows, t: now(), source });
+  const old = readJson(file(account), {}).windows || {};
+  for (const [k, v] of Object.entries(old)) {
+    if (!(v.resets > now())) continue;
+    if (!windows[k]) windows[k] = v;
+    // use only grows until the reset: a lower figure for the same window is an idle chat's old one
+    else if (source !== 'probe' && Math.abs(v.resets - windows[k].resets) < 120 && v.pct > windows[k].pct) windows[k] = v;
+  }
+  writeJson(file(account), { windows, t: now(), source });
 }
 
 /** The `rate_limits` object Claude Code hands to a status line. */

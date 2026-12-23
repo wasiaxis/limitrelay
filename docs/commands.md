@@ -83,7 +83,12 @@ Press **Ctrl+]**, then:
 | `limitrelay team join <folder> <name>`, `team`, `team leave` | Percentages shared through a folder your team already syncs |
 | `limitrelay demo` | A tour with made-up figures |
 | `limitrelay widget` | Your tightest figure in the macOS menu bar, the Windows notification area or the Linux tray; click for all of them |
-| `limitrelay widget login`, `logout`, `stop` | Start it at every login, stop doing so, or close it (`stop` does both) |
+| `limitrelay widget login`, `logout`, `stop` | Start it at every login, stop doing so, or just close it |
+| `limitrelay widget add claude`, `remove claude work` | Add or remove an account in pop-up windows (also `codex`) |
+| `limitrelay account rename claude work office` | Rename an added account; it stays signed in |
+| `limitrelay account here claude work` (or `none`) | New windows opened through LimitRelay in this folder use that account |
+| `limitrelay widget manage` | All accounts in a window: add, rename, sign in again, use, open, remove |
+| `limitrelay open claude work` | One window on that account; new windows elsewhere are not changed |
 | `limitrelay widget print` | The same for SwiftBar, xbar or Argos |
 | `limitrelay line` | One line for tmux (`set -g status-right '#(limitrelay line)'`), Starship or a prompt |
 | `limitrelay check <tool> [--max=80]` | Exit code 0 while under, 1 when over, 2 if unknown |
@@ -108,3 +113,19 @@ Press **Ctrl+]**, then:
 | `limitrelay support` | Help, bug reports and contacts |
 
 `setup` also adds LimitRelay's native Codex status line (an MCP server named `limitrelay-statusline`; choose **LimitRelay limits** once in Codex's `/statusline`) and its OpenCode TUI plugin under `<OpenCode config>/plugins/limitrelay/`. `uninstall` removes both. An existing server with the same name, or a foreign plugin folder, is left alone.
+
+## How the widget looks
+
+`limitrelay widget customize` opens a window to choose the theme, colour, layout, card order and which cards show.
+The same from a terminal: `limitrelay widget theme dark`, `widget accent purple`, `widget layout wide`,
+`widget order name`, `widget links hidden`, `widget accounts all`.
+The item beside the clock: `widget icon bars`, `widget text both limits`, `widget shows highest`.
+A colour of your own: `limitrelay widget accent '#ff8800'`.
+
+## OpenCode and Copilot accounts
+
+`limitrelay profile add opencode work`, then `limitrelay profile opencode work login` and `limitrelay profile opencode work`. Each account has a folder of its own, so its history is separate too. A new Copilot account may use your GitHub sign-in until you sign in inside it.
+
+## Desktop apps
+
+`limitrelay app` lists them; `limitrelay app claude work` (or `chatgpt`, `antigravity`) opens a separate window signed in as that account, leaving your usual window as it is. Sign in once per account, with your usual window of that app quit, because the browser hands the sign-in to whichever one opened first. Antigravity accounts are added with `limitrelay app add antigravity work`. macOS; on Windows, Claude and Antigravity when installed in their usual folders (not yet tried there).

@@ -102,7 +102,8 @@ const SHORT = [['five_hour', '5h'], ['seven_day', 'week'], ['month', 'month']];
 /** The running AI, in full: a bar for each window, the figure and when it starts again. */
 function mine(r, cols) {
   const width = cols >= 120 ? 12 : cols >= 96 ? 8 : 0;
-  const parts = [piece(name(r), ansi('1;97', name(r)))];
+  const who = name({ provider: r.provider });
+  const parts = [r.label ? piece(`${who}  ${r.label} `, `${ansi('1;97', who)} ${ansi('7;1;36', ` ${r.label} `)}`) : piece(who, ansi('1;97', who))];
   for (const [k, tag] of SHORT) {
     const c = current(r.windows?.[k]);
     if (!c) continue;
@@ -170,7 +171,7 @@ export function box(rows, tool, cols, keys, height) {
   };
   const line = (r) => {
     const here = r.provider === tool && r.active !== false;
-    const title = `${here ? '▶' : ' '} ${name(r)}${r.account && r.active === false ? ` (${r.account})` : ''}`;
+    const title = `${here ? '▶' : ' '} ${name(r)}${r.account && r.active === false && !r.label ? ` (${r.account})` : ''}`;
     const label = title.length > 24 ? `${title.slice(0, 23)}…` : title.padEnd(24);
     const head = piece(label, ansi(here ? '1;36' : '1', label));
     if (r.note) return fit([head, piece(r.note.slice(0, Math.max(inner - 26, 0)), ansi(2, r.note.slice(0, Math.max(inner - 26, 0))))], inner + 1, piece('  '));
@@ -187,7 +188,8 @@ export function box(rows, tool, cols, keys, height) {
   while (list.length < body - 2) list.push(piece(''));
   const framed = [...list, piece(tight(note), ansi(warn ? 33 : 36, tight(note))), chips]
     .map((p) => `${ansi(2, '│')} ${p.painted}${' '.repeat(Math.max(inner - p.plain.length, 0))} ${ansi(2, '│')}`);
-  const title = ' LimitRelay by WasiAxis · used % and reset time '.slice(0, Math.max(cols - 4, 0));
+  const mineNow = shown.find((r) => r.provider === tool && r.active !== false && r.label);
+  const title = (mineNow ? ` LimitRelay · this window: ${name({ provider: tool })} account "${mineNow.label}" ` : ' LimitRelay by WasiAxis · used % and reset time ').slice(0, Math.max(cols - 4, 0));
   const top = `${ansi(2, '╭─')}${ansi('1;36', title)}${ansi(2, `${'─'.repeat(Math.max(cols - 4 - title.length, 0))}╮`)}`;
   return [top, ...framed, ansi(2, `╰${'─'.repeat(Math.max(cols - 3, 0))}╯`)];
 }

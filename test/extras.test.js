@@ -11,6 +11,9 @@ process.env.LIMITRELAY_HOME = path.join(temp(), 'state');
 process.env.LIMITRELAY_NO_NOTIFY = '1';
 const bin = fileURLToPath(new URL('../bin/limitrelay.js', import.meta.url));
 
+// whatever is installed on the machine running the tests must not change what they see
+process.env.LIMITRELAY_APPS = '/nonexistent';
+
 test('a checkpoint puts files back without touching the branch or staging', async () => {
   const { list, restore, save } = await import('../src/checkpoint.js');
   const dir = temp();
@@ -77,11 +80,12 @@ test('the demo tells its story and the widgets show the tightest figure', async 
   assert.equal(glide(0, 4).replace(/\u001b\[[0-9;]*m/g, ''), '░░░░');
   assert.match(story().at(-1)[0], /made-up figures/);
   const v = view([{ provider: 'codex', account: 'main', windows: { five_hour: { pct: 25, resets: null } } }, { provider: 'claude', account: 'main', windows: { five_hour: { pct: 95, resets: null } } }]);
-  assert.equal(v.left, 5);
+  assert.equal(v.left, 95); // used, as the terminal says it
+  assert.match(print({ ...v, accounts: [{ tool: 'claude', name: 'Claude Code', selected: 'work', names: ['main', 'work'] }] }), /--✓ work \| bash="limitrelay" param1=use param2=claude param3=work/);
   assert.match(print({ ...v, update: '9.9.9' }), /Update to 9\.9\.9 \| bash="limitrelay" param1=update/);
   assert.equal(v.level, 'crit');
   assert.equal(v.items.length, 2);
-  assert.match(print(v), /^◆ 5% \| color=red\n---\nCodex/);
+  assert.match(print(v), /^◆ 95% \| color=red\n---\nChatGPT · Codex/);
 });
 
 test('a provider outage is shown for the tools you use, and can be turned off', async () => {
@@ -108,4 +112,274 @@ test('the Windows tray script draws its icon and menu', { skip: process.platform
   const script = fileURLToPath(new URL('../src/tray.ps1', import.meta.url));
   const out = execFileSync('powershell', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', script, '-Node', process.execPath, '-Cli', bin, '-Once'], { encoding: 'utf8', timeout: 90000 });
   assert.match(out, /LimitRelay:[\s\S]*rows=\d+/);
+});
+
+test('on Windows the widget really starts, stays up and closes', { skip: process.platform !== 'win32' }, () => {
+  const env = { ...process.env, LIMITRELAY_HOME: path.join(temp(), 'state'), LIMITRELAY_NO_NOTIFY: '1', LIMITRELAY_NO_UPDATE_CHECK: '1' };
+  const cli = (...a) => execFileSync(process.execPath, [bin, ...a], { env, encoding: 'utf8', timeout: 120000 });
+  try {
+    assert.match(cli('widget'), /Widget on/);
+    assert.match(cli('widget'), /already running/);
+  } finally {
+    assert.match(cli('widget', 'stop'), /closed|not running/);
+  }
+});
+
+test('the widget says whose limits Codex shows', async () => {
+  const { title } = await import('../src/widget.js');
+  assert.equal(title({ provider: 'codex', plan: 'plus', label: '' }), 'ChatGPT Plus · Codex');
+  assert.equal(title({ provider: 'codex', label: 'work' }), 'ChatGPT · Codex work');
+});
+
+test('the account screen says what can be done, and adding can be cancelled', { skip: process.platform === 'win32' }, () => {
+  const dir = temp();
+  writeFileSync(path.join(dir, 'codex'), '#!/bin/sh\necho "Logged in using ChatGPT"\n', { mode: 0o755 });
+  const code = `const m = await import(${JSON.stringify(new URL('../src/manage.js', import.meta.url).href)});
+    const answers = ['a', '1', ''];
+    const out = [];
+    await m.accountsMenu(async () => answers.shift() ?? '', [], (t) => out.push(t));
+    console.log(out.join('\\n'));`;
+  const out = execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { PATH: `${dir}:/bin:/usr/bin`, HOME: dir, LIMITRELAY_HOME: path.join(dir, 'state'), LIMITRELAY_APPS: process.env.LIMITRELAY_APPS }, encoding: 'utf8', timeout: 60000 });
+  assert.match(out, /What would you like to do/);
+  assert.match(out, /add another account/);
+  assert.match(out, /Step 2 of 3/);
+  assert.match(out, /Logged in using ChatGPT/);
+});
+
+test('adding and removing an account from the widget asks in windows, and a failed sign-in adds nothing', { skip: process.platform === 'win32' }, () => {
+  const dir = temp();
+  writeFileSync(path.join(dir, 'codex'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  const code = `const w = await import(${JSON.stringify(new URL('../src/widget.js', import.meta.url).href)});
+    const a = await import(${JSON.stringify(new URL('../src/accounts.js', import.meta.url).href)});
+    const said = [];
+    const ui = { ask: async () => 'My Work!', confirm: async () => true, tell: async (t) => said.push(t), choose: async (t, buttons) => buttons.at(-1) };
+    await w.addAccount('codex', ui, async () => null);
+    const afterFail = a.names('codex').join();
+    await w.addAccount('codex', ui, async () => 'me@example.com');
+    const added = a.names('codex').join() + ' using ' + a.selected('codex');
+    await w.removeAccount('codex', 'mywork', ui);
+    console.log([afterFail, added, a.names('codex').join(), said.length].join('|'));`;
+  const out = execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { PATH: `${dir}:/bin:/usr/bin`, HOME: dir, LIMITRELAY_HOME: path.join(dir, 'state'), LIMITRELAY_APPS: process.env.LIMITRELAY_APPS }, encoding: 'utf8', timeout: 60000 });
+  assert.equal(out.trim(), 'main|main,mywork using mywork|main|1');
+});
+
+test('the widget command passes the tool and account on', () => {
+  assert.match(readFileSync(bin, 'utf8'), /const \[, , tool, account\] = args\.filter/);
+});
+
+test('while signing in, the link can be copied and a code pasted', { skip: process.platform === 'win32' }, () => {
+  const dir = temp();
+  writeFileSync(path.join(dir, 'claude'), '#!/bin/sh\nif [ "$2" = login ]; then echo "visit: https://claude.ai/oauth/x?a=1"; read code; echo "$code" > "$CLAUDE_CONFIG_DIR/code"; else [ -f "$CLAUDE_CONFIG_DIR/code" ] && echo \'{"loggedIn":true,"email":"b@example.com","subscriptionType":"pro"}\'; fi\n', { mode: 0o755 });
+  const code = `const w = await import(${JSON.stringify(new URL('../src/widget.js', import.meta.url).href)});
+    const a = await import(${JSON.stringify(new URL('../src/accounts.js', import.meta.url).href)});
+    a.create('claude', 'work');
+    const presses = ['Copy link', 'Paste code'];
+    let copied;
+    const ui = { choose: async () => presses.shift() ?? 'Cancel', ask: async () => 'abc123', copy: (t) => { copied = t; } };
+    console.log((await w.signIn('claude', 'work', ui)) + '|' + copied);`;
+  const out = execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { PATH: `${dir}:/bin:/usr/bin`, HOME: dir, LIMITRELAY_HOME: path.join(dir, 'state'), LIMITRELAY_APPS: process.env.LIMITRELAY_APPS }, encoding: 'utf8', timeout: 60000 });
+  assert.equal(out.trim(), 'b@example.com (pro)|https://claude.ai/oauth/x?a=1');
+});
+
+test('one window can be opened on one account without changing the others', { skip: process.platform === 'win32' }, () => {
+  const dir = temp();
+  writeFileSync(path.join(dir, 'codex'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  const code = `const w = await import(${JSON.stringify(new URL('../src/widget.js', import.meta.url).href)});
+    const a = await import(${JSON.stringify(new URL('../src/accounts.js', import.meta.url).href)});
+    a.create('codex', 'work');
+    let opened;
+    await w.openAccount('codex', 'work', { folder: async () => '/tmp/p', terminal: async (cli, words, cwd) => { opened = words.join(' ') + ' in ' + cwd; } });
+    console.log(opened + '|' + a.selected('codex'));`;
+  const out = execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { PATH: `${dir}:/bin:/usr/bin`, HOME: dir, LIMITRELAY_HOME: path.join(dir, 'state'), LIMITRELAY_APPS: process.env.LIMITRELAY_APPS }, encoding: 'utf8', timeout: 60000 });
+  assert.equal(out.trim(), 'open codex work in /tmp/p|main');
+});
+
+test('managing accounts: rename keeps the login folder, and a new account of the old name gets its own', { skip: process.platform === 'win32' }, () => {
+  const dir = temp();
+  writeFileSync(path.join(dir, 'codex'), '#!/bin/sh\necho "Logged in using ChatGPT"\n', { mode: 0o755 });
+  const code = `const w = await import(${JSON.stringify(new URL('../src/widget.js', import.meta.url).href)});
+    const a = await import(${JSON.stringify(new URL('../src/accounts.js', import.meta.url).href)});
+    a.create('codex', 'work'); a.use('codex', 'work');
+    const before = a.folder('codex', 'work');
+    const picks = [1, 3, null]; // the second account, then Rename, then close
+    await w.manageAccounts({ pick: async () => picks.shift(), ask: async () => 'Office', tell: async () => {} });
+    const same = a.folder('codex', 'office') === before;
+    a.create('codex', 'work');
+    console.log([a.names('codex').join(), a.selected('codex'), same, a.folder('codex', 'work') === before].join('|'));
+    a.remove('codex', 'office');
+    console.log(a.names('codex').join());`;
+  const out = execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { PATH: `${dir}:/bin:/usr/bin`, HOME: dir, LIMITRELAY_HOME: path.join(dir, 'state'), LIMITRELAY_APPS: process.env.LIMITRELAY_APPS }, encoding: 'utf8', timeout: 60000 });
+  assert.equal(out.trim(), 'main,office,work|office|true|false\nmain,work');
+});
+
+test('the pop-up window draws every kind of dialog', { skip: !['win32', 'darwin'].includes(process.platform) }, async () => {
+  const { show } = await import('../src/dialogs.js');
+  const out = process.env.LIMITRELAY_SHOTS || temp();
+  const shots = {
+    name: { text: 'Add another account\nGive it a short name.', input: true, buttons: ['Cancel', 'Continue'] },
+    actions: { text: 'Claude Code — work\nyou@example.com', items: ['Use it for new windows', 'Rename…', 'Remove…'], icons: ['checkmark.circle', 'pencil', 'trash'], danger: [2], buttons: ['Back'] },
+    remove: { text: 'Remove "work"?\nOnly its sign-in is removed.', buttons: ['Cancel', 'Remove'] },
+    list: { text: 'Your accounts\nChoose one.', items: ['● Claude Code  —  main  —  you@example.com (pro)', '○ ChatGPT · Codex  —  work  —  Logged in', '＋ Add a Claude Code account'], buttons: ['Close'] },
+    where: { text: 'Signed in\nWhere do you want to use it?', buttons: ['Keep using main', 'Open a window now', 'Use work for new windows'] },
+  };
+  for (const [name, spec] of Object.entries(shots)) {
+    const png = path.join(out, `${name}.png`);
+    await show(spec, undefined, png);
+    assert.ok(readFileSync(png).length > 2000, name);
+  }
+});
+
+test('a project folder can be tied to an account, and the window says which account it has', { skip: process.platform === 'win32' }, () => {
+  const dir = temp();
+  writeFileSync(path.join(dir, 'codex'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  const code = `const a = await import(${JSON.stringify(new URL('../src/accounts.js', import.meta.url).href)});
+    const { bar } = await import(${JSON.stringify(new URL('../src/render.js', import.meta.url).href)});
+    a.create('codex', 'work');
+    a.pin('codex', 'work', '/tmp/proj');
+    const got = [a.chosen('codex', '/tmp/proj/src'), a.chosen('codex', '/tmp/other'), a.selected('codex')];
+    a.rename('codex', 'work', 'office');
+    got.push(a.chosen('codex', '/tmp/proj'));
+    process.env.LIMITRELAY_TOOL = 'codex'; process.env.LIMITRELAY_ACCOUNT = 'office';
+    got.push(a.current('codex'));
+    got.push(/Codex  office/.test(bar([{ provider: 'codex', account: 'office', label: 'office', active: true, windows: {} }], 'codex', 120)[0].replace(/\\u001b\\[[0-9;]*m/g, '')));
+    a.remove('codex', 'office');
+    got.push(a.chosen('codex', '/tmp/proj'));
+    console.log(got.join());`;
+  const out = execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { PATH: `${dir}:/bin:/usr/bin`, HOME: dir, LIMITRELAY_HOME: path.join(dir, 'state'), LIMITRELAY_APPS: process.env.LIMITRELAY_APPS }, encoding: 'utf8', timeout: 60000 });
+  assert.equal(out.trim(), 'work,main,main,office,office,true,main');
+});
+
+test('a main chat never records under another account, whatever new windows use', { skip: process.platform === 'win32' }, () => {
+  const dir = temp();
+  writeFileSync(path.join(dir, 'claude'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  const env = { PATH: `${dir}:/bin:/usr/bin`, HOME: dir, LIMITRELAY_HOME: path.join(dir, 'state'), LIMITRELAY_NO_NOTIFY: '1', LIMITRELAY_NO_UPDATE_CHECK: '1' };
+  const set = `const a = await import(${JSON.stringify(new URL('../src/accounts.js', import.meta.url).href)}); a.create('claude', 'work'); a.use('claude', 'work');`;
+  execFileSync(process.execPath, ['--input-type=module', '-e', set], { env, timeout: 60000 });
+  const out = execFileSync(process.execPath, [bin, 'statusline'], { env, input: JSON.stringify({ rate_limits: { five_hour: { used_percentage: 7, resets_at: 9999999999 } } }), encoding: 'utf8', timeout: 60000 });
+  assert.match(out, /Claude · main/);
+  assert.match(readFileSync(path.join(dir, 'state', 'claude.json'), 'utf8'), /"pct": 7/);
+  assert.throws(() => readFileSync(path.join(dir, 'state', 'claude@work.json')));
+});
+
+test('the main login can be renamed and signed out, and keeps working under its new name', { skip: process.platform === 'win32' }, () => {
+  const dir = temp();
+  writeFileSync(path.join(dir, 'codex'), '#!/bin/sh\nif [ "$1" = logout ]; then : > "$HOME/out"; exit 0; fi\n[ -f "$HOME/out" ] && exit 1; echo "Logged in using ChatGPT"\n', { mode: 0o755 });
+  const code = `const w = await import(${JSON.stringify(new URL('../src/widget.js', import.meta.url).href)});
+    const a = await import(${JSON.stringify(new URL('../src/accounts.js', import.meta.url).href)});
+    const said = [];
+    await w.changeAccount({ tool: 'codex', name: 'main' }, { pick: async () => 3, ask: async () => 'Personal' });
+    const got = [a.label('codex', 'main'), a.idOf('codex', 'personal'), a.names('codex').join()];
+    try { a.create('codex', 'personal'); } catch { got.push('refused'); }
+    await w.changeAccount({ tool: 'codex', name: 'main' }, { pick: async () => 5, confirm: async () => true, tell: async (t) => said.push(t) });
+    console.log([...got, said[0]].join('|'));`;
+  const out = execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { PATH: `${dir}:/bin:/usr/bin`, HOME: dir, LIMITRELAY_HOME: path.join(dir, 'state'), LIMITRELAY_APPS: process.env.LIMITRELAY_APPS }, encoding: 'utf8', timeout: 60000 });
+  assert.equal(out.trim(), 'personal|main|main|refused|✓ Signed out of "personal".');
+});
+
+test('the widget follows the chosen theme, order and hidden cards', async () => {
+  const code = `const l = await import(${JSON.stringify(new URL('../src/look.js', import.meta.url).href)});
+    const w = await import(${JSON.stringify(new URL('../src/widget.js', import.meta.url).href)});
+    const t = Date.now() / 1000;
+    const rows = [['claude', 10], ['copilot', 60]].map(([provider, pct]) => ({ provider, label: '', active: true, t, note: '', windows: { month: { pct, resets: t + 3600 } } }));
+    const got = [w.view(rows).look.layout, w.view(rows).items.length];
+    const picks = [0, 1, 2, 1, 3, 1, null]; // theme: light · layout: wide · order: least room
+    await w.customize(rows, { pick: async () => picks.shift() });
+    l.toggleCard('claude|');
+    const v = w.view(rows);
+    got.push(v.look.theme, v.look.layout, v.look.order, v.items.map((i) => i.provider).join(), v.cards.filter((c) => !c.shown).length);
+    try { l.setLook('theme', 'neon'); } catch { got.push('refused'); }
+    l.setLook('icon', 'battery'); l.showInBar('claude|');
+    got.push(w.view(rows).left, w.view(rows).bar.provider);
+    got.push(w.view(rows).bar.limits[0].short);
+    const typed = ['blue-ish', '#F80'];
+    await w.customColour({ ask: async () => typed.shift() });
+    got.push(w.view(rows).look.accent, w.view(rows).look.rgb.join('.'));
+    l.reset(); got.push(w.view(rows).items.length);
+    console.log(got.join('|'));`;
+  const out = execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, LIMITRELAY_HOME: temp() }, encoding: 'utf8', timeout: 60000 });
+  assert.equal(out.trim(), 'tall|2|light|wide|least room|copilot|1|refused|10|claude|M|#ff8800|255.136.0|2');
+});
+
+test('an idle chat cannot lower a figure that has already been seen', async () => {
+  const code = `const c = await import(${JSON.stringify(new URL('../src/providers/claude.js', import.meta.url).href)});
+    const { readFileSync } = await import('node:fs');
+    const resets = Math.floor(Date.now() / 1000) + 3600;
+    const got = [];
+    for (const [pct, at, source] of [[40, resets, 'status line'], [12, resets, 'status line'], [55, resets, 'panel'], [3, resets + 18000, 'status line'], [1, resets + 18000, 'probe']]) {
+      c.record({ five_hour: { pct, resets: at } }, source, 'main');
+      got.push(JSON.parse(readFileSync(process.env.LIMITRELAY_HOME + '/claude.json', 'utf8')).windows.five_hour.pct);
+    }
+    console.log(got.join());`;
+  const out = execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, LIMITRELAY_HOME: temp() }, encoding: 'utf8', timeout: 60000 });
+  assert.equal(out.trim(), '40,40,55,3,1');
+});
+
+test('the menu bar says the same as the terminal: the chat in use, and how much is used', async () => {
+  const code = `const w = await import(${JSON.stringify(new URL('../src/widget.js', import.meta.url).href)});
+    const l = await import(${JSON.stringify(new URL('../src/look.js', import.meta.url).href)});
+    const t = Date.now() / 1000;
+    const row = (provider, label, pct, extra) => ({ provider, label, active: true, selected: true, t: t - 30, note: '', windows: { five_hour: { pct, resets: t + 3600 } }, ...extra });
+    const rows = [row('antigravity', 'Gemini', 90), row('claude', 'main', 14, { t: t - 3000 }), row('claude', 'work', 54, { active: false, selected: false })];
+    const v = w.view(rows);
+    const got = [v.bar.name, v.left, v.level, v.items.find((i) => i.name.includes('work')).left];
+    l.setLook('figures', 'left');
+    got.push(w.view(rows).left);
+    console.log(got.join('|'));`;
+  const out = execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, LIMITRELAY_HOME: temp() }, encoding: 'utf8', timeout: 60000 });
+  assert.match(out.trim(), /^Claude work\|54\|ok\|54\|46$/);
+});
+
+test('a desktop app gets a folder of its own for each extra account, and loses it with the account', async () => {
+  const code = `const d = await import(${JSON.stringify(new URL('../src/desktop.js', import.meta.url).href)});
+    const a = await import(${JSON.stringify(new URL('../src/accounts.js', import.meta.url).href)});
+    const fs = await import('node:fs');
+    a.create('codex', 'work');
+    const main = d.command('codex', 'main', { platform: 'darwin', app: '/A/ChatGPT.app' });
+    const work = d.command('codex', 'work', { platform: 'darwin', app: '/A/ChatGPT.app' });
+    const win = d.command('antigravity', d.add('antigravity', 'Side'), { platform: 'win32', app: 'ag.exe' });
+    const data = d.dataDir('codex', 'work');
+    fs.mkdirSync(data, { recursive: true });
+    a.rename('codex', 'work', 'job');
+    const kept = d.dataDir('codex', 'job') === data;
+    a.remove('codex', 'job');
+    console.log(JSON.stringify([main.args, work.args.includes('--user-data-dir=' + data), Object.keys(work.env).sort(), win.cmd, win.args.length, d.profiles('antigravity'), kept, fs.existsSync(data)]));`;
+  const dir = temp();
+  const out = execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, LIMITRELAY_HOME: dir, HOME: temp(), CODEX_HOME: temp() }, encoding: 'utf8', timeout: 60000 });
+  assert.deepEqual(JSON.parse(out.trim()), [['-n', '-a', '/A/ChatGPT.app'], true, ['CODEX_ELECTRON_USER_DATA_PATH', 'CODEX_HOME'], 'ag.exe', 1, ['main', 'side'], true, false]);
+});
+
+test('two names on one ChatGPT login are noticed', async () => {
+  const code = `const a = await import(${JSON.stringify(new URL('../src/accounts.js', import.meta.url).href)});
+    const fs = await import('node:fs');
+    const save = (name, email, workspace) => fs.writeFileSync(a.folder('codex', name) + '/auth.json', JSON.stringify({ tokens: { id_token: 'x.' + Buffer.from(JSON.stringify({ email, 'https://api.openai.com/auth': { chatgpt_account_id: workspace } })).toString('base64url') + '.y' } }));
+    a.create('codex', 'work');
+    const got = [a.twin('codex', 'work')];
+    for (const [mail, ws] of [['a@x.test', '1'], ['a@x.test', '2'], ['b@x.test', '1']]) {
+      save('main', 'a@x.test', '1');
+      save('work', mail, ws);
+      got.push(a.twin('codex', 'work'));
+    }
+    console.log(JSON.stringify(got));`;
+  const out = execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, LIMITRELAY_HOME: temp(), CODEX_HOME: temp() }, encoding: 'utf8', timeout: 60000 });
+  assert.deepEqual(JSON.parse(out.trim()), [null, 'main', null, null]);
+});
+
+test('an open desktop window is told apart from the other accounts of the same app', async () => {
+  const { running } = await import('../src/desktop.js');
+  const app = '/Applications/Claude.app';
+  const list = `${app}/Contents/MacOS/Claude --user-data-dir=/d/claude-work\n${app}/Contents/Frameworks/Claude Helper.app/Contents/MacOS/Claude Helper --type=gpu`;
+  assert.deepEqual([running(list, app, null), running(list, app, '/d/claude-work'), running(list, app, '/d/claude-wor'), running(`${app}/Contents/MacOS/Claude\n`, app, null)], [false, true, false, true]);
+});
+
+test('an extra OpenCode account is pointed at its own folder; the usual one is left alone', async () => {
+  const code = `const p = await import(${JSON.stringify(new URL('../src/profiles.js', import.meta.url).href)});
+    const fs = await import('node:fs');
+    p.add('opencode', 'Work');
+    const work = p.command('opencode', 'work', true), main = p.command('opencode', 'main');
+    const dir = p.folder('opencode', 'work');
+    const got = [work.args, work.env.XDG_DATA_HOME === dir, main.args, Object.keys(main.env)];
+    p.remove('opencode', 'work');
+    console.log(JSON.stringify([...got, p.names('opencode'), fs.existsSync(dir)]));`;
+  const out = execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, LIMITRELAY_HOME: temp() }, encoding: 'utf8', timeout: 60000 });
+  assert.deepEqual(JSON.parse(out.trim()), [['auth', 'login', '--standalone'], true, [], [], ['main'], false]);
 });

@@ -3,6 +3,8 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 import path from 'node:path';
+import * as desktop from '../src/desktop.js';
+import * as profiles from '../src/profiles.js';
 import * as accounts from '../src/accounts.js';
 import { best, blockedUntil, check as checkLimit, line, paces, pick, report } from '../src/advice.js';
 import { serve as serveMcp } from '../src/mcp.js';
@@ -11,6 +13,7 @@ import { play } from '../src/demo.js';
 import * as queue from '../src/queue.js';
 import * as status from '../src/status.js';
 import * as team from '../src/team.js';
+import * as looks from '../src/look.js';
 import * as widget from '../src/widget.js';
 import { card } from '../src/card.js';
 import { notify } from '../src/insights.js';
@@ -38,6 +41,7 @@ See your limits
   limitrelay team [join <folder> <name>|leave]   see the whole team's room, no server
   limitrelay demo                what it looks like, with made-up figures
   limitrelay widget [login|stop] your limits in the menu bar or notification area
+  limitrelay widget customize    theme, colour, layout and cards of the widget
   limitrelay tools               CLIs supported and popular; tools install|update|hide|show|add|remove <name>
   limitrelay trending [mcp|local|editor|helper|all] [--fresh]  what developers use most
   limitrelay report              your last 7 days
@@ -53,6 +57,8 @@ Work across AIs
       Ctrl+] then a key          switch account or move the work to another AI
 
   limitrelay accounts                            see room on each account; pick, add, remove
+  limitrelay open claude|codex <account>         this window only, on that account
+  limitrelay account here claude|codex <account|none>   this project always uses it
   limitrelay wait [claude|codex]                 continue the chat when the limit starts again
   limitrelay account add claude|codex <name>     sign in a second account
   limitrelay account list | remove <tool> <name>
@@ -97,10 +103,10 @@ async function statusline(kind) {
     else if (!process.env.LIMITRELAY_BAR) console.log(bar(providers.antigravity.fromStatusLine(input), 'antigravity', input.terminal_width || 100)[0]);
     return;
   }
-  providers.claude.record(providers.claude.fromStatusLine(input), 'status line');
+  providers.claude.record(providers.claude.fromStatusLine(input), 'status line', accounts.inside('claude'));
   if (previous()?.command) return passOn(previous(), text);
-  const row = providers.claude.read().find((r) => r.account === accounts.current('claude'));
-  console.log(statusText('Claude', row?.windows));
+  const row = providers.claude.read().find((r) => r.account === accounts.inside('claude'));
+  console.log(statusText(accounts.names('claude').length > 1 ? `Claude · ${accounts.label('claude', accounts.inside('claude'))}` : 'Claude', row?.windows));
 }
 
 /** What Ctrl+] offers under a running CLI. */
@@ -109,7 +115,7 @@ function menu(rows, tool) {
   const have = installed();
   const other = accounts.TOOLS[tool] ? accounts.names(tool).filter((n) => n !== accounts.current(tool)) : [];
   if (tool && next(rows, tool)) keys.push({ key: 'r', label: `move to ${TOOLS[next(rows, tool)].name}`, request: { action: 'relay', target: next(rows, tool) } });
-  other.slice(0, 3).forEach((account, i) => keys.push({ key: 'abc'[i], label: `account ${account}`, request: { action: 'switch', account } }));
+  other.slice(0, 3).forEach((account, i) => keys.push({ key: 'abc'[i], label: `account ${accounts.label(tool, account)}`, request: { action: 'switch', account } }));
   if (tool) preferred().filter((t) => t !== tool && have.includes(t)).forEach((target, i) => keys.push({ key: String(i + 1), label: TOOLS[target].name, request: { action: 'relay', target } }));
   keys.push({ key: 'd', label: 'details', request: { action: 'details' } });
   keys.push({ key: 'm', label: 'more AIs', request: { action: 'more' } });
@@ -171,7 +177,7 @@ async function main(args) {
   }
   const flags = new Set(args.filter((a) => a.startsWith('--')));
   const value = (k) => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
-  const [command, target, extra] = args.filter((a) => !a.startsWith('--'));
+  let [command, target, extra] = args.filter((a) => !a.startsWith('--'));
   if (flags.has('--help') || args[0] === '-h') return console.log(help(HELP));
   if (flags.has('--version') || args[0] === '-v') return console.log(VERSION);
 
@@ -200,12 +206,23 @@ async function main(args) {
   }
   if (command === 'account') {
     if (target === 'add') return console.log(await accounts.add(extra, args.filter((a) => !a.startsWith('--'))[3]));
+    if (target === 'here') {
+      const name = args.filter((a) => !a.startsWith('--'))[3];
+      if (!accounts.TOOLS[extra] || !name) throw new Error('use: limitrelay account here claude|codex <account|none>');
+      accounts.pin(extra, name === 'none' ? null : accounts.idOf(extra, name));
+      return console.log(name === 'none' ? 'This folder is no longer tied to an account.' : `New ${extra} windows in this folder use "${name}".`);
+    }
+    if (target === 'rename') {
+      const [from, to] = args.filter((a) => !a.startsWith('--')).slice(3);
+      return console.log(`Renamed to "${accounts.rename(extra, from, to)}".`);
+    }
     if (target === 'remove') {
       accounts.remove(extra, args.filter((a) => !a.startsWith('--'))[3]);
       return console.log('Removed. Your chats and settings are untouched.');
     }
     for (const tool of Object.keys(accounts.TOOLS)) {
-      for (const n of accounts.names(tool)) console.log(`${accounts.selected(tool) === n ? '●' : ' '} ${tool.padEnd(7)}${n.padEnd(14)}${(await accounts.who(tool, n)) ?? 'not signed in'}`);
+      for (const n of accounts.names(tool)) console.log(`${accounts.selected(tool) === n ? '●' : ' '} ${tool.padEnd(7)}${accounts.label(tool, n).padEnd(14)}${(await accounts.who(tool, n)) ?? 'not signed in'}`);
+      for (const [dir, n] of accounts.pins(tool)) console.log(`  ${tool.padEnd(7)}${n.padEnd(14)}always in ${dir}`);
     }
     return;
   }
@@ -214,7 +231,8 @@ async function main(args) {
     if (!process.stdin.isTTY || !process.stdout.isTTY) return console.log(manage.accountList(rows).text);
     const rl = createInterface({ input: process.stdin, output: process.stdout });
     rl.on('SIGINT', () => process.exit(0));
-    await manage.accountsMenu((q) => rl.question(q), rows);
+    // `accounts add [claude|codex]` goes straight to the steps, as the widget does
+    await manage.accountsMenu((q) => rl.question(q), rows, console.log, target === 'add' ? { tool: extra } : null);
     return rl.close();
   }
   if (command === 'wait') return waitAndResume(target, value('then'));
@@ -223,7 +241,7 @@ async function main(args) {
     const owners = extra ? [] : Object.keys(accounts.TOOLS).filter((t) => accounts.names(t).includes(target));
     if (!extra && owners.length !== 1) throw new Error(owners.length ? `say which: limitrelay use ${owners.join('|')} ${target}` : `no account called "${target}"; see: limitrelay accounts`);
     const [tool, account] = extra ? [target, extra] : [owners[0], target];
-    accounts.use(tool, account);
+    accounts.use(tool, accounts.idOf(tool, account));
     return console.log(`${tool} → ${account}: the next window opens with it.`);
   }
   if (command === 'switch') {
@@ -280,7 +298,7 @@ async function main(args) {
 
   // the Claude Code panel passes this session's own limits in
   const mine = value('claude');
-  if (mine) providers.claude.record(JSON.parse(mine), 'panel');
+  if (mine) providers.claude.record(JSON.parse(mine), 'panel', accounts.inside('claude'));
 
   if (command === 'models') {
     if (target && !providers[target]) throw new Error(`unknown tool: ${target}`);
@@ -312,13 +330,34 @@ async function main(args) {
   }
   if (command === 'demo') return play();
   if (['widget', 'menubar', 'tray'].includes(command)) {
+    const [, , tool, account] = args.filter((a) => !a.startsWith('--'));
+    if (target === 'manage') return void (await widget.manageAccounts());
+    if (target === 'apps') return void (await widget.manageDesktop());
+    if (target === 'profile') return void (await widget.profile(tool, account, args.filter((a) => !a.startsWith('--'))[4]));
+    if (target === 'app') return void (await widget.openDesktop(tool, account));
+    if (target === 'customize') return void (await widget.customize(readNow(60)));
+    if (target === 'color') return void (await widget.customColour());
+    if (target === 'card') return looks.toggleCard(tool);
+    if (target === 'shows') return looks.showInBar(args.slice(args.indexOf(target) + 1).join(' ') || 'lowest');
+    if (target === 'reset') return looks.reset();
+    if (looks.CHOICES[target]) {
+      // e.g. `widget theme dark`, `widget layout wide`; without a value, what it is now
+      if (tool) looks.setLook(target, args.slice(args.indexOf(target) + 1).join(' '));
+      return console.log(`${target}: ${looks.look()[target]}   (${looks.CHOICES[target].join(' · ')})`);
+    }
+    if (target === 'change') return void (await (accounts.TOOLS[tool] && accounts.names(tool).includes(account) ? widget.changeAccount({ tool, name: account }) : widget.manageAccounts()));
+    if (target === 'add') return void (await widget.addAccount(tool));
+    if (target === 'pin') return void (await widget.pinAccount(tool, account));
+    if (target === 'open') return void (await widget.openAccount(tool, account));
+    if (target === 'remove') return void (await widget.removeAccount(tool, account));
     if (target === 'data') {
       checkBehind(); // once a day, so the widget hears of new versions even if no terminal is opened
       status.checkStatusBehind();
-      return console.log(JSON.stringify(widget.view(readNow(30))));
+      // an open drop-down asks for newer figures than the idle icon needs
+      return console.log(JSON.stringify(widget.view(readNow(args.includes('--fresh') ? 5 : 25))));
     }
     if (target === 'print') return console.log(widget.print(widget.view(readNow(60)), process.argv[1]));
-    if (target === 'stop') return console.log([widget.stop(), widget.login(false)].filter(Boolean).join('\n'));
+    if (target === 'stop') return console.log(widget.stop()); // start-at-login is a setting: only `logout` changes it
     if (target === 'logout') return console.log(widget.login(false) ?? 'The widget was not set to start at login.');
     if (target === 'login') {
       console.log(widget.login(true));
@@ -326,6 +365,41 @@ async function main(args) {
     }
     if (target && target !== 'start') throw new Error('use: limitrelay widget [start|login|logout|stop|print]');
     return console.log(await widget.start());
+  }
+  if (command === 'profile') {
+    const [, tool, name, what] = args.filter((a) => !a.startsWith('--'));
+    if (tool === 'add') return console.log(`Added "${profiles.add(name, what)}". Sign it in: limitrelay profile ${name} ${what} login`);
+    if (tool === 'remove') return void profiles.remove(name, what);
+    if (!tool) return console.log(profiles.installed().map((p) => `${p.title}: ${p.names.join(', ')}`).join('\n') || 'Needs OpenCode or Copilot.');
+    process.exitCode = await profiles.run(tool, name ?? 'main', what === 'login');
+    return;
+  }
+  if (command === 'app') {
+    const [, id, name] = args.filter((a) => !a.startsWith('--'));
+    const wanted = id === 'chatgpt' ? 'codex' : id;
+    if (id === 'add') {
+      const app = args[2] === 'chatgpt' ? 'codex' : args[2];
+      return console.log(`Added "${desktop.add(app, args[3])}". Open it: limitrelay app ${args[2]} ${args[3]}`);
+    }
+    if (!wanted) {
+      const apps = desktop.installed();
+      if (!apps.length) return console.log('No supported desktop app was found: Claude, ChatGPT or Antigravity.');
+      return console.log(apps.map((a) => `${a.title}: ${a.profiles.map((p) => p.label).join(', ')}`).join('\n') + '\n\nOpen one: limitrelay app claude|chatgpt|antigravity <account>');
+    }
+    if (!desktop.APPS[wanted]) throw new Error('use: limitrelay app claude|chatgpt|antigravity <account>');
+    const tool = desktop.APPS[wanted].tool;
+    const account = name ? (tool ? accounts.idOf(tool, name) : name) : 'main';
+    if (tool && account !== 'main' && accounts.twin(tool, account)) {
+      return console.log(`"${desktop.label(wanted, account)}" is signed in to the same ${desktop.APPS[wanted].title} account as "${accounts.label(tool, accounts.twin(tool, account))}". Sign it in with the other account first (limitrelay accounts).`);
+    }
+    desktop.open(wanted, account);
+    return console.log(`Opening ${desktop.APPS[wanted].title} as "${desktop.label(wanted, account)}".`);
+  }
+  if (command === 'open') {
+    if (accounts.TOOLS[target]) extra = accounts.idOf(target, extra);
+    if (!accounts.TOOLS[target] || !accounts.names(target).includes(extra)) throw new Error('use: limitrelay open claude|codex <account>; see: limitrelay accounts');
+    console.log(`This window uses the ${target} account "${extra}".`);
+    return supervise(target, [], null, extra);
   }
   if (command === 'status-check') return status.check();
   if (command === 'line') return console.log(line(readNow(60)));

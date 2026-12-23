@@ -1,11 +1,16 @@
 // The menu bar (macOS) and notification area (Windows, Linux): your tightest figure always in sight, the rest one click away.
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import * as logins from './accounts.js';
+import * as desktop from './desktop.js';
+import * as profiles from './profiles.js';
+import * as dialogs from './dialogs.js';
+import { ACCENTS, CHOICES, hex, look, reset, rgbOf, setLook, showInBar, toggleCard } from './look.js';
 import { pick, rank } from './advice.js';
 import { problems } from './status.js';
-import { config, current, home, now, readJson, stateDir, SUPPORT, which, writeJson } from './core.js';
+import { config, current, home, now, readJson, start as runTool, stateDir, SUPPORT, which, writeJson, credit, BRAND } from './core.js';
 import { meter, name, until } from './render.js';
 import { installed, preferred, TOOLS } from './run.js';
 import { available } from './updates.js';
@@ -16,27 +21,60 @@ const cli = stable(fileURLToPath(new URL('../bin/limitrelay.js', import.meta.url
 const script = (file) => stable(fileURLToPath(new URL(`./${file}`, import.meta.url)));
 const TAGS = { five_hour: '5-hour', seven_day: 'weekly', month: 'monthly' };
 
+/** The tools that can hold several logins, and which one each new window uses. */
+const accounts = () => Object.keys(logins.TOOLS).filter((t) => which(TOOLS[t].exe))
+  .map((t) => ({ tool: t, name: TOOLS[t].name, selected: logins.selected(t), names: logins.names(t), labels: logins.names(t).map((n) => logins.label(t, n)), emails: logins.names(t).map((n) => logins.email(t, n)) }));
+
+/** "Codex" says little on its own: it is what a ChatGPT plan gives. */
+export const title = (row) => (row.provider === 'codex' ? `ChatGPT${row.plan ? ` ${row.plan[0].toUpperCase()}${row.plan.slice(1)}` : ''} · Codex${row.label ? ` ${row.label}` : ''}` : name(row));
+
 /** What every widget draws. */
 export function view(rows) {
   const { warn, crit } = config();
   const level = (left) => (100 - left >= crit ? 'crit' : 100 - left >= warn ? 'warn' : 'ok');
-  const items = rank(rows).map((x) => ({
-    name: name(x.row), provider: x.row.provider, left: x.left, level: level(x.left),
+  const mine = look();
+  // other accounts have no card unless asked for: they are not what a new window would use
+  const chatting = (r) => r.provider === 'claude' && r.t && now() - r.t < 600;
+  const shownRows = rows.map((r) => (r.active === false && (mine.accounts === 'all' || chatting(r)) ? { ...r, active: true, other: true } : r));
+  const all = rank(shownRows).map((x) => ({
+    id: `${x.row.provider}|${x.row.label ?? ''}`, other: Boolean(x.row.other), chat: chatting(x.row) ? (x.row.selected === false ? 1 : 2) * 1e10 + x.row.t : 0,
+    old: x.row.t && now() - x.row.t > 180 ? `${until(2 * now() - x.row.t)} ago` : '',
+    name: title(x.row) + (x.row.label && x.row.selected ? '  ✓' : ''), provider: x.row.provider, left: x.left, level: level(x.left),
     windows: Object.keys(TAGS).map((k) => [k, x.row.windows[k] ?? {}]).map(([k, w]) => ({ k, w: current(w) })).filter((y) => y.w && y.w.pct !== undefined)
       .map(({ k, w }) => {
         const full = x.row.windows[k].full; // at the pace of the last hour, when that comes before the reset
-        return { tag: TAGS[k] ?? k, left: Math.round(100 - w.pct), level: level(100 - w.pct), resets: w.resets ? until(w.resets) : '', full: full > now() ? full : null, out: full > now() ? until(full) : '' };
+        return { tag: TAGS[k] ?? k, short: { five_hour: '5h', seven_day: 'W', month: 'M' }[k] ?? k, left: Math.round(100 - w.pct), level: level(100 - w.pct), resets: w.resets ? until(w.resets) : '', full: full > now() ? full : null, out: full > now() ? until(full) : '' };
       }),
     bar: meter(100 - x.left, 12).join(''),
     detail: `${TAGS[x.tight.k]} limit${x.tight.resets ? ` · resets in ${until(x.tight.resets)}` : ''}`,
   }));
-  const tightest = items.reduce((a, b) => (!a || b.left < a.left ? b : a), null);
+  const order = { 'least room': (a, b) => a.left - b.left, name: (a, b) => a.name.localeCompare(b.name) }[mine.order];
+  const items = all.filter((i) => !mine.hidden.includes(i.id));
+  if (order) items.sort(order);
+  const tightest = items.filter((i) => !i.other).reduce((a, b) => (!a || b.left < a.left ? b : a), null);
   const roomiest = items.reduce((a, b) => (!a || b.left > a.left ? b : a), null);
+  // a card that was picked and has no reading now gives way to the lowest
+  // the chat in use: the account new windows start on while it is chatting, else whichever chatted last
+  const inUse = all.filter((i) => i.chat).sort((a, b) => b.chat - a.chat)[0];
+  const picked = { lowest: tightest, highest: roomiest, 'in use': inUse ?? tightest }[mine.shows];
+  const barred = picked ?? all.find((i) => i.id === mine.shows) ?? tightest;
   const soon = rank(rows).filter((x) => x.tight.resets && x.left < 100).sort((a, b) => a.tight.resets - b.tight.resets)[0];
   const first = items.flatMap((i) => i.windows.filter((w) => w.full).map((w) => ({ i, w }))).sort((a, b) => a.w.full - b.w.full)[0];
-  const next = first ? `${first.i.name} runs out in ${first.w.out}` : soon && `${name(soon.row)} resets in ${until(soon.tight.resets)}`;
-  const summary = [roomiest && `Most room: ${roomiest.name}`, next].filter(Boolean).join('  ·  ');
-  return { problems: problems(rows), update: available(), atLogin: isLogin(), best: TOOLS[pick(rows, installed(), preferred())]?.name ?? null, links: { support: SUPPORT.sponsor, star: SUPPORT.repo, site: SUPPORT.site, whatsapp: SUPPORT.whatsapp }, summary, left: tightest?.left ?? null, level: tightest?.level ?? 'ok', title: tightest ? `${tightest.name} ${tightest.left}%` : 'no reading yet', items };
+  const plain = (text) => text.replace('  ✓', '');
+  const next = first ? `${plain(first.i.name)} runs out in ${first.w.out}` : soon && `${title(soon.row)} resets in ${until(soon.tight.resets)}`;
+  const summary = [roomiest && `Most room: ${plain(roomiest.name)}`, next].filter(Boolean).join('  ·  ');
+  // one direction everywhere: what is shown is turned round only here, after all the choosing and colouring
+  if (mine.figures === 'used') {
+    for (const item of items) {
+      item.left = 100 - item.left;
+      for (const w of item.windows) w.left = 100 - w.left;
+    }
+    if (barred && !items.includes(barred)) {
+      barred.left = 100 - barred.left;
+      for (const w of barred.windows) w.left = 100 - w.left;
+    }
+  }
+  return { choices: CHOICES, accents: ACCENTS, look: { ...mine, rgb: rgbOf(mine.accent) }, cards: all.map(({ id, name: text }) => ({ id, name: text.replace('  ✓', ''), shown: !mine.hidden.includes(id) })), credit: credit(), accounts: accounts(), profiles: profiles.installed(), desktop: desktop.installed(), problems: problems(rows), update: available(), atLogin: isLogin(), best: TOOLS[pick(rows, installed(), preferred())]?.name ?? null, owner: BRAND.owner, links: { support: SUPPORT.sponsor, star: SUPPORT.repo, site: SUPPORT.site, whatsapp: SUPPORT.whatsapp }, summary, left: barred?.left ?? null, level: barred?.level ?? 'ok', title: barred ? `${barred.name} ${barred.left}% ${mine.figures}` : 'no reading yet', bar: barred ? { provider: barred.provider, name: barred.name.replace('  ✓', ''), limits: barred.windows.map(({ short, left, level }) => ({ short, left, level })) } : null, items };
 }
 
 /** For SwiftBar, xbar and Argos, for those who already use one. */
@@ -45,7 +83,8 @@ export function print(v, command = 'limitrelay') {
   const trouble = (v.problems ?? []).map((p) => `⚠ ${p.name}: ${p.text} | color=red href=${p.url}`);
   return [`◆ ${v.left ?? '–'}${v.left === null ? '' : '%'} |${tint[v.level]}`, '---', ...trouble,
     ...v.items.flatMap((i) => [`${i.name.replace(/\|/g, '/').padEnd(22)}${i.bar} ${String(i.left).padStart(3)}% | font=Menlo${tint[i.level]}`, `${i.detail} | size=11`]), '---',
-    ...(v.update ? [`⬆ Update to ${v.update} | bash="${command}" param1=update terminal=true`] : []), `Open LimitRelay | bash="${command}" terminal=true`, `♥ Support LimitRelay | href=${v.links.support}`, `★ Star on GitHub | href=${v.links.star}`, `More from WasiAxis | href=${v.links.site}`, `WhatsApp us | href=${v.links.whatsapp}`, 'Refresh | refresh=true'].join('\n');
+    ...(v.update ? [`⬆ Update to ${v.update} | bash="${command}" param1=update terminal=true`] : []), ...(v.accounts ?? []).flatMap((a) => [`${a.name} account`, ...a.names.map((n) => `--${n === a.selected ? '✓ ' : ''}${n} | bash="${command}" param1=use param2=${a.tool} param3=${n} terminal=false refresh=true`)]),
+    `Open LimitRelay | bash="${command}" terminal=true`, `♥ Support LimitRelay | href=${v.links.support}`, `★ Star on GitHub | href=${v.links.star}`, `More from WasiAxis | href=${v.links.site}`, `WhatsApp us | href=${v.links.whatsapp}`, 'Refresh | refresh=true'].join('\n');
 }
 
 const pidFile = () => path.join(stateDir(), 'widget.json');
@@ -54,7 +93,8 @@ const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { retu
 function command() {
   if (process.platform === 'darwin') return ['/usr/bin/osascript', ['-l', 'JavaScript', script('menubar.js'), process.execPath, cli]];
   if (process.platform === 'win32') {
-    return [which('powershell') ?? which('pwsh'), ['-NoProfile', '-STA', '-ExecutionPolicy', 'RemoteSigned', '-WindowStyle', 'Hidden', '-File', script('tray.ps1'), '-Node', process.execPath, '-Cli', cli]];
+    // Bypass, for our own script only: a copy unpacked from a download is otherwise refused
+    return [which('powershell') ?? which('pwsh'), ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', script('tray.ps1'), '-Node', process.execPath, '-Cli', cli]];
   }
   return [which('python3'), [script('tray.py'), process.execPath, cli]];
 }
@@ -80,10 +120,34 @@ export function restart() {
   return true;
 }
 
+// PowerShell does not run as a detached child of Node, so Windows is asked to start it; it says when its icon is up
+async function startWindows(exe, args) {
+  mkdirSync(stateDir(), { recursive: true });
+  const ready = path.join(stateDir(), 'widget.ready');
+  const log = path.join(stateDir(), 'widget.log');
+  for (const f of [ready, log]) rmSync(f, { force: true });
+  const ps = (t) => `'${t.replace(/'/g, "''")}'`;
+  const line = [...args, '-Ready', ready, '-Log', log].map((a) => (/\s|\\/.test(a) ? `"${a}"` : a)).join(' ');
+  const r = spawnSync(exe, ['-NoProfile', '-Command', `(Start-Process -FilePath ${ps(exe)} -ArgumentList ${ps(line)} -WindowStyle Hidden -PassThru).Id`], { encoding: 'utf8', windowsHide: true, timeout: 30000 });
+  const pid = Number(r.stdout?.trim());
+  if (!pid) return `The widget did not start. ${r.stderr?.trim() ?? ''}`.trim();
+  for (let i = 0; i < 90; i++) {
+    if (existsSync(ready)) {
+      writeJson(pidFile(), { pid });
+      return 'Widget on: a round icon with a number, by the clock. If you do not see it, open the ^ arrow there and drag it onto the taskbar.\nAt every login: limitrelay widget login   close: limitrelay widget stop';
+    }
+    if (!alive(pid)) break;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  if (alive(pid)) process.kill(pid);
+  return `The widget did not start.${existsSync(log) ? `\n${readFileSync(log, 'utf8').trim()}` : ''}`;
+}
+
 export async function start() {
   const { pid } = readJson(pidFile(), {});
   if (pid && alive(pid)) return 'The widget is already running.';
   const [exe, args] = command();
+  if (process.platform === 'win32' && exe) return startWindows(exe, args);
   if (!exe) throw new Error(process.platform === 'win32' ? 'PowerShell was not found' : 'python3 is needed for the tray indicator');
   const child = spawn(exe, args, { detached: true, stdio: 'ignore', windowsHide: true });
   const early = await new Promise((resolve) => {
@@ -132,4 +196,273 @@ export function login(on = true) {
     ? `<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>Label</key><string>com.wasiaxis.limitrelay</string><key>RunAtLoad</key><true/><key>AbandonProcessGroup</key><true/><key>ProgramArguments</key><array>${[exe, ...args].map((a) => `<string>${xml(a)}</string>`).join('')}</array></dict></plist>\n`
     : `[Desktop Entry]\nType=Application\nName=LimitRelay\nExec=${[exe, ...args].map((a) => `"${a}"`).join(' ')}\nX-GNOME-Autostart-enabled=true\n`);
   return 'The widget starts at every login.';
+}
+
+// ---- accounts, in windows of their own ----
+
+const APPS = { claude: 'Claude Code', codex: 'ChatGPT · Codex' };
+
+/** The tool opens the browser itself. A window stays up meanwhile with the way out if that page is no help. */
+export async function signIn(tool, name, ui = dialogs, wait = 600000) {
+  const child = runTool(which(TOOLS[tool].exe), logins.TOOLS[tool].login, { env: logins.env(tool, name), stdio: ['pipe', 'pipe', 'pipe'] });
+  let said = '';
+  for (const stream of [child.stdout, child.stderr]) stream.on('data', (d) => { said += d; });
+  child.stdin.on('error', () => {});
+  const over = new AbortController();
+  const finished = new Promise((resolve) => {
+    child.on('error', resolve);
+    child.on('close', resolve);
+  }).then(() => over.abort());
+  const timer = setTimeout(() => child.kill(), wait);
+  const link = () => /https:\/\/(?!localhost)\S+/.exec(said.replace(/\x1b\[[0-9;]*m/g, ''))?.[0];
+  const paste = tool === 'claude'; // only Claude hands out a code to bring back
+  let note = '';
+  await new Promise((resolve) => setTimeout(resolve, 2000)); // the browser first, then our window
+  while (!over.signal.aborted) {
+    const choice = await ui.choose(`Waiting for you to sign in…\n\nSign in with the OTHER account in the browser. This window closes by itself.\n\nPage empty, or showing your current account? Copy the link and open it in a private window.${paste ? ' If it gives you a code, press Paste code.' : ''}${note}`,
+      ['Cancel', 'Copy link', ...(paste ? ['Paste code'] : [])], over.signal, { aside: true });
+    if (over.signal.aborted) break;
+    if (choice === 'Copy link') {
+      if (link()) ui.copy(link());
+      note = link() ? '\n\n✓ Link copied.' : '\n\nNo link yet; try again in a moment.';
+    } else if (choice === 'Paste code') {
+      const code = await ui.ask('Paste the code from the sign-in page:');
+      if (code) {
+        child.stdin.write(`${code}\n`);
+        note = '\n\nChecking the code…';
+        await Promise.race([finished, new Promise((resolve) => setTimeout(resolve, 8000))]);
+      }
+    } else {
+      child.kill();
+      await finished;
+      clearTimeout(timer);
+      return null;
+    }
+  }
+  clearTimeout(timer);
+  return logins.who(tool, name);
+}
+
+export async function addAccount(tool, ui = dialogs, login = signIn) {
+  if (!logins.TOOLS[tool] || !which(TOOLS[tool].exe)) return ui.tell('Accounts work with Claude Code and ChatGPT · Codex, once installed.');
+  const typed = await ui.ask(`Add another ${APPS[tool]} account\n\nStep 1 of 2: give it a short name, such as work or personal.`);
+  if (!typed) return null;
+  const name = typed.toLowerCase().replace(/[^a-z0-9_-]/g, '');
+  // a name left over from a sign-in that never finished can be used again
+  if (!name || (logins.names(tool).includes(name) && (name === 'main' || (await logins.who(tool, name))))) return ui.tell(`"${typed}" cannot be used: pick a new name made of letters or numbers.`);
+  if (!(await ui.confirm(`Step 2 of 2: sign in\n\nYour browser will open. Sign in with the OTHER account.\nIf it shows the one you already use, sign out there first.`, 'Open browser'))) return null;
+  logins.create(tool, name);
+  const signed = await login(tool, name, ui);
+  if (!signed) {
+    logins.remove(tool, name);
+    return ui.tell(`The sign-in did not finish, so nothing was added.\n\nYou can also do it in a terminal: limitrelay account add ${tool} ${name}`);
+  }
+  const now_ = logins.selected(tool);
+  const [keep, open, use] = [`Keep using ${now_}`, 'Open a window now', `Use ${name} for new windows`];
+  const choice = await ui.choose(`✓ "${name}" is signed in and saved:\n${signed}\n\nWhere do you want to use it?\n\n•  ${keep}: nothing changes; pick it later in the widget.\n•  Open a window now: one window on ${name}, for a project you choose.\n•  Use for new windows: every new window starts on ${name}.\n\nWindows already open are not changed.`, [keep, open, use]);
+  if (choice === use) logins.use(tool, name);
+  else if (choice === open) await openAccount(tool, name, ui);
+  return name;
+}
+
+/** One window on one account, in a folder the person picks. New windows elsewhere are not affected. */
+export async function openAccount(tool, name, ui = dialogs) {
+  if (!logins.TOOLS[tool] || !logins.names(tool).includes(name)) return false;
+  // without a folder window, open in the home folder: `cd` takes it from there
+  const dir = ui.available?.() === false ? home() : await ui.folder(`Which project should ${APPS[tool]} open, signed in as "${name}"?`);
+  if (!dir) return false;
+  if (logins.pinned(tool, dir) !== name && ui.choose) {
+    const always = 'Always for this project';
+    if ((await ui.choose(`Open ${APPS[tool]} as "${name}" in:\n${dir}\n\nShould this project always use it?`, ['Just this time', always])) === always) logins.pin(tool, name, dir);
+  }
+  await ui.terminal(cli, ['open', tool, name], dir);
+  return true;
+}
+
+/** This project always uses this account, however it is opened through LimitRelay. */
+export async function pinAccount(tool, name, ui = dialogs) {
+  if (!logins.TOOLS[tool] || !logins.names(tool).includes(name)) return false;
+  const dir = await ui.folder(`Which project should always use the ${APPS[tool]} account "${name}"?`);
+  if (!dir) return false;
+  logins.pin(tool, name, dir);
+  await ui.tell(`✓ ${APPS[tool]} opened through LimitRelay in\n${dir}\nnow uses "${name}".`);
+  return true;
+}
+
+export async function removeAccount(tool, name, ui = dialogs) {
+  if (name === 'main' || !logins.TOOLS[tool] || !logins.names(tool).includes(name)) return false;
+  if (!(await ui.confirm(`Remove the ${APPS[tool]} account "${logins.label(tool, name)}"?\n\nOnly its sign-in is removed. Your chats and settings stay.`, 'Remove'))) return false;
+  logins.remove(tool, name);
+  return true;
+}
+
+/** Every account in one list; pick one to use, open, rename, sign in again or remove it. */
+export async function manageAccounts(ui = dialogs, login = signIn) {
+  const tools = Object.keys(logins.TOOLS).filter((t) => which(TOOLS[t].exe));
+  if (!tools.length) return ui.tell('Accounts work with Claude Code and ChatGPT · Codex, once installed.');
+  // asking each tool who is signed in takes a moment: ask again only after a change, so that Back is at once
+  const known = new Map();
+  const who = async (tool, name) => {
+    const id = `${tool}|${name}`;
+    if (!known.has(id)) known.set(id, await logins.who(tool, name));
+    return known.get(id);
+  };
+  for (;;) {
+    const all = (await Promise.all(tools.flatMap((tool) => logins.names(tool).map(async (name) => ({ tool, name, who: await who(tool, name) })))));
+    const lines = all.map((a) => `${logins.selected(a.tool) === a.name ? '● ' : '○ '}${APPS[a.tool]}  —  ${logins.label(a.tool, a.name)}  —  ${a.who ?? 'not signed in'}`);
+    const at = await ui.pick('Terminal accounts\nFor commands in the terminal. Choose one to change it, or add another.', [...lines, ...tools.map((t) => `＋ Add a ${APPS[t]} account`)]);
+    if (at === null) return null;
+    if (at >= all.length) await addAccount(tools[at - all.length], ui, login);
+    else if (await changeAccount(all[at], ui, login, true)) known.clear();
+  }
+}
+
+/** Everything that can be done with one account; "main" is your normal login, so it is signed out, not removed. */
+export async function changeAccount({ tool, name, who }, ui = dialogs, login = signIn, back = false) {
+  const shown = logins.label(tool, name);
+  const actions = [['use', 'Use it for new windows', 'checkmark.circle'], ['open', 'Open a window with it…', 'macwindow'], ['pin', 'Always use it for a project…', 'pin'],
+    ['rename', 'Rename…', 'pencil'], ['signin', 'Sign in again…', 'arrow.clockwise'],
+    name === 'main' ? ['signout', 'Sign out…', 'rectangle.portrait.and.arrow.right'] : ['remove', 'Remove…', 'trash']];
+  const signedAs = who === undefined ? await logins.who(tool, name) : who;
+  const at = await ui.pick(`${APPS[tool]} — ${shown}\n${signedAs ?? 'not signed in'}`, actions.map(([, text]) => text), { icons: actions.map((a) => a[2]), danger: [actions.length - 1], back });
+  const action = at === null ? null : actions[at][0];
+  const usual = name === 'main' ? `\n\nThis is your normal ${APPS[tool]} login: the plain command uses it too.` : '';
+  if (action === 'use') logins.use(tool, name);
+  else if (action === 'open') await openAccount(tool, name, ui);
+  else if (action === 'pin') await pinAccount(tool, name, ui);
+  else if (action === 'remove') await removeAccount(tool, name, ui);
+  else if (action === 'rename') {
+    const typed = await ui.ask(`New name for "${shown}" (you stay signed in):`);
+    if (!typed) return false;
+    try { logins.rename(tool, name, typed); } catch (e) { await ui.tell(e.message); }
+  } else if (action === 'signin') {
+    if (!(await ui.confirm(`Sign "${shown}" in again.\n\nYour browser will open: choose the account this name should use.${usual}`, 'Open browser'))) return false;
+    const signed = await login(tool, name, ui);
+    if (signed) logins.forget(tool, name);
+    await ui.tell(signed ? `✓ "${shown}" is signed in: ${signed}` : `The sign-in did not finish. Check "${shown}" in the list.`);
+  } else if (action === 'signout') {
+    if (!(await ui.confirm(`Sign out of "${shown}"?${usual}\n\nYour chats and settings stay. You will need to sign in again to use it.`, 'Sign out'))) return false;
+    await ui.tell((await logins.logout(tool, name)) ? `✓ Signed out of "${shown}".` : `"${shown}" is still signed in.`);
+  }
+  // true when something may have changed, so that the list is read again
+  return action !== null;
+}
+
+/** Theme, colour, layout and which cards show. A line opens its choices; the widget follows at once. */
+export async function customize(rows, ui = dialogs) {
+  const word = (w) => w[0].toUpperCase() + w.slice(1);
+  const lines = [['theme', 'Theme', 'circle.lefthalf.filled'], ['accent', 'Colour', 'paintpalette'], ['layout', 'Layout', 'rectangle.3.group'],
+    ['order', 'Card order', 'arrow.up.arrow.down'], ['links', 'Links row', 'link'], ['accounts', 'Accounts shown', 'person.2'],
+    ['icon', 'Menu bar icon', 'menubar.rectangle'], ['text', 'Menu bar text', 'textformat'], ['figures', 'Figures show', 'percent'], ...(process.platform === 'darwin' ? [['border', 'Moving border', 'sparkles']] : [])];
+  let at = 0;
+  for (;;) {
+    const mine = look();
+    const { cards } = view(rows);
+    const shows = cards.find((c) => c.id === mine.shows)?.name ?? ({ 'in use': 'The chat in use', highest: 'Most room' }[mine.shows] ?? 'Least room');
+    const items = [...lines.map(([k, text]) => `${text}:  ${word(mine[k])}`), `Menu bar figure:  ${shows}`, 'Choose which cards show…', 'Put everything back'];
+    at = await ui.pick('Customize\nChoose a line to change it. The widget follows at once.', items, { icons: [...lines.map((l) => l[2]), 'gauge', 'square.grid.2x2', 'arrow.uturn.backward'], at: at ?? 0 });
+    if (at === null) return;
+    if (at < lines.length) {
+      const [key, text] = lines[at];
+      const now_ = CHOICES[key].indexOf(look()[key]);
+      const extra = key === 'accent' ? [`Custom colour code…${CHOICES.accent.includes(look().accent) ? '' : `  (${look().accent})`}`] : [];
+      const picked = await ui.pick(`${text}\nChoose one.`, [...CHOICES[key].map((c) => `${c === look()[key] ? '✓ ' : ''}${word(c)}`), ...extra], { back: true, at: Math.max(0, now_) });
+      if (picked === CHOICES[key].length) await customColour(ui);
+      else if (picked !== null) setLook(key, CHOICES[key][picked]);
+    }
+    else if (at === lines.length) {
+      const all = [['in use', 'The chat in use'], ['lowest', 'Least room'], ['highest', 'Most room'], ...cards.map((c) => [c.id, c.name])];
+      const picked = await ui.pick('Menu bar figure\nWhose figure sits beside the clock?', all.map(([id, text]) => `${id === look().shows ? '✓ ' : ''}${text}`), { back: true });
+      if (picked !== null) showInBar(all[picked][0]);
+    } else if (at === lines.length + 2) reset();
+    else await chooseCards(rows, ui);
+  }
+}
+
+async function chooseCards(rows, ui) {
+  let at = 0;
+  for (;;) {
+    const { cards } = view(rows);
+    if (!cards.length) return ui.tell('No AI has given a reading yet, so there are no cards to choose.');
+    at = await ui.pick('Cards\nChoose a card to show or hide it.', cards.map((c) => `${c.shown ? 'Shown' : 'Hidden'}:  ${c.name}`), { icons: cards.map((c) => (c.shown ? 'eye' : 'eye.slash')), back: true, at });
+    if (at === null) return;
+    toggleCard(cards[at].id);
+  }
+}
+
+/** A colour from its code, asked for until it is one, or given up. */
+export async function customColour(ui = dialogs) {
+  let why = '';
+  for (;;) {
+    const typed = await ui.ask(`Your own colour\nType its code, such as #ff8800.${why}`);
+    if (!typed) return null;
+    const code = hex(typed);
+    if (code) {
+      setLook('accent', code);
+      return code;
+    }
+    why = `\n"${typed}" is not a colour code: use # and six letters or numbers (0-9, a-f).`;
+  }
+}
+
+/** Opens a desktop app signed in as that account, explaining the first time what will happen. */
+export async function openDesktop(id, name, ui = dialogs, launch = desktop.open, login = signIn) {
+  if (!desktop.APPS[id] || !desktop.profiles(id).includes(name)) return false;
+  const title = desktop.APPS[id].title;
+  const tool = desktop.APPS[id].tool;
+  // two names on one login would open two windows that look the same: say so, and offer to put it right
+  if (name !== 'main' && logins.twin(tool, name)) {
+    const other = logins.label(tool, logins.twin(tool, name));
+    const shown = logins.label(tool, name);
+    if (!(await ui.confirm(`"${shown}" is signed in to the same ${title} account as "${other}" (${logins.email(tool, name)}), so its window would look the same.\n\nSign "${shown}" in with your other account now? In the browser, choose that account, or sign out there first. Close any ${title} window already open for "${shown}".`, 'Sign in'))) return false;
+    if (await login(tool, name, ui)) logins.forget(tool, name);
+    if (logins.twin(tool, name)) {
+      await ui.tell(`"${shown}" is still the same account as "${other}". Sign out of ${title} in your browser, then try again.`);
+      return false;
+    }
+  }
+  if (desktop.fresh(id, name)) {
+    const said = `A separate ${title} window opens for "${desktop.label(id, name)}". Your usual window stays as it is.\n\nSign in there once; it is remembered. The browser hands the sign-in to whichever ${title} opened first, so for this first time quit your usual ${title} (⌘Q on a Mac), then select sign in again in the new window. Reopen your usual one afterwards.`;
+    if (!(await ui.confirm(said, 'Open'))) return false;
+  }
+  try { launch(id, name); } catch (e) { await ui.tell(e.message); return false; }
+  return true;
+}
+
+/** Every desktop app and the accounts it can be opened with. */
+export async function manageDesktop(ui = dialogs, launch = desktop.open) {
+  for (;;) {
+    const apps = desktop.installed();
+    if (!apps.length) return ui.tell('No supported desktop app was found: Claude, ChatGPT or Antigravity.');
+    const lines = apps.flatMap((a) => [...a.profiles.map((p) => ({ id: a.id, name: p.name, text: [`${a.title}  —  ${p.label}`, a.tool && logins.email(a.tool, p.name)].filter(Boolean).join('  —  ') })),
+      ...(a.extra ? [{ id: a.id, name: null, text: `＋ Add an ${a.title} account` }] : [])]);
+    const at = await ui.pick('Desktop apps\nEach account opens in its own window.', lines.map((l) => l.text), { back: true });
+    if (at === null) return null;
+    const { id, name } = lines[at];
+    if (name !== null) return openDesktop(id, name, ui, launch);
+    const typed = await ui.ask(`A short name for the other ${desktop.APPS[id].title} account:`);
+    if (!typed) continue;
+    try { await openDesktop(id, desktop.add(id, typed), ui, launch); return true; } catch (e) { await ui.tell(e.message); }
+  }
+}
+
+/** OpenCode and Copilot accounts: add one, open a window or sign in with it, or remove it. */
+export async function profile(tool, name, what, ui = dialogs) {
+  if (!profiles.TOOLS[tool]) return false;
+  const title = profiles.TOOLS[tool].title;
+  const cli = fileURLToPath(new URL('../bin/limitrelay.js', import.meta.url));
+  if (what === 'add') {
+    const typed = await ui.ask(`Add another ${title} account\n\nGive it a short name, such as work or personal. A terminal then opens for you to sign in.`);
+    if (!typed) return false;
+    try { name = profiles.add(tool, typed); } catch (e) { await ui.tell(e.message); return false; }
+    what = 'login';
+  }
+  if (!profiles.names(tool).includes(name)) return false;
+  if (what === 'remove') {
+    if (name === 'main' || !(await ui.confirm(`Remove the ${title} account "${name}"?\n\nIts sign-in and its own history are deleted.`, 'Remove'))) return false;
+    profiles.remove(tool, name);
+    return true;
+  }
+  await ui.terminal(cli, ['profile', tool, name, ...(what === 'login' ? ['login'] : [])], home());
+  return true;
 }
