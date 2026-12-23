@@ -107,6 +107,10 @@ If it saves you a stalled afternoon:
 - [Report a bug](https://github.com/wasiaxis/limitrelay/issues)
 - Work with us: [info@wasiaxis.com](mailto:info@wasiaxis.com) · [wasiaxis.com](https://www.wasiaxis.com/)
 
+## Contributing
+
+Pull requests are welcome, and testing on your operating system helps as much as code. Start with [CONTRIBUTING.md](CONTRIBUTING.md) or a [good first issue](https://github.com/wasiaxis/limitrelay/labels/good%20first%20issue).
+
 ## Licence
 
 [MIT](LICENSE) © 2026 WasiAxis (Waseem Saleem Samejo)
