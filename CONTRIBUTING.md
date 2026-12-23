@@ -61,4 +61,4 @@ See [Architecture](docs/architecture.md) for the layout. Contributions are accep
 
 - Invite a regular contributor from the organization's **People** page, with the *Write* role.
 - `main` is protected: changes from others arrive through reviewed pull requests.
-- Release: update the version in `package.json` and `.claude-plugin/plugin.json` and the changelog, then push a `v<version>` tag. The packages are built, tried and published automatically. Then update the version and checksum in [homebrew-tap](https://github.com/wasiaxis/homebrew-tap) and [scoop-bucket](https://github.com/wasiaxis/scoop-bucket).
+- The full routine is in [MAINTAINING.md](MAINTAINING.md).

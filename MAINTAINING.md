@@ -1,0 +1,23 @@
+# Maintaining LimitRelay
+
+## Each week
+- Label new issues (`bug`, `enhancement`, `good first issue`, `help wanted`) and answer them.
+- Review open pull requests: tests green, one subject, docs updated, no personal data.
+- Merge dependency updates once their tests pass.
+- Check the **Actions** tab and the **Security** tab for private reports.
+
+## Releasing
+
+1. Add a `## x.y.z` entry to `CHANGELOG.md`.
+2. Run `packaging/release.sh x.y.z`.
+
+A version tag runs the tests, builds `.deb`, `.rpm`, `.tar.gz` and `.zip`, installs the Linux packages on clean systems and publishes the release only if they work. The install tests then run. The Homebrew tap and Scoop bucket update themselves daily; to do it at once, run their **update** workflow from the Actions tab.
+
+## If a release is bad
+Fix the problem and release the next patch version. Do not move or reuse a tag: package checksums depend on it.
+
+## Versioning
+Patch for fixes, minor for features, major for a change that breaks commands or files. Before 1.0, a minor version may change either.
+
+## People
+Invite maintainers from the organization's **People** page and list them in `.github/CODEOWNERS`.
