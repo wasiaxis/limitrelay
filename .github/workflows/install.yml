@@ -25,8 +25,19 @@ jobs:
       - name: npm (from a clone)
         if: matrix.manager == 'npm'
         run: npm install -g . && limitrelay --help
+      - name: pnpm on Windows, in PowerShell as people use it
+        if: matrix.manager == 'pnpm' && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          npm install -g pnpm
+          $env:PNPM_HOME = "$env:RUNNER_TEMP\pnpm"
+          $env:PATH = "$env:PNPM_HOME\bin;$env:PNPM_HOME;$env:PATH"
+          $v = (Get-Content package.json | ConvertFrom-Json).version
+          pnpm add -g "https://github.com/${{ github.repository }}/archive/refs/tags/v$v.tar.gz"
+          limitrelay --help
+          if ($LASTEXITCODE -ne 0) { exit 1 }
       - name: pnpm
-        if: matrix.manager == 'pnpm'
+        if: matrix.manager == 'pnpm' && runner.os != 'Windows'
         run: |
           npm install -g pnpm
           export PNPM_HOME="$RUNNER_TEMP/pnpm"
