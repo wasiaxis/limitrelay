@@ -11,6 +11,13 @@
 3. Never merge what you cannot explain. Bot pull requests are not merged as they stand; if an update matters, make the change yourself.
 4. Turn on two-factor authentication for every maintainer (Organization settings, Authentication security).
 
+## Supported CLIs, monthly
+The `check supported CLIs` workflow opens an issue when a package is deprecated, archived or silent for 90 days. It cannot read announcements, so once a month also:
+- run `node packaging/trending.mjs` to refresh popularity and `LEADERBOARD.md`, and consider supporting what is rising (`src/catalog.json`),
+- look up each tool in `TOOLS` (`src/run.js`) for a retirement or move notice,
+- note new coding CLIs that people ask for in issues and discussions,
+- remove a retired one from `TOOLS`, `DEFAULTS.order`, the README and `packaging/check-clis.mjs`.
+
 ## Releasing
 
 1. Add a `## x.y.z` entry to `CHANGELOG.md`.

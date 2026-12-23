@@ -16,7 +16,8 @@ LimitRelay shows 5-hour and weekly usage for Claude Code, Codex and Antigravity 
 
 ## Highlights
 
-- **One panel, every CLI.** Claude Code, Codex, Antigravity, OpenCode and Gemini CLI all get the same two lines.
+- **One panel, every CLI.** Claude Code, Codex, Antigravity, OpenCode, Copilot CLI, Cursor CLI and Qwen Code get the same panel.
+- **Native status lines.** Codex gets a LimitRelay footer, and OpenCode a sidebar and home-screen plugin, both set up with `limitrelay setup`.
 - **Relay.** Move a conversation to another AI. It starts by reading your recent messages, the last replies and your git status.
 - **Multiple accounts.** Add a second Claude or Codex login and continue the same conversation on it.
 - **Automatic switching** (opt-in) when a limit reaches the cap you choose.
@@ -98,7 +99,7 @@ limitrelay doctor      # check everything is in order
 limitrelay settings    # change limits, colours and alerts from a menu
 ```
 
-Open a new terminal tab and start `claude`, `codex`, `agy`, `opencode` or `gemini` as usual. `limitrelay update` keeps LimitRelay current and `limitrelay uninstall` undoes the setup. In any of those windows, `Ctrl+]` then `d` shows the full details. The panel needs `python3` on macOS and Linux, and Windows 10 (1809) or newer on Windows.
+Open a new terminal tab and start `claude`, `codex`, `agy`, `opencode`, `copilot`, `cursor-agent` or `qwen` as usual. `limitrelay update` keeps LimitRelay current and `limitrelay uninstall` undoes the setup. In any of those windows, `Ctrl+]` then `d` shows the full details. The panel needs `python3` on macOS and Linux, and Windows 10 (1809) or newer on Windows.
 
 The [getting started guide](docs/getting-started.md) walks through it step by step.
 
@@ -110,7 +111,9 @@ The [getting started guide](docs/getting-started.md) walks through it step by st
 | Codex | yes | yes | yes | yes | yes |
 | Antigravity (`agy`) | yes | yes | no | yes | yes |
 | OpenCode | yes | not reported by the tool | no | yes (Node 22.5+) | yes |
-| Gemini CLI | yes | not reported by the tool | no | folder state only | yes |
+| Copilot CLI | yes | not read by LimitRelay | no | folder state only | yes |
+| Cursor CLI | yes | not read by LimitRelay | no | folder state only | yes |
+| Qwen Code | yes | not read by LimitRelay | no | folder state only | yes |
 | DeepSeek API | shown in the panel | balance, with `DEEPSEEK_API_KEY` | no | no | no |
 
 ## Documentation
@@ -146,6 +149,10 @@ If it saves you a stalled afternoon:
 - [Suggest a feature](https://github.com/wasiaxis/limitrelay/issues/new?template=feature_request.md)
 - [Report a bug](https://github.com/wasiaxis/limitrelay/issues)
 - Work with us: [info@wasiaxis.com](mailto:info@wasiaxis.com) · [wasiaxis.com](https://www.wasiaxis.com/)
+
+Gemini CLI is no longer listed: Google moved individual accounts to Antigravity in June 2026. With a paid Gemini key it still works through `limitrelay run gemini`.
+
+Which coding agents, MCP servers and developer tools are people using? See the [leaderboard](LEADERBOARD.md).
 
 ## Contributing
 

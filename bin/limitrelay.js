@@ -4,22 +4,28 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 import path from 'node:path';
 import * as accounts from '../src/accounts.js';
+import { best, report } from '../src/advice.js';
 import { card } from '../src/card.js';
 import { config, openUrl, readJson, stateDir, SUPPORT, writeJson } from '../src/core.js';
 import { prompt, transcript, writeHandoff } from '../src/handoff.js';
 import { providers, readAll, readNow } from '../src/index.js';
 import { perModel } from '../src/models.js';
 import * as manage from '../src/manage.js';
-import { bar, modelTable, name, statusText, table } from '../src/render.js';
+import { bar, box, modelTable, name, statusText, table } from '../src/render.js';
 import { available, check, checkBehind } from '../src/updates.js';
 import { about, goodbye, support, VERSION, welcome } from '../src/ui.js';
-import { installed, next, request, spare, supervise, TOOLS, toolFor } from '../src/run.js';
+import { installed, next, preferred, request, spare, supervise, TOOLS, toolFor } from '../src/run.js';
 import { previous, previousAgy, setup, uninstall } from '../src/setup.js';
+import { serveCodex } from '../src/statusline.js';
 
 const HELP = `limitrelay: your AI coding limits in one place, and your work moves on when one runs out
 
   limitrelay                     usage and reset times
   limitrelay watch               keep refreshing
+  limitrelay best                which AI to use now
+  limitrelay tools               CLIs supported and popular; tools install|update|hide|show|add|remove <name>
+  limitrelay trending [mcp|local|editor|helper|all] [--fresh]  what developers use most
+  limitrelay report              your last 7 days
   limitrelay models [tool]       per-model figures from this computer (claude, codex)
   limitrelay --json              the same data for scripts
   limitrelay card [file.svg]     a shareable picture of your usage
@@ -31,7 +37,7 @@ const HELP = `limitrelay: your AI coding limits in one place, and your work move
   limitrelay account list | remove <tool> <name>
   limitrelay use claude|codex <name>             the account the next window opens with
   limitrelay switch [name]                       inside a chat: same conversation, other account
-  limitrelay relay [tool] [--note="..."]         move the work to another AI (claude, codex, agy, opencode, gemini)
+  limitrelay relay [tool] [--note="..."]         move the work to another AI (claude, codex, agy, opencode, copilot, cursor, qwen)
 
   limitrelay auto on|off         switch by itself at the cap      limitrelay cap 97 · cap week 98
   limitrelay settings            change any of this from a menu
@@ -43,7 +49,7 @@ const HELP = `limitrelay: your AI coding limits in one place, and your work move
   limitrelay doctor              check your setup            limitrelay update [--check]
   limitrelay config set updates notify|auto|off                how you hear about new versions
   limitrelay support | suggest   help us, ask for a feature  limitrelay about | version
-  limitrelay completion zsh|bash|powershell
+  limitrelay completion zsh|bash|fish|powershell
   limitrelay --probe             read Claude now (sends one tiny Haiku request)`;
 
 async function stdinJson() {
@@ -82,8 +88,9 @@ function menu(rows, tool) {
   const other = accounts.TOOLS[tool] ? accounts.names(tool).filter((n) => n !== accounts.current(tool)) : [];
   if (tool && next(rows, tool)) keys.push({ key: 'r', label: `move to ${TOOLS[next(rows, tool)].name}`, request: { action: 'relay', target: next(rows, tool) } });
   other.slice(0, 3).forEach((account, i) => keys.push({ key: 'abc'[i], label: `account ${account}`, request: { action: 'switch', account } }));
-  if (tool) config().order.filter((t) => t !== tool && have.includes(t)).forEach((target, i) => keys.push({ key: String(i + 1), label: TOOLS[target].name, request: { action: 'relay', target } }));
+  if (tool) preferred().filter((t) => t !== tool && have.includes(t)).forEach((target, i) => keys.push({ key: String(i + 1), label: TOOLS[target].name, request: { action: 'relay', target } }));
   keys.push({ key: 'd', label: 'details', request: { action: 'details' } });
+  keys.push({ key: 'm', label: 'more AIs', request: { action: 'more' } });
   keys.push({ key: '?', label: 'support us', request: { action: 'support' } }, { key: '!', label: 'suggest', request: { action: 'suggest' } });
   return keys;
 }
@@ -118,10 +125,23 @@ async function main(args) {
   if (flags.has('--help') || args[0] === '-h') return console.log(HELP);
   if (flags.has('--version') || args[0] === '-v') return console.log(VERSION);
 
-  if (command === 'statusline') return statusline(target);
+  if (command === 'statusline') {
+    const shown = () => readNow(60).filter((r) => !config().hidden.includes(r.provider));
+    if (target === 'codex') return serveCodex({ getRows: shown });
+    if (target === 'opencode') return console.log(JSON.stringify(shown()));
+    return statusline(target);
+  }
   if (command === 'setup') {
     const done = setup(target);
-    return console.log(target ? done : `${welcome()}\n${done}`);
+    console.log(target ? done : `${welcome()}\n${done}`);
+    if (target || !process.stdin.isTTY || !process.stdout.isTTY) return;
+    const rl = createInterface({ input: process.stdin, output: process.stdout });
+    rl.on('SIGINT', () => process.exit(0));
+    const added = await manage.offerTools((q) => rl.question(q));
+    rl.close();
+    // a new tool needs its shortcut too
+    if (added) console.log(`${added}\n${added.includes('is installed') ? setup('shell') : ''}`);
+    return;
   }
   if (command === 'uninstall') return console.log(`${uninstall()}\n${goodbye()}`);
   if (command === 'account') {
@@ -172,6 +192,8 @@ async function main(args) {
   if (command === 'config') return console.log(manage.configCommand(args.filter((a) => !a.startsWith('--')).slice(1)));
   if (command === 'handoffs') return console.log(manage.handoffs([target, extra].filter(Boolean)));
   if (command === 'doctor') return console.log(manage.doctor());
+  if (command === 'trending') return console.log(await manage.leaderboard(flags.has('--fresh'), target));
+  if (command === 'tools') return console.log(manage.tools(args.filter((a) => a !== 'tools')));
   if (command === 'update') return console.log(await manage.update(!flags.has('--check')));
   if (command === 'completion') return console.log(manage.completion(target));
   if (command === 'about') return console.log(about());
@@ -194,6 +216,11 @@ async function main(args) {
       else if (row.active) console.log(`${name(row)}\n${modelTable(await perModel(row.provider, row.windows))}\n`);
     }
     return;
+  }
+  if (command === 'best') return console.log(best(await readAll(undefined, 30)));
+  if (command === 'report') {
+    await readAll(undefined, 30);
+    return console.log(report());
   }
   if (command === 'watch') {
     for (;;) {
@@ -226,16 +253,19 @@ async function panel(args) {
   const get = (k) => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
   const tool = toolFor(get('tool') || '') ?? '';
   checkBehind();
-  const rows = readNow();
+  const { hidden } = config();
+  const rows = readNow().filter((r) => r.provider === tool || !hidden.includes(r.provider));
   const keys = menu(rows, tool);
   const cols = Number(get('cols')) || 100;
   // the panel is always in colour, although it is printed into a pipe
   if (process.env.NO_COLOR === undefined) process.env.FORCE_COLOR = '1';
-  const panelLines = bar(rows, tool, cols, keys);
+  const height = Number(get('height')) || 2;
+  const panelLines = height > 2 ? box(rows, tool, cols, keys, height) : bar(rows, tool, cols, keys);
   const details = table(rows, cols - 1).split('\n');
-  if (!args.includes('--plain')) return console.log(JSON.stringify({ lines: panelLines, keys, details }));
+  const more = manage.toolList().split('\n');
+  if (!args.includes('--plain')) return console.log(JSON.stringify({ lines: panelLines, keys, details, more }));
   // bridge.cs reads tab separated lines, so Windows needs no JSON library
-  console.log([...panelLines.map((l) => `L\t${l}`), ...details.map((l) => `D\t${l}`), ...keys.map((k) => `K\t${k.key}\t${JSON.stringify(k.request)}\t${k.label}`)].join('\n'));
+  console.log([...panelLines.map((l) => `L\t${l}`), ...details.map((l) => `D\t${l}`), ...more.map((l) => `M\t${l}`), ...keys.map((k) => `K\t${k.key}\t${JSON.stringify(k.request)}\t${k.label}`)].join('\n'));
 }
 
 const args = process.argv.slice(2);

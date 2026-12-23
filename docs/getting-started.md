@@ -8,7 +8,7 @@ About five minutes from install to your first switch.
 |------|-------|
 | Node.js 18 or newer | `node --version` |
 | Python 3 (terminal panel, macOS and Linux) | `python3 --version` |
-| At least one AI CLI, signed in | `claude`, `codex`, `agy`, `opencode` or `gemini` |
+| At least one AI CLI, signed in (`limitrelay setup` can install them) | `claude`, `codex`, `agy`, `opencode`, `copilot`, `cursor-agent` or `qwen` |
 
 ## 2. Install
 
@@ -25,15 +25,19 @@ limitrelay doctor
 limitrelay setup
 ```
 
-This does three things, each reversible with `limitrelay uninstall`:
+This turns on the integrations below, each reversible with `limitrelay uninstall`:
 
 | Step | Changes | Backup |
 |------|---------|--------|
 | Claude Code status line | `~/.claude/settings.json` | `settings.json.before-limitrelay` |
+| Codex status line | an MCP server named `limitrelay-statusline` in Codex's config | `uninstall` removes it |
 | Antigravity status line | `~/.gemini/antigravity-cli/settings.json` | `settings.json.before-limitrelay` |
+| OpenCode sidebar plugin | `~/.config/opencode/plugins/limitrelay/` (or under `$XDG_CONFIG_HOME`) | `uninstall` removes it |
 | Terminal panel | a marked block in `~/.zshrc` or `~/.bashrc` | `.before-limitrelay` copy |
 
-An existing status line keeps working. To set up one part only, use `limitrelay setup claude`, `setup agy` or `setup shell`.
+An existing status line keeps working. To set up one part only, use `limitrelay setup claude`, `setup codex`, `setup agy`, `setup opencode` or `setup shell`.
+
+After setup, open `/statusline` in Codex and choose **LimitRelay limits** once. Restart OpenCode to see LimitRelay in its sidebar footer and on the home screen.
 
 ## 4. See your limits
 

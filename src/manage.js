@@ -1,6 +1,6 @@
 // The housekeeping commands a CLI is expected to have: config, handoffs, doctor, update, completion.
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, realpathSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config, DEFAULTS, home, mainDir, readJson, resetConfig, setConfig, stateDir, unsetConfig, which } from './core.js';
@@ -29,6 +29,12 @@ const CHECKS = {
   auto: (v) => (bool(v) ? 'on' : 'off'),
   notify: bool, bar: bool, tips: bool, goodbye: bool,
   updates: (v) => { if (!['notify', 'auto', 'off'].includes(v)) throw new Error('say notify, auto or off'); return v; },
+  webhook: (v) => {
+    if (!v || v === 'off') return '';
+    if (!/^https:\/\/\S+$/.test(v)) throw new Error('give an https:// address, or off');
+    return v;
+  },
+  panel: (v) => { if (!['full', 'compact'].includes(v)) throw new Error('say full or compact'); return v; },
   order: (v) => {
     const list = String(v ?? '').split(',').filter(Boolean);
     if (!list.length || list.some((t) => !TOOLS[t])) throw new Error(`a comma list of: ${Object.keys(TOOLS).join(', ')}`);
@@ -60,9 +66,11 @@ const MENU = [
   ['notify', 'Desktop notifications (on/off)'],
   ['theme', `Colours (${Object.keys(THEMES).join('/')})`],
   ['bar', 'Panel under the terminal (on/off)'],
+  ['panel', 'Panel size (full/compact)'],
   ['tips', 'Tips on the panel (on/off)'],
   ['goodbye', 'Goodbye line after a session (on/off)'],
   ['updates', 'New versions (notify/auto/off)'],
+  ['webhook', 'Tell a web address when a limit resets'],
 ];
 
 /** A menu for people who would rather not remember commands. */
@@ -85,7 +93,7 @@ export async function settingsMenu(ask) {
 export function configCommand([action = 'list', key, value]) {
   const all = config();
   const known = () => { if (!(key in DEFAULTS)) throw new Error(`unknown setting: ${key ?? ''} (have: ${Object.keys(DEFAULTS).join(', ')})`); };
-  if (action === 'list') return Object.keys(DEFAULTS).map((k) => `${k.padEnd(9)}${String(all[k]).padEnd(46)}${String(all[k]) === String(DEFAULTS[k]) ? 'default' : 'changed'}`).join('\n');
+  if (action === 'list') return Object.keys(DEFAULTS).filter((k) => k !== 'custom').map((k) => `${k.padEnd(9)}${String(all[k]).padEnd(46)}${String(all[k]) === String(DEFAULTS[k]) ? 'default' : 'changed'}`).join('\n');
   if (action === 'get') { known(); return String(all[key]); }
   if (action === 'set') return `${key}: ${set(key, value)}`;
   if (action === 'unset') { known(); unsetConfig(key); return `${key}: back to ${DEFAULTS[key]}`; }
@@ -106,6 +114,149 @@ export function handoffs([action = 'list', which_]) {
   throw new Error('use: limitrelay handoffs list|show <n>|remove <n>|clear');
 }
 
+export const catalog = () => readJson(fileURLToPath(new URL('./catalog.json', import.meta.url)), { checked: '', tools: [], retired: [] });
+export const CATEGORIES = { agent: 'Coding agents', mcp: 'MCP servers', local: 'Run models yourself', editor: 'Editors and agent apps', helper: 'Helpers' };
+// only coding agents run under the panel; the rest of the catalog is for the leaderboard
+const agents = () => catalog().tools.filter((t) => !t.category);
+const short = (n) => (n == null ? '–' : n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n));
+
+/** The CLIs LimitRelay works with, then the others people use, most downloaded first. */
+export function toolList() {
+  const { checked, retired } = catalog();
+  const all = agents();
+  const { hidden, custom } = config();
+  const known = (t) => Boolean(TOOLS[t.id]);
+  const row = (t) => {
+    const here = Boolean(which(t.command));
+    const state = hidden.includes(t.id) ? 'hidden' : here ? 'installed' : t.get;
+    return `  ${here ? '✓' : '·'} ${t.name.padEnd(13)}${t.command.padEnd(14)}${short(t.weekly).padStart(6)}${short(t.stars).padStart(7)}  ${state}`;
+  };
+  const extra = Object.keys(custom).filter((id) => !all.some((t) => t.id === id)).map((id) => ({ id, name: id, command: custom[id].command, get: 'added by you' }));
+  const by = (a, b) => (b.weekly ?? 0) - (a.weekly ?? 0) || (b.stars ?? 0) - (a.stars ?? 0);
+  const head = `    ${'name'.padEnd(13)}${'command'.padEnd(14)}${'npm/wk'.padStart(6)}${'stars'.padStart(7)}`;
+  return ['Works with LimitRelay', head, ...[...all.filter(known), ...extra].sort(by).map(row), '',
+    'Also popular (add one: limitrelay tools add <command>)', ...all.filter((t) => !known(t)).sort(by).map(row), '',
+    ...retired.map((r) => `Retired: ${r.name} (${r.since}), use ${r.instead}`),
+    `Figures from npm and GitHub on ${checked}; stars can include editor extensions.`].join('\n');
+}
+
+/** Installs one CLI with npm, the only kind we can do safely by ourselves; says where to get the rest. */
+export function installTool(name) {
+  const t = agents().find((x) => x.id === name || x.command === name);
+  if (!t) throw new Error(`not in the list: ${name ?? ''} (see: limitrelay tools)`);
+  if (which(t.command)) return `${t.name} is already installed.`;
+  if (!t.npm) return `${t.name}: install it from ${t.get}, then run: limitrelay setup shell`;
+  const npm = which('npm');
+  if (!npm) throw new Error('npm is needed: get Node.js from https://nodejs.org');
+  console.log(`Running: npm install -g ${t.npm}`);
+  const r = spawnSync(/\.(cmd|bat)$/i.test(npm) ? `"${npm}"` : npm, ['install', '-g', t.npm], { stdio: 'inherit', shell: /\.(cmd|bat)$/i.test(npm) });
+  return r.status === 0 ? `${t.name} is installed. Run \`${t.command}\` once to sign in, then: limitrelay setup shell`
+    : `${t.name} was not installed; npm's message above says why.`;
+}
+
+// these CLIs update themselves, however they were installed
+const SELF = { claude: ['update'], codex: ['update'], antigravity: ['update'], opencode: ['upgrade'], copilot: ['update'], cursor: ['update'] };
+
+/** How to update an installed CLI: its own updater, or npm only if npm is what installed it. */
+export function updateCommand(t) {
+  const exe = which(t.command);
+  if (!exe) return null;
+  if (SELF[t.id]) return [exe, SELF[t.id], `${t.command} ${SELF[t.id].join(' ')}`];
+  let real = exe;
+  try { real = realpathSync(exe); } catch { /* keep the path */ }
+  const byNpm = t.npm && (/node_modules/.test(real) || /[\\/]npm[\\/][^\\/]+\.cmd$/i.test(exe));
+  const npm = which('npm');
+  return byNpm && npm ? [npm, ['install', '-g', `${t.npm}@latest`], `npm install -g ${t.npm}@latest`] : null;
+}
+
+const runShown = ([exe, args, text]) => {
+  console.log(`\nRunning: ${text}`);
+  const shell = /\.(cmd|bat)$/i.test(exe);
+  return spawnSync(shell ? `"${exe}"` : exe, args, { stdio: 'inherit', shell }).status === 0;
+};
+
+/** `tools update` lists what would run; `tools update <name|all>` runs it. */
+export function updateTools(name) {
+  const here = agents().filter((t) => which(t.command));
+  if (!name) {
+    return ['Installed AI tools and how each is updated', '', ...here.map((t) => `  ${t.name.padEnd(14)}${updateCommand(t)?.[2] ?? 'with whatever you installed it with'}`),
+      '', 'Run one: limitrelay tools update <name>   all of them: limitrelay tools update all'].join('\n');
+  }
+  const chosen = name === 'all' ? here : here.filter((t) => t.id === name || t.command === name);
+  if (!chosen.length) throw new Error(`${name} is not installed (see: limitrelay tools)`);
+  return chosen.map((t) => {
+    const how = updateCommand(t);
+    if (!how) return `${t.name}: update it with whatever you installed it with`;
+    return `${t.name}: ${runShown(how) ? 'done' : 'the update did not finish; see the message above'}`;
+  }).join('\n');
+}
+
+/** Popularity of AI developer tools. `fresh` asks npm and GitHub now and shows the change since the shipped figures. */
+export async function leaderboard(fresh, category = '', fetcher = fetch) {
+  const { checked, tools: all } = catalog();
+  const wanted = category === 'all' ? Object.keys(CATEGORIES) : [category || 'agent'];
+  if (!wanted.every((c) => CATEGORIES[c])) throw new Error(`categories: ${Object.keys(CATEGORIES).join(', ')}, all`);
+  const get = async (url) => {
+    try { const res = await fetcher(url, { headers: { 'User-Agent': 'limitrelay' }, signal: AbortSignal.timeout(10000) }); return res.ok ? await res.json() : null; } catch { return null; }
+  };
+  const figures = async (t) => {
+    if (!fresh) return t;
+    const weekly = t.npm ? (await get(`https://api.npmjs.org/downloads/point/last-week/${t.npm}`))?.downloads : undefined;
+    const stars = t.repo ? (await get(`https://api.github.com/repos/${t.repo}`))?.stargazers_count : undefined;
+    return { ...t, weekly: weekly ?? t.weekly, stars: stars ?? t.stars, change: weekly && t.weekly ? Math.round((weekly / t.weekly - 1) * 100) : null };
+  };
+  const out = [];
+  for (const c of wanted) {
+    const rows = await Promise.all(all.filter((t) => (t.category ?? 'agent') === c && (t.weekly != null || t.stars != null)).map(figures));
+    // agents all have downloads to compare; the other groups mostly only have stars
+    rows.sort((a, b) => (c === 'agent' ? (b.weekly ?? 0) - (a.weekly ?? 0) : 0) || (b.stars ?? 0) - (a.stars ?? 0));
+    out.push('', CATEGORIES[c], `    ${'name'.padEnd(22)}${'npm/week'.padStart(9)}${'stars'.padStart(8)}${fresh ? 'change'.padStart(9) : ''}`,
+      ...rows.map((t, i) => `${String(i + 1).padStart(2)}  ${t.name.padEnd(22)}${short(t.weekly).padStart(9)}${short(t.stars).padStart(8)}${fresh ? (t.change == null ? '–' : `${t.change > 0 ? '▲' : t.change < 0 ? '▼' : ''}${Math.abs(t.change)}%`).padStart(9) : ''}  ${t.command && which(t.command) ? '✓ you have it' : ''}`.trimEnd()));
+  }
+  return [...out.slice(1), '', fresh ? `Live figures; change is since ${checked}.` : `Figures from ${checked}. For today's: limitrelay trending --fresh`,
+    `Other lists: limitrelay trending ${Object.keys(CATEGORIES).slice(1).join('|')}|all`,
+    'Popularity, not a verdict on quality. Missing one? limitrelay suggest'].join('\n');
+}
+
+/** After setup, for people who have none or few of the CLIs. Nothing is installed unless picked. */
+export async function offerTools(ask) {
+  const missing = agents().filter((t) => TOOLS[t.id] && t.npm && !which(t.command));
+  if (!missing.length) return '';
+  console.log(`\nAI tools you do not have yet:\n${missing.map((t, i) => `  ${i + 1}  ${t.name.padEnd(14)}npm install -g ${t.npm}`).join('\n')}`);
+  const picked = (await ask('Numbers to install, separated by spaces (Enter to skip): ')).split(/[\s,]+/).map((n) => missing[Number(n) - 1]).filter(Boolean);
+  if (!picked.length) return 'Nothing installed. Later: limitrelay tools install <name>';
+  return picked.map((t) => installTool(t.id)).join('\n');
+}
+
+/** `tools hide|show <id>`, `tools add <command> [flag]`, `tools remove <id>`. */
+export function tools([action, id, flag] = []) {
+  if (!action) return `${toolList()}\n\nChange what you see: limitrelay tools hide|show <name> · order: limitrelay config set order codex,claude`;
+  const { hidden, custom } = config();
+  const found = agents().find((t) => t.id === id || t.command === id);
+  const key = found?.id ?? id;
+  if (action === 'install') return installTool(id);
+  if (action === 'update') return updateTools(id);
+  if (action === 'hide' || action === 'show') {
+    if (!TOOLS[key]) throw new Error(`not a tool LimitRelay knows: ${id ?? ''}`);
+    setConfig({ hidden: action === 'hide' ? [...new Set([...hidden, key])] : hidden.filter((h) => h !== key) });
+    return `${TOOLS[key].name}: ${action === 'hide' ? 'hidden from the panel and menus' : 'shown again'}`;
+  }
+  if (action === 'add') {
+    const command = found?.command ?? id;
+    if (!/^[\w.-]+$/.test(command ?? '')) throw new Error('use: limitrelay tools add <command> [prompt flag, e.g. -i, or positional]');
+    if (TOOLS[key] && !custom[key]) throw new Error(`${TOOLS[key].name} is already supported`);
+    setConfig({ custom: { ...custom, [key]: { command, name: found?.name ?? command, flag: flag ?? '' } } });
+    return `Added ${command}. Run \`limitrelay setup shell\` and open a new tab.${flag ? '' : ' Moving work to it opens it and prints the handoff file for you to point it at.'}`;
+  }
+  if (action === 'remove') {
+    if (!custom[key]) throw new Error('only tools you added can be removed; hide the others');
+    const { [key]: _, ...rest } = custom;
+    setConfig({ custom: rest });
+    return `Removed ${key}.`;
+  }
+  throw new Error('use: limitrelay tools [install|update|hide|show|add|remove] <name>');
+}
+
 export function doctor() {
   const rows = [];
   const check = (ok, what, fix = '') => rows.push(`${ok ? '✓' : '✗'} ${what}${ok || !fix ? '' : `  → ${fix}`}`);
@@ -117,7 +268,7 @@ export function doctor() {
   }
   else check(Boolean(which('python3')), 'python3 for the terminal panel', 'install Python 3');
   const found = Object.values(TOOLS).filter((t) => which(t.exe));
-  check(found.length > 0, `AI CLIs: ${found.map((t) => t.exe).join(', ') || 'none'}`, 'install claude, codex, agy, opencode or gemini');
+  check(found.length > 0, `AI CLIs: ${found.map((t) => t.exe).join(', ') || 'none'}`, 'install claude, codex, agy, opencode, copilot, cursor-agent or qwen');
   const claude = readJson(path.join(mainDir('claude'), 'settings.json'), {});
   if (which('claude')) check(Boolean(claude.statusLine?.command?.includes('limitrelay')) || Object.keys(claude.enabledPlugins ?? {}).some((k) => k.startsWith('limitrelay@')), 'Claude Code reports its limits', 'limitrelay setup claude');
   const rcs = ['.zshrc', '.bashrc'].map((f) => path.join(process.env.ZDOTDIR || home(), f));
@@ -152,9 +303,10 @@ export async function update(run = true) {
 }
 
 export function completion(shell) {
-  const words = 'watch models card run account use switch relay handoffs config settings auto theme warn crit cap notify bar setup uninstall doctor update support about completion version help';
+  const words = 'watch best report tools trending models card run account use switch relay handoffs config settings auto theme warn crit cap notify bar setup uninstall doctor update support about completion version help';
   if (shell === 'bash') return `complete -W "${words}" limitrelay`;
   if (shell === 'zsh') return `compdef '_arguments "1:command:(${words})"' limitrelay`;
   if (shell === 'powershell') return `Register-ArgumentCompleter -Native -CommandName limitrelay -ScriptBlock { param($w) '${words}'.Split(' ') | Where-Object { $_ -like "$w*" } }`;
-  throw new Error('use: limitrelay completion zsh|bash|powershell');
+  if (shell === 'fish') return `complete -c limitrelay -f -a '${words}'`;
+  throw new Error('use: limitrelay completion zsh|bash|fish|powershell');
 }

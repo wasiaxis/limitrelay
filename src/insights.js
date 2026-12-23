@@ -37,13 +37,27 @@ export function hourly(hours, pct, t) {
   kept[slot] = Math.max(kept[slot] ?? 0, pct);
   return kept;
 }
+/** The highest reading of each of the last 8 days, for the weekly report. */
+export function daily(days, pct, t) {
+  const slot = Math.floor(t / 86400);
+  const kept = Object.fromEntries(Object.entries(days ?? {}).filter(([d]) => slot - d < 8));
+  kept[slot] = Math.max(kept[slot] ?? 0, pct);
+  return kept;
+}
+
+/** Tells a web address you chose that a limit is free again. Off unless `webhook` is set. */
+export function hook(url, body) {
+  if (!url) return;
+  fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(5000) }).catch(() => {});
+}
+
 const day = (hours, t) => Array.from({ length: 24 }, (_, i) => hours?.[Math.floor(t / 3600) - 23 + i] ?? null);
 
 /** Adds `full` (forecast) to each window, and tells the user once when one crosses warn/crit or empties again. */
 export function track(rows) {
   const file = path.join(stateDir(), 'history.json');
   const history = readJson(file, {});
-  const { warn, crit, notify: on } = config();
+  const { warn, crit, notify: on, webhook } = config();
   let changed = false;
   const out = rows.map((r) => {
     const windows = {};
@@ -57,6 +71,7 @@ export function track(rows) {
         if (last && c.pct < last[1]) h.samples = []; // the window reset
         h.samples = [...h.samples, [r.t, c.pct]].filter(([at]) => r.t - at <= 7200);
         h.hours = hourly(h.hours, c.pct, r.t);
+        h.days = daily(h.days, c.pct, r.t);
         changed = true;
       }
       const level = c.pct >= crit ? 2 : c.pct >= warn ? 1 : 0;
@@ -64,6 +79,8 @@ export function track(rows) {
         const who = `${r.provider}${r.label ? ` ${r.label}` : ''} ${TAGS[k]}`;
         if (on && level > h.level) notify(`${who} limit at ${Math.round(c.pct)}%`);
         else if (on && h.level === 2 && level === 0) notify(`${who} limit has reset`);
+        if (level === 2) h.hits = [...(h.hits ?? []), now()].slice(-50);
+        if (h.level === 2 && level === 0) hook(webhook, { text: `${who} limit has reset`, content: `${who} limit has reset` }); // Slack reads text, Discord content
         h.level = level;
         changed = true;
       }

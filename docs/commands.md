@@ -16,7 +16,7 @@
 | Command | Does |
 |---------|------|
 | `limitrelay run <cli> [args]` | Opens any CLI with the panel under it |
-| `limitrelay claude`, `codex`, `agy`, `opencode`, `gemini` | Short form |
+| `limitrelay claude`, `codex`, `agy`, `opencode`, `copilot`, `cursor`, `qwen` | Short form |
 
 Arguments after the CLI name are passed through unchanged.
 
@@ -71,12 +71,23 @@ Press **Ctrl+]**, then:
 |---------|------|
 | `limitrelay auto on\|off` | Automatic switching (off by default) |
 | `limitrelay settings` | A menu for every setting |
+| `limitrelay setup codex`, `setup opencode` | Add LimitRelay to that tool's own status line |
+| `limitrelay tools` | Supported and popular CLIs, with what you have installed |
+| `limitrelay tools install <name>` | Install a CLI with npm, or see where to get it |
+| `limitrelay tools update [name or all]` | Update the AI tools you have |
+| `limitrelay trending [mcp, local, editor, helper or all] [--fresh]` | What developers use most |
+| `limitrelay tools hide <name>`, `show <name>` | Choose what the panel and menus offer |
+| `limitrelay tools add <command> [flag]`, `remove <name>` | Add your own CLI; the flag (such as `-i`) is how it takes a first prompt |
+| `limitrelay best` | Which AI to use now |
+| `limitrelay report` | Your last seven days |
 | `limitrelay cap 97` | Set the cap for both windows |
 | `limitrelay cap 5h 97`, `cap week 98` | Set one of them |
 | `limitrelay warn 70`, `limitrelay crit 90` | Warning and critical colours and alerts |
 | `limitrelay theme default\|mono\|colorblind\|neon` | Terminal colours |
 | `limitrelay notify on\|off` | Desktop notifications |
 | `limitrelay bar on\|off` | The two-line terminal panel |
-| `limitrelay setup [claude\|agy\|shell]` | Turn integrations on |
+| `limitrelay setup [claude\|codex\|agy\|opencode\|shell]` | Turn integrations on |
 | `limitrelay uninstall` | Turn them all off |
 | `limitrelay support` | Help, bug reports and contacts |
+
+`setup` also adds LimitRelay's native Codex status line (an MCP server named `limitrelay-statusline`; choose **LimitRelay limits** once in Codex's `/statusline`) and its OpenCode TUI plugin under `<OpenCode config>/plugins/limitrelay/`. `uninstall` removes both. An existing server with the same name, or a foreign plugin folder, is left alone.

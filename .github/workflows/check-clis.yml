@@ -1,0 +1,23 @@
+name: check supported CLIs
+on:
+  schedule:
+    - cron: '23 6 1 * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: open an issue if a supported CLI looks abandoned
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          node packaging/check-clis.mjs > report.md
+          code=$?
+          cat report.md
+          [ $code = 2 ] && gh issue create --title "A supported CLI may be retired ($(date +%Y-%m))" --body-file report.md
+          [ $code = 0 ] || [ $code = 2 ]

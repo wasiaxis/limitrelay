@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.6.0
+
+- The full boxed panel, as in Claude Code, under Codex, Antigravity, OpenCode and others on macOS, Linux and Windows (`panel compact` for two lines; small windows use two by themselves)
+- Native status lines: a LimitRelay footer in Codex (pick **LimitRelay limits** in `/statusline`) and an OpenCode sidebar and home-screen plugin, both added by `limitrelay setup`
+- Redesigned two-line panel
+- `limitrelay best`: which AI to use now
+- `limitrelay report`: your last seven days, with long account names lined up
+- A word of warning when you start an AI that is nearly used up
+- `webhook` setting: be told on your phone or chat when a limit resets (off by default)
+- Native status lines: in Codex (choose **LimitRelay limits** in `/statusline`) and in OpenCode (home screen and sidebar); `limitrelay setup codex` or `setup opencode`
+- Fish shell completion
+- `limitrelay tools`, and **more AIs** in the panel: supported and popular CLIs; install, hide, show, reorder or add your own
+- `limitrelay setup` offers to install the AI tools you do not have
+- `limitrelay tools update`, and `limitrelay trending`: a leaderboard of coding agents and developer tools
+- Added Copilot CLI, Cursor CLI and Qwen Code
+- Removed Gemini CLI, which Google retired for individual accounts in June 2026
+- A monthly check for supported CLIs that have been abandoned
+
 ## 0.5.0
 
 - The live panel now works on Windows too (Windows 10 1809 or newer), with nothing extra to install

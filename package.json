@@ -19,7 +19,7 @@
     "codex",
     "antigravity",
     "opencode",
-    "gemini-cli",
+    "copilot-cli", "cursor-cli", "qwen-code",
     "usage-limits",
     "cli"
   ],

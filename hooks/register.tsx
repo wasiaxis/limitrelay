@@ -161,6 +161,9 @@ export const register: Register = on => {
           <Button key="suggest" plain onPress={() => act($, ['suggest', '--open'])}>
             <Text dimColor>suggest a feature</Text>
           </Button>
+          <Button key="more" plain onPress={() => act($, ['tools'])}>
+            <Text dimColor>more AIs</Text>
+          </Button>
           <Button key="fold" plain onPress={() => update($, folded, () => true)}>
             <Text dimColor>hide ▴</Text>
           </Button>
@@ -208,6 +211,7 @@ export const register: Register = on => {
           </Box>
         )}
         {about.update && <Text color="success">{`⬆ LimitRelay ${about.update} is out · run: limitrelay update`}</Text>}
+        <Text dimColor>Ctrl+] opens the menu in windows opened through LimitRelay · d for details</Text>
         {message && <Text dimColor>{message}</Text>}
       </Box>
     )
