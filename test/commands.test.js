@@ -21,7 +21,7 @@ test('every command answers', () => {
   delete env.LIMITRELAY_SUPERVISOR;
   const cli = (args, input = '') => execFileSync(process.execPath, [bin, ...args], { env, cwd: dir, input, encoding: 'utf8', timeout: 60000 });
   const reset = Math.round(Date.now() / 1000) + 7200;
-  assert.match(cli(['statusline'], JSON.stringify({ rate_limits: { five_hour: { used_percentage: 26, resets_at: reset }, seven_day: { used_percentage: 93, resets_at: reset + 86400 } } })), /Claude {2}(5h ██░+|│ {2}5h ━━─+) 26%.*week (███████░|━━━━━━━╾) 93%/);
+  assert.match(cli(['statusline'], JSON.stringify({ rate_limits: { five_hour: { used_percentage: 26, resets_at: reset }, seven_day: { used_percentage: 93, resets_at: reset + 86400 } } })), /● Claude {2}│ {2}5h (██░+|━━─+) 26%.*week (███████░|━━━━━━━╾) 93%/);
   const shown = cli([]);
   assert.match(shown, /74% left/);
   assert.match(shown, /Most room now: Claude \(7% left\)/);

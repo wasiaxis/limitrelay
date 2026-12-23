@@ -252,11 +252,11 @@ test('a project folder can be tied to an account, and the window says which acco
 test('a main chat never records under another account, whatever new windows use', { skip: process.platform === 'win32' }, () => {
   const dir = temp();
   writeFileSync(path.join(dir, 'claude'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
-  const env = { PATH: `${dir}:/bin:/usr/bin`, HOME: dir, LIMITRELAY_HOME: path.join(dir, 'state'), LIMITRELAY_NO_NOTIFY: '1', LIMITRELAY_NO_UPDATE_CHECK: '1' };
+  const env = { PATH: `${dir}:/bin:/usr/bin`, HOME: dir, LIMITRELAY_HOME: path.join(dir, 'state'), LIMITRELAY_NO_NOTIFY: '1', LIMITRELAY_NO_UPDATE_CHECK: '1', NO_COLOR: '1' };
   const set = `const a = await import(${JSON.stringify(new URL('../src/accounts.js', import.meta.url).href)}); a.create('claude', 'work'); a.use('claude', 'work');`;
   execFileSync(process.execPath, ['--input-type=module', '-e', set], { env, timeout: 60000 });
   const out = execFileSync(process.execPath, [bin, 'statusline'], { env, input: JSON.stringify({ rate_limits: { five_hour: { used_percentage: 7, resets_at: 9999999999 } } }), encoding: 'utf8', timeout: 60000 });
-  assert.match(out, /Claude · main/);
+  assert.match(out, /^● Claude · main /); // the dot marks the account this chat is on
   assert.match(readFileSync(path.join(dir, 'state', 'claude.json'), 'utf8'), /"pct": 7/);
   assert.throws(() => readFileSync(path.join(dir, 'state', 'claude@work.json')));
 });
@@ -396,12 +396,30 @@ test('Antigravity is a terminal tool with one login: it opens and signs in, and 
   assert.equal(p.whoIn(null, ''), null); // no answer is not the same as nobody
 });
 
-test('a new version is asked for again soon after a failure, and every few hours otherwise', async () => {
+test('usage is counted per project, cost kept per chat, and a switch is offered only when it helps', async () => {
+  const usage = await import('../src/usage.js');
+  const { suggestion } = await import('../src/widget.js');
+  const t = Math.floor(Date.now() / 1000);
+  usage.recordCost({ session_id: 'a', cost: { total_cost_usd: 1 }, workspace: { project_dir: '/x/shop' } }, 'main', t);
+  usage.recordCost({ session_id: 'a', cost: { total_cost_usd: 3 }, workspace: { project_dir: '/x/shop' } }, 'main', t);
+  usage.recordCost({ session_id: 'b', cost: { total_cost_usd: 2 } }, 'work', t);
+  assert.deepEqual(usage.costs(t), { total: 5, project: { shop: 3, unknown: 2 }, account: { main: 3, work: 2 } });
+  const s = usage.summary({ projects: { shop: { claude: 1500000, codex: 2000 } } }, usage.costs(t));
+  assert.equal(s.total, '1.5M');
+  assert.match(s.projects[0].sub, /Claude 1\.5M.*ChatGPT 2k.*about \$3\.00/);
+
+  const row = (account, pct, selected) => ({ provider: 'claude', account, selected, windows: { five_hour: { pct, resets: t + 3600 } } });
+  assert.equal(suggestion([row('main', 85, true), row('work', 10)], 70).account, 'work');
+  assert.equal(suggestion([row('main', 50, true), row('work', 10)], 70), null); // not running high yet
+  assert.equal(suggestion([row('main', 85, true), row('work', 75)], 70), null); // the other is nearly as full
+});
+
+test('a new version is asked for again soon after a failure, and every hour otherwise', async () => {
   const { check } = await import('../src/updates.js');
   const { now, readJson, stateDir } = await import('../src/core.js');
   const age = () => now() - readJson(path.join(stateDir(), 'update.json'), {}).t;
   await check(async () => null);
-  assert.ok(age() > 3 * 3600 - 15 * 60 - 5, 'due again in 15 minutes');
+  assert.ok(age() > 3600 - 15 * 60 - 5, 'due again in 15 minutes');
   await check(async () => '0.0.1');
   assert.ok(age() < 5);
 });
@@ -428,6 +446,9 @@ test('the Windows taskbar widget draws its panel and its strip', { skip: process
   const png = path.join(process.env.LIMITRELAY_DRAWINGS || temp(), 'panel.png');
   mkdirSync(path.dirname(png), { recursive: true });
   const out = execFileSync('powershell', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', script, '-Node', process.execPath, '-Cli', bin, '-Once', '-View', view, '-Png', png], { encoding: 'utf8', timeout: 90000 });
+  const history = png.replace(/\.png$/, '-history.png');
+  execFileSync('powershell', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', script, '-Node', process.execPath, '-Cli', bin, '-Once', '-View', view, '-Show', 'history', '-Png', history], { encoding: 'utf8', timeout: 90000 });
+  assert.ok(readFileSync(history).length > 5000);
   assert.match(out, /cards=2/); // Copilot has no desktop app, so the first side shows the other two
   assert.ok(readFileSync(png).length > 10000);
   // a page inside the panel: Back and each line can be chosen

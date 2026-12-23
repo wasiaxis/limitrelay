@@ -446,7 +446,7 @@ export async function update(run = true) {
 }
 
 export function completion(shell) {
-  const words = 'watch accounts wait queue checkpoint team demo widget go line check mcp best report tools trending models card run account use switch relay handoffs config settings auto theme warn crit cap notify bar setup uninstall doctor update support about completion version help';
+  const words = 'watch accounts wait queue checkpoint team demo widget go line check mcp best report usage tools trending models card run account use switch relay handoffs config settings auto theme warn crit cap notify bar setup uninstall doctor update support about completion version help';
   if (shell === 'bash') return `complete -W "${words}" limitrelay`;
   if (shell === 'zsh') return `compdef '_arguments "1:command:(${words})"' limitrelay`;
   if (shell === 'powershell') return `Register-ArgumentCompleter -Native -CommandName limitrelay -ScriptBlock { param($w) '${words}'.Split(' ') | Where-Object { $_ -like "$w*" } }`;

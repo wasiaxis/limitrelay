@@ -55,6 +55,15 @@ export function hook(url, body) {
 }
 
 const day = (hours, t) => Array.from({ length: 24 }, (_, i) => hours?.[Math.floor(t / 3600) - 23 + i] ?? null);
+const week = (days, t) => Array.from({ length: 7 }, (_, i) => days?.[Math.floor(t / 86400) - 6 + i] ?? null);
+
+/** For the alert: another account of the same AI with much more room, when the one in use runs high. */
+export function roomElsewhere(rows, row, pct) {
+  if (!row.selected) return '';
+  const used = (r) => Math.max(...Object.values(r.windows ?? {}).map((w) => current(w)?.pct ?? 0));
+  const other = rows.filter((r) => r !== row && r.provider === row.provider && r.account && Object.keys(r.windows ?? {}).length).sort((a, b) => used(a) - used(b))[0];
+  return other && pct - used(other) >= 20 ? `. ${other.label || other.account} has room: limitrelay use ${row.provider} ${other.account}` : '';
+}
 
 /** Adds `full` (forecast) to each window, and tells the user once when one crosses warn/crit or empties again. */
 export function track(rows) {
@@ -65,6 +74,7 @@ export function track(rows) {
   const out = rows.map((r) => {
     const windows = {};
     let chart = null;
+    let weekly = null;
     for (const [k, w] of Object.entries(r.windows ?? {})) {
       const c = current(w);
       const key = `${r.provider}|${r.account ?? r.label}|${k}`;
@@ -80,7 +90,7 @@ export function track(rows) {
       const level = c.pct >= crit ? 2 : c.pct >= warn ? 1 : 0;
       if (level !== h.level) {
         const who = `${r.provider}${r.label ? ` ${r.label}` : ''} ${TAGS[k]}`;
-        if (on && level > h.level) notify(`${who} limit at ${Math.round(c.pct)}%`);
+        if (on && level > h.level) notify(`${who} limit at ${Math.round(c.pct)}%${roomElsewhere(rows, r, c.pct)}`);
         else if (on && h.level === 2 && level === 0) notify(`${who} limit has reset`);
         if (level === 2) h.hits = [...(h.hits ?? []), now()].slice(-50);
         if (h.level === 2 && level === 0) hook(webhook, { text: `${who} limit has reset`, content: `${who} limit has reset` }); // Slack reads text, Discord content
@@ -88,9 +98,10 @@ export function track(rows) {
         changed = true;
       }
       windows[k] = { ...w, full: forecast(h.samples, c.resets) };
-      if (k === 'five_hour') chart = day(h.hours, now());
+      // the shortest limit a tool has is the one its chart follows
+      if (k === 'five_hour' || !chart) { chart = day(h.hours, now()); weekly = week(h.days, now()); }
     }
-    return { ...r, windows, ...(chart ? { day: chart } : {}) };
+    return { ...r, windows, ...(chart ? { day: chart, week: weekly } : {}) };
   });
   if (changed) writeJson(file, history);
   return out;

@@ -7,7 +7,7 @@ import { mainDir, now } from './core.js';
 
 const SPANS = { five_hour: 5 * 3600, seven_day: 7 * 86400 };
 
-function* files(dir, since) {
+export function* files(dir, since) {
   if (!existsSync(dir)) return;
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, e.name);
@@ -18,7 +18,7 @@ function* files(dir, since) {
   }
 }
 
-function lines(file) {
+export function lines(file) {
   let input;
   if (file.endsWith('.zst')) {
     if (!zlib.zstdDecompressSync) return null; // needs Node 22.15 or newer

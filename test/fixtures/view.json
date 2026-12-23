@@ -64,7 +64,42 @@
      "out": ""
     }
    ],
-   "old": ""
+   "old": "",
+   "day": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    0,
+    7,
+    14,
+    21,
+    28,
+    35,
+    42,
+    49,
+    56,
+    63,
+    70,
+    77,
+    84,
+    91,
+    1,
+    8
+   ],
+   "week": [
+    null,
+    20,
+    35,
+    null,
+    80,
+    95,
+    72
+   ]
   },
   {
    "id": "codex|",
@@ -90,7 +125,42 @@
      "out": ""
     }
    ],
-   "old": ""
+   "old": "",
+   "day": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    13,
+    20,
+    27,
+    34,
+    41,
+    48,
+    55,
+    62,
+    69,
+    76,
+    83,
+    90,
+    0,
+    7,
+    14,
+    21
+   ],
+   "week": [
+    null,
+    20,
+    35,
+    null,
+    80,
+    95,
+    8
+   ]
   },
   {
    "id": "copilot|",
@@ -116,7 +186,42 @@
      "out": ""
     }
    ],
-   "old": ""
+   "old": "",
+   "day": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    26,
+    33,
+    40,
+    47,
+    54,
+    61,
+    68,
+    75,
+    82,
+    89,
+    96,
+    6,
+    13,
+    20,
+    27,
+    34
+   ],
+   "week": [
+    null,
+    20,
+    35,
+    null,
+    80,
+    95,
+    0
+   ]
   }
  ],
  "problems": [],
@@ -314,5 +419,33 @@
    "name": "Copilot",
    "shown": true
   }
- ]
+ ],
+ "warn": 70,
+ "crit": 90,
+ "suggest": {
+  "tool": "claude",
+  "account": "home",
+  "title": "Switch Claude to home",
+  "sub": "For new windows: 92% left, not 28%"
+ },
+ "usage": {
+  "ready": true,
+  "total": "4.2M",
+  "projects": [
+   {
+    "title": "shop",
+    "sub": "Claude 3.1M  \u00b7  ChatGPT 400k  \u00b7  about $12.40"
+   },
+   {
+    "title": "blog",
+    "sub": "Claude 700k"
+   }
+  ],
+  "accounts": [
+   {
+    "title": "Claude work",
+    "sub": "about $12.40 at API prices"
+   }
+  ]
+ }
 }

@@ -4,7 +4,7 @@
 
 LimitRelay shows 5-hour and weekly usage for Claude Code, Codex and Antigravity in one place, keeps that view on screen inside your terminal CLIs, and hands your conversation to another account or another AI with one key.
 
-> **Status: early release (0.1.0).** Developed and tried on macOS. See [what has and has not been verified](#project-status).
+> **Status: early release.** Developed and tried mostly on macOS. See [what has and has not been verified](#project-status).
 
 ```
   … your AI CLI runs here, unchanged …
@@ -13,6 +13,8 @@ LimitRelay shows 5-hour and weekly usage for Claude Code, Codex and Antigravity 
   Ctrl+] then a key: switch account or move your work to another AI
 ```
 *Illustration with sample figures.*
+
+![LimitRelay: limits, one-click switch and history](docs/demo.gif)
 
 ## Highlights
 
@@ -140,9 +142,11 @@ The [getting started guide](docs/getting-started.md) walks through it step by st
 
 ## Project status
 
-**Verified on macOS:** usage readings; the panel under the five CLIs listed above; account switching and relay in automated tests with stand-in CLIs.
+**Tried by hand on macOS:** usage readings, the widget, the panel under the five CLIs listed above, and accounts.
 
-**Not yet verified:** a real second account, a switch or relay in the middle of a live task, Linux (beyond the automated tests) and Windows. The Windows terminal panel is new: it passes automated tests but has had little hands-on use. Desktop apps are not supported.
+**Checked by automated tests:** macOS, Ubuntu and Windows on every change; account switching and relay use stand-in CLIs.
+
+**Less tried:** a switch or relay in the middle of a live task, and hands-on use on Windows and Linux. Reports from those are very welcome.
 
 ## A note on multiple accounts
 

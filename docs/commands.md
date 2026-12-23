@@ -102,6 +102,7 @@ Press **Ctrl+]**, then:
 | `limitrelay tools add <command> [flag]`, `remove <name>` | Add your own CLI; the flag (such as `-i`) is how it takes a first prompt |
 | `limitrelay best` | Which AI to use now |
 | `limitrelay report` | Your last seven days |
+| `limitrelay usage` | Tokens per project over seven days, and estimated cost per Claude account |
 | `limitrelay cap 97` | Set the cap for both windows |
 | `limitrelay cap 5h 97`, `cap week 98` | Set one of them |
 | `limitrelay warn 70`, `limitrelay crit 90` | Warning and critical colours and alerts |
