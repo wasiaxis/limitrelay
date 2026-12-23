@@ -11,9 +11,10 @@ export const CHOICES = {
   order: ['most room', 'least room', 'name'],
   links: ['shown', 'hidden'],
   accounts: ['in use', 'all'],
-  border: ['relay', 'code', 'pulse', 'none'], // macOS
+  border: ['relay', 'code', 'pulse', 'none'], // macOS and Windows
   icon: ['bars', 'ring', 'battery', 'badge', 'dot', 'none'], // beside the clock; bars show each limit
   text: ['limit and percent', 'percent', 'both limits', 'name and percent', 'none'],
+  place: ['left', 'right'], // Windows taskbar: beside the weather, or beside the clock
 };
 const file = () => path.join(stateDir(), 'look.json');
 

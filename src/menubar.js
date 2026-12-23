@@ -219,22 +219,22 @@ let TAB = 'desktop';
 function accountLists(v) {
   const desktop = (v.desktop || []).map((a) => ({
     id: a.id, title: a.title,
-    chips: a.profiles.map((p) => ({ words: p.label, on: p.open, faded: !p.open && !p.ready, mark: p.open ? '●' : p.ready ? '✓' : '○', run: ['behind', `app ${a.id} ${p.name}`] })),
+    chips: a.profiles.map((p) => ({ words: p.label, on: p.open, faded: !p.open && !p.ready, mark: p.open ? '●' : p.ready ? '✓' : '○', run: ['page', appPage(a, p.name)] })),
   }));
   const terminal = (v.accounts || []).map((a) => ({
     id: a.tool, title: a.tool === 'codex' ? 'ChatGPT' : 'Claude',
-    chips: a.names.map((n, i) => ({ words: a.labels[i], on: n === a.selected, mark: n === a.selected ? '●' : '', run: ['use', `${a.tool} ${n}`] })),
+    chips: a.names.map((n, i) => ({ words: a.labels[i], on: n === a.selected, mark: n === a.selected ? '●' : '', run: ['page', accountPage(a.tool, n)] })),
   })).concat((v.profiles || []).map((p) => ({
     id: p.tool, title: p.title,
-    chips: p.names.map((n) => ({ words: n === 'main' ? 'usual' : n, run: ['behind', `profile ${p.tool} ${n} open`] })),
+    chips: p.names.map((n) => ({ words: calledOf(p, n) || 'usual', run: ['page', profilePage(p, n)] })),
   })));
   return { desktop, terminal };
 }
 
 const desktopPage = {
   title: 'Desktop apps', rows: (v) => (v.desktop || []).flatMap((a) => [{ head: a.title }].concat(a.profiles.map((p) => ({
-    title: p.label, icon: p.open ? 'circle.fill' : 'circle', tint: p.open ? green : null, run: ['behind', `app ${a.id} ${p.name}`],
-    sub: [p.open ? 'Open now' : p.ready ? 'Signed in · click to open' : 'Not signed in yet · click to sign in', p.email].filter(Boolean).join('  ·  '),
+    title: p.label, icon: p.open ? 'circle.fill' : 'circle', tint: p.open ? green : null, more: true, run: ['page', appPage(a, p.name)],
+    sub: [p.open ? 'Open now' : p.ready ? 'Signed in' : 'Not signed in yet', p.email].filter(Boolean).join('  ·  '),
   })))).concat((v.desktop || []).some((a) => a.extra) ? [{ head: ' ' }, { title: 'Add an account…', icon: 'plus.circle', run: ['behind', 'apps'] }] : []),
 };
 // the two kinds of account are kept apart, on two pages of the same shape
@@ -246,20 +246,42 @@ const terminalPage = {
     })))
     .concat([{ title: `Add a ${appName(a)} account…`, icon: 'plus.circle', run: ['behind', `add ${a.tool}`] }]))
     .concat((v.profiles || []).flatMap((p) => [{ head: p.title }]
-      .concat(p.names.map((n) => ({ title: n === 'main' ? 'Your usual login' : n, icon: 'circle', more: true, run: ['page', profilePage(p, n)] })))
-      .concat([{ title: `Add ${/^[aeiou]/i.test(p.title) ? 'an' : 'a'} ${p.title} account…`, icon: 'plus.circle', run: ['behind', `profile ${p.tool} - add`] }]))),
+      .concat(p.names.map((n) => ({ title: calledOf(p, n) || 'Your usual login', icon: 'circle', more: true, run: ['page', profilePage(p, n)] })))
+      .concat([p.more === false ? { title: 'Sign in with another account…', icon: 'plus.circle', run: ['behind', `profile ${p.tool} main switch`] } : { title: `Add ${/^[aeiou]/i.test(p.title) ? 'an' : 'a'} ${p.title} account…`, icon: 'plus.circle', run: ['behind', `profile ${p.tool} - add`] }]))),
 };
+const calledOf = (p, name) => (p.labels || [])[p.names.indexOf(name)] || (name === 'main' ? '' : name);
+const changes = (tool, name) => [
+  { title: 'Rename…', icon: 'pencil', run: ['behind', `change ${tool} ${name} rename`] },
+  { title: 'Sign in again…', icon: 'arrow.clockwise', run: ['behind', `change ${tool} ${name} signin`] },
+  name === 'main' ? { title: 'Sign out…', icon: 'xmark.circle', run: ['behind', `change ${tool} ${name} signout`] } : { title: 'Remove…', icon: 'trash', run: ['behind', `change ${tool} ${name} remove`] },
+];
+const appPage = (app, name) => ({
+  title: `${app.title} · ${(app.profiles.find((p) => p.name === name) || { label: name }).label}`, rows: (v) => {
+    const a = (v.desktop || []).find((x) => x.id === app.id) || app;
+    const one = a.profiles.find((p) => p.name === name) || {};
+    const id = `${a.id} ${name}`;
+    // an account shared with the terminal is renamed and signed in there, for both
+    const own = a.tool ? changes(a.tool, name)
+      : [{ title: 'Rename…', icon: 'pencil', run: ['behind', `app ${id} rename`] }].concat(name === 'main' ? ((v.profiles || []).some((p) => p.tool === a.id) ? [
+        { title: 'Sign in with another account…', icon: 'person.2', run: ['behind', `profile ${a.id} main switch`] }, { title: 'Sign out…', icon: 'xmark.circle', run: ['behind', `profile ${a.id} main logout`] }] : []) : [ { title: 'Remove…', icon: 'trash', run: ['behind', `app ${id} remove`] }]);
+    return [{ title: one.ready || one.open ? 'Open its window' : 'Open its window and sign in…', icon: 'macwindow', run: ['behind', `app ${id}`] }]
+      .concat(own, [{ title: 'Add another account…', icon: 'plus.circle', run: ['behind', a.tool ? `add ${a.tool}` : 'apps'] }]);
+  },
+});
 const profilePage = (p, name) => {
   const id = `${p.tool} ${name}`;
   return {
-    title: `${p.title} · ${name === 'main' ? 'your usual login' : name}`, rows: () => [
+    title: `${p.title} · ${calledOf(p, name) || 'your usual login'}`, rows: () => [
       { title: 'Open a window with it', icon: 'macwindow', run: ['behind', `profile ${id} open`] },
-      { title: 'Sign in…', icon: 'arrow.clockwise', run: ['behind', `profile ${id} login`] },
-    ].concat(name === 'main' ? [] : [{ title: 'Remove…', icon: 'trash', run: ['behind', `profile ${id} remove`] }]),
+    ].concat(p.more === false ? [
+      { title: 'Sign in with another account…', icon: 'person.2', run: ['behind', `profile ${id} switch`] }, { title: 'Sign out…', icon: 'xmark.circle', run: ['behind', `profile ${id} logout`] },
+    ] : [{ title: 'Sign in…', icon: 'arrow.clockwise', run: ['behind', `profile ${id} login`] }])
+      .concat([{ title: 'Rename…', icon: 'pencil', run: ['behind', `profile ${id} rename`] }])
+      .concat(name === 'main' ? [] : [{ title: 'Remove…', icon: 'trash', run: ['behind', `profile ${id} remove`] }]),
   };
 };
 const everyAccountPage = {
-  title: 'Accounts', rows: (v) => ((v.accounts || []).length ? [{ title: 'Terminal', icon: 'terminal', more: true, sub: 'Claude and ChatGPT on the command line', run: ['page', terminalPage] }] : [])
+  title: 'Accounts', rows: (v) => ((v.accounts || []).length ? [{ title: 'Terminal', icon: 'terminal', more: true, sub: 'Claude, ChatGPT and others on the command line', run: ['page', terminalPage] }] : [])
     .concat((v.desktop || []).length ? [{ title: 'Desktop apps', icon: 'desktopcomputer', more: true, sub: 'The Claude, ChatGPT and Antigravity windows', run: ['page', desktopPage] }] : []),
 };
 const figurePage = { title: 'Whose figure', rows: (v) => [['in use', 'The chat in use'], ['lowest', 'Least room'], ['highest', 'Most room']].concat(v.cards.map((c) => [c.id, c.name]))
@@ -279,8 +301,7 @@ const accountPage = (tool, name) => ({
       { title: 'Open a window with it…', icon: 'macwindow', run: ['behind', `open ${id}`] },
       { title: 'Use for new windows', icon: 'checkmark.circle', on: a.selected === name, run: ['use', id] },
       { title: 'Always use for a project…', icon: 'pin', run: ['behind', `pin ${id}`] },
-      { title: 'Rename, sign in or remove…', icon: 'pencil', run: ['behind', `change ${id}`] },
-    ];
+    ].concat(changes(tool, name));
   },
 });
 
@@ -456,7 +477,7 @@ function build(v, tallest, page, wideAs, tight = 0) {
           targets.push({ box, x, at: y, w: wide - 4, h: 26, framed: true, line, fill, hover: rgb(...ACCENT, 0.24), run: chip.run });
         });
       });
-      text(shownTab === 'desktop' ? '● open    ✓ signed in    ○ not yet' : '● used for new windows    click to switch or open', font(10, 0.2), P.faint, 18, top + tall - 20, width - 36);
+      text(shownTab === 'desktop' ? '● open    ✓ signed in    ○ not yet' : '● used for new windows    click for options', font(10, 0.2), P.faint, 18, top + tall - 20, width - 36);
       top += tall;
       separator();
     }

@@ -1,7 +1,7 @@
 // "Which AI should I use now?" and the week in review.
 import path from 'node:path';
 import { config, current, now, readJson, stateDir } from './core.js';
-import { meter, name, spark, until, when } from './render.js';
+import { alert, meter, name, spark, until, when } from './render.js';
 
 const TAGS = { five_hour: '5-hour', seven_day: 'weekly', month: 'monthly' };
 
@@ -68,7 +68,7 @@ export function paces(rows, t = now()) {
     if (!w?.resets || w.resets <= t) return [];
     const gone = 100 * (1 - (w.resets - t) / (7 * 86400));
     if (gone < 10 || gone > 95 || w.pct - gone < 15) return [];
-    return [`⚠ ${name(r)}: ${Math.round(w.pct)}% of the week used with ${Math.round(gone)}% of it gone`];
+    return [`${alert()} ${name(r)}: ${Math.round(w.pct)}% of the week used with ${Math.round(gone)}% of it gone`];
   });
 }
 

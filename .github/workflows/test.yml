@@ -26,3 +26,9 @@ jobs:
       - run: npm test
         env:
           LIMITRELAY_NO_NOTIFY: '1'
+          LIMITRELAY_DRAWINGS: ${{ github.workspace }}/drawings
+      - if: runner.os == 'Windows' && matrix.node == 22
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: windows-widget
+          path: drawings

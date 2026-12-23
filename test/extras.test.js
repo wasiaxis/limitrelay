@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -323,10 +323,10 @@ test('the menu bar says the same as the terminal: the chat in use, and how much 
     const v = w.view(rows);
     const got = [v.bar.name, v.left, v.level, v.items.find((i) => i.name.includes('work')).left];
     l.setLook('figures', 'left');
-    got.push(w.view(rows).left);
+    got.push(w.view(rows).left, w.view(rows).items.filter((i) => i.live && i.provider === 'claude').map((i) => i.name));
     console.log(got.join('|'));`;
   const out = execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, LIMITRELAY_HOME: temp() }, encoding: 'utf8', timeout: 60000 });
-  assert.match(out.trim(), /^Claude work\|54\|ok\|54\|46$/);
+  assert.match(out.trim(), /^Claude work\|54\|ok\|54\|46\|Claude work$/);
 });
 
 test('a desktop app gets a folder of its own for each extra account, and loses it with the account', async () => {
@@ -382,4 +382,119 @@ test('an extra OpenCode account is pointed at its own folder; the usual one is l
     console.log(JSON.stringify([...got, p.names('opencode'), fs.existsSync(dir)]));`;
   const out = execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, LIMITRELAY_HOME: temp() }, encoding: 'utf8', timeout: 60000 });
   assert.deepEqual(JSON.parse(out.trim()), [['auth', 'login', '--standalone'], true, [], [], ['main'], false]);
+});
+
+test('Antigravity is a terminal tool with one login: it opens and signs in, and takes no second account', async () => {
+  const p = await import('../src/profiles.js');
+  assert.deepEqual(p.command('antigravity', 'main'), { args: [], env: {} });
+  assert.deepEqual(p.command('antigravity', 'main', true), { args: ['login'], env: {} });
+  assert.throws(() => p.add('antigravity', 'work'), /one login/);
+  assert.deepEqual(p.names('antigravity'), ['main']);
+  assert.equal(p.whoIn(0, 'Signed in as someone@example.com (Google OAuth).\n'), 'someone@example.com');
+  assert.equal(p.whoIn(0, 'Signed in.'), null); // it does not say as whom
+  assert.equal(p.whoIn(1, 'Not signed in.'), '');
+  assert.equal(p.whoIn(null, ''), null); // no answer is not the same as nobody
+});
+
+test('a new version is asked for again soon after a failure, and every few hours otherwise', async () => {
+  const { check } = await import('../src/updates.js');
+  const { now, readJson, stateDir } = await import('../src/core.js');
+  const age = () => now() - readJson(path.join(stateDir(), 'update.json'), {}).t;
+  await check(async () => null);
+  assert.ok(age() > 3 * 3600 - 15 * 60 - 5, 'due again in 15 minutes');
+  await check(async () => '0.0.1');
+  assert.ok(age() < 5);
+});
+
+test('a widget started before an update is replaced, once', async () => {
+  const { renew } = await import('../src/widget.js');
+  const { readJson, stateDir, writeJson } = await import('../src/core.js');
+  const file = path.join(stateDir(), 'widget.json');
+  let started = 0;
+  const again = () => { started += 1; };
+  assert.equal(renew(again), false, 'no widget, nothing to replace');
+  writeJson(file, { pid: process.pid, version: '0.0.1' });
+  assert.equal(renew(again), true);
+  assert.equal(renew(again), false);
+  assert.equal(started, 1);
+  assert.notEqual(readJson(file, {}).version, '0.0.1');
+  writeJson(file, {});
+});
+
+test('the Windows taskbar widget draws its panel and its strip', { skip: process.platform !== 'win32' }, () => {
+  const script = fileURLToPath(new URL('../src/taskbar.ps1', import.meta.url));
+  const view = fileURLToPath(new URL('./fixtures/view.json', import.meta.url));
+  // LIMITRELAY_DRAWINGS keeps the pictures, so that the design can be looked at
+  const png = path.join(process.env.LIMITRELAY_DRAWINGS || temp(), 'panel.png');
+  mkdirSync(path.dirname(png), { recursive: true });
+  const out = execFileSync('powershell', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', script, '-Node', process.execPath, '-Cli', bin, '-Once', '-View', view, '-Png', png], { encoding: 'utf8', timeout: 90000 });
+  assert.match(out, /cards=2/); // Copilot has no desktop app, so the first side shows the other two
+  assert.ok(readFileSync(png).length > 10000);
+  // a page inside the panel: Back and each line can be chosen
+  const page = execFileSync('powershell', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', script, '-Node', process.execPath, '-Cli', bin, '-Once', '-View', view, '-Show', 'customize'], { encoding: 'utf8', timeout: 90000 });
+  assert.match(page, /choices=12/);
+});
+
+test('a chosen action is done at once, without a second list, and any login can be given a name', async () => {
+  const w = await import('../src/widget.js');
+  const p = await import('../src/profiles.js');
+  const a = await import('../src/accounts.js');
+  const d = await import('../src/desktop.js');
+  const asked = [];
+  const ui = { pick: async () => assert.fail('a second list'), ask: async (t) => { asked.push(t); return 'My Google'; }, confirm: async () => false, tell: async (t) => assert.fail(t) };
+  await w.changeAccount({ tool: 'claude', name: 'main' }, ui, undefined, false, 'rename');
+  assert.equal(asked.length, 1);
+  assert.notEqual(a.label('claude', 'main'), 'main');
+  assert.equal(await w.profile('antigravity', 'main', 'rename', ui), true);
+  assert.equal(p.label('antigravity', 'main'), 'My Google');
+  assert.equal(await w.profile('antigravity', 'main', 'logout', ui), false, 'answered no: still signed in');
+  assert.equal(await w.desktopAccount('antigravity', 'main', 'rename', ui), true);
+  assert.equal(d.label('antigravity', 'main'), 'My Google');
+  assert.deepEqual(d.profiles('antigravity')[0], 'main');
+  assert.equal(await w.desktopAccount('antigravity', 'main', 'remove', ui), false);
+});
+
+test('an extra account of a desktop app can be renamed and removed, and its folder goes with it', async () => {
+  const d = await import('../src/desktop.js');
+  const { existsSync } = await import('node:fs');
+  const w = await import('../src/widget.js');
+  d.add('antigravity', 'tmpone');
+  const data = d.dataDir('antigravity', 'tmpone');
+  mkdirSync(data, { recursive: true });
+  const ui = { ask: async () => 'Tmp Two', confirm: async () => true, tell: async (t) => assert.fail(t) };
+  assert.equal(await w.desktopAccount('antigravity', 'tmpone', 'rename', ui), true);
+  assert.deepEqual([d.profiles('antigravity').includes('tmptwo'), existsSync(data), existsSync(d.dataDir('antigravity', 'tmptwo'))], [true, false, true]);
+  assert.throws(() => d.rename('antigravity', 'tmptwo', 'main'), /not taken/);
+  assert.equal(await w.desktopAccount('antigravity', 'tmptwo', 'remove', { ...ui, confirm: async () => false }), false);
+  assert.ok(d.profiles('antigravity').includes('tmptwo'), 'kept when the question is answered no');
+  assert.equal(await w.desktopAccount('antigravity', 'tmptwo', 'remove', ui), true);
+  assert.deepEqual([d.profiles('antigravity').includes('tmptwo'), existsSync(d.dataDir('antigravity', 'tmptwo'))], [false, false]);
+  assert.throws(() => d.remove('antigravity', 'main'), /no extra/);
+  assert.throws(() => d.remove('claude', 'main'), /no extra/);
+});
+
+test('the Windows panel keeps the chosen layout on a small screen, and stays on it', { skip: process.platform !== 'win32' }, () => {
+  const quote = (t) => `'${t.replace(/'/g, "''")}'`;
+  const script = fileURLToPath(new URL('../src/taskbar.ps1', import.meta.url));
+  const view = fileURLToPath(new URL('./fixtures/view.json', import.meta.url));
+  const layouts = ['tall', 'wide', 'compact', 'tiles', 'rings'];
+  const ask = layouts.map((l) => `& ${quote(script)} -Node n -Cli c -Once -View ${quote(view)} -Half terminal -Tall 520 -Layout ${l}`).join('; ');
+  const out = execFileSync('powershell', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-Command', ask], { encoding: 'utf8', timeout: 90000 }).trim().split(/\r?\n/);
+  assert.equal(out.length, layouts.length);
+  for (const line of out) assert.ok(Number(/size=\d+x(\d+)/.exec(line)[1]) <= 520, line);
+  assert.equal(new Set(out.map((line) => /drawn=.*/.exec(line)[0])).size, layouts.length, out.join('\n')); // each its own
+});
+
+test('the Windows taskbar widget keeps its side and never covers an icon', { skip: process.platform !== 'win32' }, () => {
+  const script = fileURLToPath(new URL('../src/taskbar.ps1', import.meta.url));
+  const cases = [
+    ['16,82,498,1422,1460,207,53,left', 'x=88 small=False above=False'], // 150%: room for all of it
+    ['18,95,207,1287,1390,242,61,left', 'x=101 small=True above=False'], // 175%: the same side, the icon alone
+    ['18,95,207,1287,1390,242,61,right', 'x=1323 small=True above=False'],
+    ['20,110,120,1310,1315,276,70,left', 'x=6 small=True above=True'], // full: above the taskbar
+    ['1200,1300,0,600,1390,242,61,left', 'x=952 small=False above=False'], // icons start at the left, weather by the clock
+  ];
+  const ask = cases.map(([fit]) => `& '${script.replace(/'/g, "''")}' -Node n -Cli c -Fit '${fit}'`).join('; ');
+  const out = execFileSync('powershell', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-Command', ask], { encoding: 'utf8', timeout: 90000 });
+  assert.deepEqual(out.trim().split(/\r?\n/), cases.map(([, said]) => said));
 });

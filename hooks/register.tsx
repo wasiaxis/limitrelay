@@ -14,7 +14,7 @@ const PULSE = ['●', '●', '◉', '○', '◉']
 const said = atom({ plugin: 'limitrelay', key: 'said' } as const, '', { shape: 'said-1' })
 
 const NAMES: { [k: string]: string } = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', deepseek: 'DeepSeek', copilot: 'Copilot' }
-const title = (r: Row) => `${NAMES[r.provider] ?? r.provider} ${r.label}`.trim()
+const title = (r: Row) => [`${NAMES[r.provider] ?? r.provider} ${r.label}`.trim(), r.called].filter(Boolean).join(r.label ? ' · ' : ' ')
 const shade = (at: Info) => (pct: number) => (pct >= at.crit ? 'error' : pct >= at.warn ? 'warning' : 'success')
 const current = (w: Win) => (w.resets && w.resets * 1000 < Date.now() ? { pct: 0, resets: null } : w)
 const when = (ts: number, withDate: boolean) => {
@@ -153,8 +153,8 @@ export const register: Register = on => {
       return (
         <Text>
           <Text dimColor>{tag} </Text>
-          <Text color={colour(c.pct)}>{'█'.repeat(full)}</Text>
-          <Text dimColor>{'░'.repeat(10 - full)}</Text>
+          <Text color={colour(c.pct)}>{(about.thin ? '━' : '█').repeat(full)}</Text>
+          <Text dimColor>{(about.thin ? '─' : '░').repeat(10 - full)}</Text>
           <Text color={colour(c.pct)} bold>{` ${String(Math.round(c.pct)).padStart(3)}%`}</Text>
           <Text dimColor>{`  ${c.resets ? '↻ ' + when(c.resets, withDate) : 'not started'}`.padEnd(21)}</Text>
         </Text>
@@ -205,7 +205,7 @@ export const register: Register = on => {
           Object.entries(r.windows)
             .filter(([, w]) => w!.full && w!.full * 1000 > Date.now())
             .map(([k, w]) => (
-              <Text color="warning">{`⚠ ${title(r)} ${k === 'five_hour' ? '5-hour' : k === 'month' ? 'monthly' : 'weekly'} limit full around ${when(w!.full!, w!.full! * 1000 - Date.now() > 86400000)} at this pace`}</Text>
+              <Text color="warning">{`${about.thin ? '▲' : '⚠'} ${title(r)} ${k === 'five_hour' ? '5-hour' : k === 'month' ? 'monthly' : 'weekly'} limit full around ${when(w!.full!, w!.full! * 1000 - Date.now() > 86400000)} at this pace`}</Text>
             )),
         )}
         {about.targets.some(t => t.id !== 'claude') && (

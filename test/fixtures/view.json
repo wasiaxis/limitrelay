@@ -1,0 +1,318 @@
+{
+ "look": {
+  "theme": "dark",
+  "rgb": [
+   30,
+   158,
+   98
+  ],
+  "layout": "tall",
+  "figures": "used",
+  "links": "shown",
+  "order": "most room",
+  "accounts": "in use",
+  "border": "relay",
+  "icon": "bars",
+  "text": "limit and percent",
+  "accent": "green",
+  "shows": "in use",
+  "hidden": []
+ },
+ "level": "warn",
+ "left": 72,
+ "title": "Claude work 72% used",
+ "summary": "Most room: Copilot  \u00b7  Claude work resets in 2h 40m",
+ "bar": {
+  "provider": "claude",
+  "name": "Claude work",
+  "limits": [
+   {
+    "short": "5h",
+    "left": 72,
+    "level": "warn"
+   },
+   {
+    "short": "W",
+    "left": 31,
+    "level": "ok"
+   }
+  ]
+ },
+ "items": [
+  {
+   "id": "claude|",
+   "live": true,
+   "name": "Claude work  \u2713",
+   "provider": "claude",
+   "left": 72,
+   "level": "warn",
+   "windows": [
+    {
+     "tag": "5-hour",
+     "short": "5h",
+     "left": 72,
+     "level": "warn",
+     "resets": "2h 40m",
+     "out": ""
+    },
+    {
+     "tag": "weekly",
+     "short": "W",
+     "left": 31,
+     "level": "ok",
+     "resets": "4d 6h",
+     "out": ""
+    }
+   ],
+   "old": ""
+  },
+  {
+   "id": "codex|",
+   "name": "ChatGPT Plus \u00b7 Codex",
+   "provider": "codex",
+   "left": 8,
+   "level": "ok",
+   "windows": [
+    {
+     "tag": "5-hour",
+     "short": "5h",
+     "left": 8,
+     "level": "ok",
+     "resets": "2h 40m",
+     "out": ""
+    },
+    {
+     "tag": "weekly",
+     "short": "W",
+     "left": 19,
+     "level": "ok",
+     "resets": "4d 6h",
+     "out": ""
+    }
+   ],
+   "old": ""
+  },
+  {
+   "id": "copilot|",
+   "name": "Copilot",
+   "provider": "copilot",
+   "left": 0,
+   "level": "ok",
+   "windows": [
+    {
+     "tag": "5-hour",
+     "short": "5h",
+     "left": 0,
+     "level": "ok",
+     "resets": "2h 40m",
+     "out": ""
+    },
+    {
+     "tag": "weekly",
+     "short": "W",
+     "left": 0,
+     "level": "ok",
+     "resets": "4d 6h",
+     "out": ""
+    }
+   ],
+   "old": ""
+  }
+ ],
+ "problems": [],
+ "update": null,
+ "atLogin": false,
+ "best": "Copilot",
+ "owner": "WasiAxis",
+ "credit": "\u00a9 WasiAxis \u00b7 LimitRelay",
+ "links": {
+  "support": "https://github.com/wasiaxis/limitrelay",
+  "star": "https://github.com/wasiaxis/limitrelay",
+  "site": "https://github.com/wasiaxis/limitrelay",
+  "whatsapp": "https://github.com/wasiaxis/limitrelay"
+ },
+ "accounts": [
+  {
+   "tool": "claude",
+   "selected": "work",
+   "names": [
+    "work",
+    "home"
+   ],
+   "labels": [
+    "work",
+    "home"
+   ],
+   "name": "Claude Code",
+   "emails": [
+    null,
+    null
+   ]
+  },
+  {
+   "tool": "codex",
+   "selected": "main",
+   "names": [
+    "main"
+   ],
+   "labels": [
+    "main"
+   ],
+   "name": "Codex",
+   "emails": [
+    null
+   ]
+  }
+ ],
+ "profiles": [
+  {
+   "tool": "opencode",
+   "title": "OpenCode",
+   "names": [
+    "main"
+   ]
+  }
+ ],
+ "desktop": [
+  {
+   "id": "claude",
+   "title": "Claude",
+   "profiles": [
+    {
+     "name": "main",
+     "label": "work",
+     "open": true,
+     "ready": true
+    },
+    {
+     "name": "home",
+     "label": "home",
+     "open": false,
+     "ready": true
+    }
+   ]
+  },
+  {
+   "id": "codex",
+   "title": "ChatGPT",
+   "profiles": [
+    {
+     "name": "main",
+     "label": "main",
+     "open": false,
+     "ready": true
+    }
+   ]
+  }
+ ],
+ "choices": {
+  "figures": [
+   "used",
+   "left"
+  ],
+  "theme": [
+   "system",
+   "light",
+   "dark"
+  ],
+  "accent": [
+   "blue",
+   "green",
+   "purple",
+   "orange",
+   "pink",
+   "graphite"
+  ],
+  "layout": [
+   "tall",
+   "wide",
+   "compact",
+   "tiles",
+   "rings",
+   "mini"
+  ],
+  "order": [
+   "most room",
+   "least room",
+   "name"
+  ],
+  "links": [
+   "shown",
+   "hidden"
+  ],
+  "accounts": [
+   "in use",
+   "all"
+  ],
+  "border": [
+   "relay",
+   "code",
+   "pulse",
+   "none"
+  ],
+  "icon": [
+   "bars",
+   "ring",
+   "battery",
+   "badge",
+   "dot",
+   "none"
+  ],
+  "text": [
+   "limit and percent",
+   "percent",
+   "both limits",
+   "name and percent",
+   "none"
+  ]
+ },
+ "accents": {
+  "blue": [
+   66,
+   133,
+   244
+  ],
+  "green": [
+   30,
+   158,
+   98
+  ],
+  "purple": [
+   137,
+   87,
+   229
+  ],
+  "orange": [
+   224,
+   122,
+   40
+  ],
+  "pink": [
+   219,
+   68,
+   140
+  ],
+  "graphite": [
+   110,
+   116,
+   128
+  ]
+ },
+ "cards": [
+  {
+   "id": "claude|",
+   "name": "Claude work",
+   "shown": true
+  },
+  {
+   "id": "codex|",
+   "name": "ChatGPT Plus \u00b7 Codex",
+   "shown": true
+  },
+  {
+   "id": "copilot|",
+   "name": "Copilot",
+   "shown": true
+  }
+ ]
+}
