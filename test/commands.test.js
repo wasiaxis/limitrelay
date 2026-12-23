@@ -33,7 +33,7 @@ test('every command answers', () => {
     [['settings'], /cap5h/], [['cap', '5h', '96'], /96%/], [['warn', '60'], /60%/], [['crit', '85'], /85%/], [['theme', 'mono'], /mono/],
     [['auto', 'on'], /Auto switch on/], [['auto', 'off'], /off/], [['notify', 'off'], /off/], [['bar', 'on'], /on/],
     [['handoffs'], /No handoffs/], [['handoffs', 'clear'], /Deleted 0/], [['panel-info'], /"targets"/], [['models', 'claude'], /Claude|figures|^$/],
-    [['tools'], /Also popular[\s\S]*Pi +pi/], [['tools', 'hide', 'codex'], /hidden/], [['tools', 'show', 'codex'], /shown/],
+    [['tools'], /Also popular[\s\S]*Amp +amp/], [['tools', 'hide', 'codex'], /hidden/], [['tools', 'show', 'codex'], /shown/],
     [['tools', 'add', 'aider'], /Added aider/], [['tools'], /Aider +aider/], [['tools', 'remove', 'aider'], /Removed/],
     [['completion', 'fish'], /complete -c limitrelay/], [['best'], /Use Claude|used up/], [['report'], /last 7 days/],
     [['config', 'set', 'webhook', 'https://example.invalid/x'], /example/], [['config', 'set', 'webhook', 'off'], /webhook: /],

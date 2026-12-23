@@ -3,8 +3,9 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, realpathSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { config, DEFAULTS, home, mainDir, readJson, resetConfig, setConfig, stateDir, unsetConfig, which } from './core.js';
-import { THEMES } from './render.js';
+import * as accounts from './accounts.js';
+import { config, current, DEFAULTS, home, mainDir, readJson, resetConfig, setConfig, stateDir, unsetConfig, which } from './core.js';
+import { meter, THEMES } from './render.js';
 import { profileBlocked, profiles } from './setup.js';
 import { TOOLS } from './run.js';
 import { VERSION } from './ui.js';
@@ -112,6 +113,49 @@ export function handoffs([action = 'list', which_]) {
   if (action === 'show') return readFileSync(path.join(dir, file), 'utf8').trimEnd();
   if (action === 'remove') { rmSync(path.join(dir, file)); return `Deleted ${file}`; }
   throw new Error('use: limitrelay handoffs list|show <n>|remove <n>|clear');
+}
+
+/** Every login with the room it has left, numbered for the menu. */
+export function accountList(rows) {
+  const items = [];
+  const lines = [];
+  for (const tool of Object.keys(accounts.TOOLS).filter((t) => which(t))) {
+    lines.push('', TOOLS[tool].name);
+    for (const account of accounts.names(tool)) {
+      const row = rows.find((r) => r.provider === tool && (r.account ?? 'main') === account);
+      const used = Object.values(row?.windows ?? {}).map((w) => current(w)?.pct).filter((v) => v != null);
+      const left = used.length ? Math.round(100 - Math.max(...used)) : null;
+      items.push({ tool, account });
+      lines.push(`  ${String(items.length).padStart(2)}  ${accounts.selected(tool) === account ? '●' : ' '} ${account.padEnd(14)}${left === null ? 'no reading yet' : `${meter(100 - left, 16).join('')} ${String(left).padStart(3)}% left`}`);
+    }
+  }
+  return { items, text: items.length ? ['Your accounts (● is used for the next window)', ...lines].join('\n') : 'Accounts work with Claude Code and Codex; neither is installed.' };
+}
+
+export async function accountsMenu(ask, rows, say = console.log) {
+  for (;;) {
+    const { items, text } = accountList(rows);
+    say(text);
+    if (!items.length) return;
+    const answer = (await ask('\nNumber to use it, a to add, r to remove, Enter to leave: ')).trim().toLowerCase();
+    if (!answer) return;
+    try {
+      if (answer === 'a') {
+        const tool = (await ask('Which tool, claude or codex? ')).trim();
+        say(await accounts.add(tool, (await ask('A short name for it, such as work: ')).trim()));
+      } else if (answer === 'r') {
+        const pick = items[Number(await ask('Number to remove: ')) - 1];
+        if (!pick) throw new Error('no such number');
+        accounts.remove(pick.tool, pick.account);
+        say('Removed. Your chats and settings are untouched.');
+      } else {
+        const pick = items[Number(answer) - 1];
+        if (!pick) throw new Error('no such number');
+        accounts.use(pick.tool, pick.account);
+        say(`${TOOLS[pick.tool].name} → ${pick.account}: the next window opens with it.`);
+      }
+    } catch (e) { say(e.message); }
+  }
 }
 
 export const catalog = () => readJson(fileURLToPath(new URL('./catalog.json', import.meta.url)), { checked: '', tools: [], retired: [] });
@@ -257,9 +301,15 @@ export function tools([action, id, flag] = []) {
   throw new Error('use: limitrelay tools [install|update|hide|show|add|remove] <name>');
 }
 
+const tint = (code, text) => (process.stdout.isTTY && process.env.NO_COLOR === undefined ? `\x1b[${code}m${text}\x1b[0m` : text);
+
 export function doctor() {
   const rows = [];
-  const check = (ok, what, fix = '') => rows.push(`${ok ? '✓' : '✗'} ${what}${ok || !fix ? '' : `  → ${fix}`}`);
+  let bad = 0;
+  const check = (ok, what, fix = '') => {
+    if (!ok) bad += 1;
+    rows.push(`  ${tint(ok ? 32 : 31, ok ? '✓' : '✗')} ${what}${ok || !fix ? '' : `\n      ${tint(33, `→ ${fix}`)}`}`);
+  };
   check(Number(process.versions.node.split('.')[0]) >= 18, `Node ${process.versions.node}`, 'install Node 18 or newer');
   if (process.platform === 'win32') {
     check(Boolean(powershellExe()), 'Windows can show the panel under a CLI', 'needs Windows 10 (1809) or newer');
@@ -273,7 +323,7 @@ export function doctor() {
   if (which('claude')) check(Boolean(claude.statusLine?.command?.includes('limitrelay')) || Object.keys(claude.enabledPlugins ?? {}).some((k) => k.startsWith('limitrelay@')), 'Claude Code reports its limits', 'limitrelay setup claude');
   const rcs = ['.zshrc', '.bashrc'].map((f) => path.join(process.env.ZDOTDIR || home(), f));
   if (process.platform !== 'win32') check(rcs.some((f) => existsSync(f) && readFileSync(f, 'utf8').includes('# >>> limitrelay >>>')), 'panel opens by itself in new terminals', 'limitrelay setup shell');
-  return rows.join('\n');
+  return `${rows.join('\n')}\n\n  ${bad ? tint(33, `${bad} thing${bad > 1 ? 's' : ''} to fix, shown with →`) : tint(32, 'Everything is ready.')}`;
 }
 
 /** How this copy was installed decides how it is updated. */
@@ -292,18 +342,18 @@ export async function update(run = true) {
   const found = await latest();
   if (!found) return `You have ${VERSION}. Could not ask GitHub for the newest version.`;
   const newer = found.localeCompare(VERSION, undefined, { numeric: true }) > 0;
-  if (!newer) return `LimitRelay ${VERSION} is up to date.`;
+  if (!newer) return `Version: LimitRelay ${VERSION} is up to date.`;
   const how = updater();
   if (!how || !run) return `LimitRelay ${found} is out (you have ${VERSION}). Update it with the package manager you installed it with.`;
   const exe = which(how[0]);
   if (!exe) return `LimitRelay ${found} is out. Run: ${how[0]} ${how[1].join(' ')}`;
-  console.log(`Updating ${VERSION} → ${found}: ${how[0]} ${how[1].join(' ')}`);
+  console.log(`  ${VERSION}  →  ${tint('1;32', found)}\n  ${tint(2, `${how[0]} ${how[1].join(' ')}`)}\n`);
   const r = spawnSync(exe, how[1], { stdio: 'inherit', shell: /\.(cmd|bat)$/i.test(exe) });
-  return r.status === 0 ? 'Updated. Run `limitrelay setup` again if the panel stops appearing.' : 'The update did not finish.';
+  return r.status === 0 ? `Updated: LimitRelay ${found} is ready.\nTip: run limitrelay setup again to get anything new.` : 'Update: did not finish; the message above says why.';
 }
 
 export function completion(shell) {
-  const words = 'watch best report tools trending models card run account use switch relay handoffs config settings auto theme warn crit cap notify bar setup uninstall doctor update support about completion version help';
+  const words = 'watch accounts wait best report tools trending models card run account use switch relay handoffs config settings auto theme warn crit cap notify bar setup uninstall doctor update support about completion version help';
   if (shell === 'bash') return `complete -W "${words}" limitrelay`;
   if (shell === 'zsh') return `compdef '_arguments "1:command:(${words})"' limitrelay`;
   if (shell === 'powershell') return `Register-ArgumentCompleter -Native -CommandName limitrelay -ScriptBlock { param($w) '${words}'.Split(' ') | Where-Object { $_ -like "$w*" } }`;

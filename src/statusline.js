@@ -14,7 +14,7 @@ export const CODEX_TOOL = {
   _meta: { 'openai/ui': { entrypoints: [{ type: 'statusline', resourceUri: CODEX_URI }] } },
 };
 
-const TAGS = [['five_hour', '5h'], ['seven_day', 'week']];
+const TAGS = [['five_hour', '5h'], ['seven_day', 'week'], ['month', 'month']];
 
 function tone(pct) {
   const { warn, crit } = config();

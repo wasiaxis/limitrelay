@@ -33,6 +33,7 @@ export const TOOLS = {
     subs: ['login', 'logout', 'mcp', 'help', 'init', 'update', 'version', 'plugin', 'completion', 'app', 'env', 'svc', 'job', 'deploy', 'pipeline', 'task', 'secret', 'storage'] },
   cursor: { exe: 'cursor-agent', name: 'Cursor CLI', prompt: (p) => [p], print: PRINT, subs: ['login', 'logout', 'status', 'mcp', 'update', 'ls', 'resume', 'models', 'whoami', 'help', 'install-shell-integration'] },
   qwen: { exe: 'qwen', name: 'Qwen Code', prompt: (p) => ['-i', p], print: PRINT, subs: ['mcp', 'extensions', 'auth', 'hooks', 'skills'] },
+  pi: { exe: 'pi', name: 'Pi', prompt: (p) => [p], print: PRINT, subs: ['install', 'remove', 'uninstall', 'update', 'list', 'config', 'auth', 'mcp'] },
   deepseek: { exe: 'deepseek', name: 'DeepSeek', prompt: (p) => [p], print: PRINT, subs: ['login', 'logout', 'doctor', 'update'] },
 };
 

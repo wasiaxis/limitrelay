@@ -1,7 +1,7 @@
 import { config, current, now, SUPPORT } from './core.js';
 import { available } from './updates.js';
 
-const NAMES = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', deepseek: 'DeepSeek' };
+const NAMES = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', deepseek: 'DeepSeek', copilot: 'Copilot' };
 const colour = () => process.env.NO_COLOR === undefined && (process.stdout.isTTY || process.env.FORCE_COLOR);
 const paint = (code, text) => (colour() ? `\x1b[${code}m${text}\x1b[0m` : text);
 export const THEMES = { default: [32, 33, 31], mono: [39, 1, 7], colorblind: [34, 33, 35], neon: [96, 95, 91] };
@@ -34,7 +34,7 @@ export function until(ts, t = now()) {
 }
 
 export const name = (r) => `${NAMES[r.provider] ?? r.provider} ${r.label}`.trim();
-const TAGS = [['five_hour', '5-hour'], ['seven_day', 'weekly']];
+const TAGS = [['five_hour', '5-hour'], ['seven_day', 'weekly'], ['month', 'month']];
 
 /** The two figures worth knowing before starting: where there is most room, and what frees up next. */
 export function summary(rows) {
@@ -51,7 +51,7 @@ function line(r, k, tag, cols) {
   const [full, rest] = meter(c.pct, Math.max(10, Math.min(28, cols - 52)));
   const pct = Math.round(c.pct);
   const left = cols >= 72 ? paint(2, `${String(100 - pct).padStart(3)}% left  `) : '';
-  const date = k === 'seven_day';
+  const date = k !== 'five_hour';
   const reset = c.resets ? `↻ ${when(c.resets, date)}${cols >= 90 ? ` (in ${until(c.resets)})` : ''}` : 'not started';
   return `  ${paint(2, tag)}  ${paint(shade(c.pct), full)}${paint(2, rest)} ${paint(shade(c.pct), `${String(pct).padStart(3)}%`)}  ${left}${paint(2, reset)}`;
 }
@@ -77,7 +77,7 @@ export function table(rows, cols = process.stdout.columns || 90) {
 /** "At this pace" warnings, one per window that will fill before it resets. */
 export function warnings(rows) {
   return rows.flatMap((r) => Object.entries(r.windows ?? {}).filter(([, w]) => w.full > now())
-    .map(([k, w]) => `⚠ ${name(r)} ${k === 'five_hour' ? '5-hour' : 'weekly'} limit full around ${when(w.full, w.full - now() > 86400)} at this pace`));
+    .map(([k, w]) => `⚠ ${name(r)} ${Object.fromEntries(TAGS)[k]} limit full around ${when(w.full, w.full - now() > 86400)} at this pace`));
 }
 
 const ansi = (code, text) => `\x1b[${code}m${text}\x1b[0m`;
@@ -96,7 +96,7 @@ function fit(pieces, cols, gap) {
   return join(kept.map((p) => p), '').plain ? piece(kept.map((p) => p.plain).join(gap.plain), kept.map((p) => p.painted).join(gap.painted)) : piece('');
 }
 
-const SHORT = [['five_hour', '5h'], ['seven_day', 'week']];
+const SHORT = [['five_hour', '5h'], ['seven_day', 'week'], ['month', 'month']];
 
 /** The running AI, in full: a bar for each window, the figure and when it starts again. */
 function mine(r, cols) {
@@ -107,7 +107,7 @@ function mine(r, cols) {
     if (!c) continue;
     const [full, rest] = width ? meter(c.pct, width) : ['', ''];
     const pct = `${Math.round(c.pct)}%`;
-    const reset = c.resets && cols >= 80 ? ` ↻ ${k === 'seven_day' ? `${new Date(c.resets * 1000).toLocaleDateString('en-US', { weekday: 'short' })} ` : ''}${when(c.resets)}` : '';
+    const reset = c.resets && cols >= 80 ? ` ↻ ${k !== 'five_hour' ? `${new Date(c.resets * 1000).toLocaleDateString('en-US', { weekday: 'short' })} ` : ''}${when(c.resets)}` : '';
     parts.push(piece(`${tag} ${width ? `${full}${rest} ` : ''}${pct}${reset}`,
       `${ansi(2, tag)} ${width ? `${ansi(shade(c.pct), full)}${ansi(2, rest)} ` : ''}${ansi(`1;${shade(c.pct)}`, pct)}${ansi(2, reset)}`));
   }
@@ -173,7 +173,7 @@ export function box(rows, tool, cols, keys, height) {
     const label = title.length > 24 ? `${title.slice(0, 23)}…` : title.padEnd(24);
     const head = piece(label, ansi(here ? '1;36' : '1', label));
     if (r.note) return fit([head, piece(r.note.slice(0, Math.max(inner - 26, 0)), ansi(2, r.note.slice(0, Math.max(inner - 26, 0))))], inner + 1, piece('  '));
-    return fit([head, cell('5h', r.windows.five_hour, false), cell('week', r.windows.seven_day, true)], inner + 1, piece('  '));
+    return fit([head, ...(r.windows.month ? [cell('month', r.windows.month, true)] : [cell('5h', r.windows.five_hour, false), cell('week', r.windows.seven_day, true)])], inner + 1, piece('  '));
   };
   const warn = warnings(rows.filter((r) => r.active !== false))[0];
   const v = available();
@@ -212,11 +212,11 @@ export function modelTable(usage) {
 export function statusText(title, windows) {
   const plain = process.env.NO_COLOR !== undefined;
   const c = (code, text) => (plain ? text : ansi(code, text));
-  const parts = [['five_hour', '5h'], ['seven_day', 'week']].map(([k, tag]) => {
+  const parts = SHORT.map(([k, tag]) => {
     const w = current(windows?.[k]);
     if (!w) return '';
     const [full, rest] = meter(w.pct, 8);
-    return `${c(2, tag)} ${c(shade(w.pct), full)}${c(2, rest)} ${c(shade(w.pct), `${Math.round(w.pct)}%`)}${w.resets ? c(2, ` ↻ ${when(w.resets, k === 'seven_day')}`) : ''}`;
+    return `${c(2, tag)} ${c(shade(w.pct), full)}${c(2, rest)} ${c(shade(w.pct), `${Math.round(w.pct)}%`)}${w.resets ? c(2, ` ↻ ${when(w.resets, k !== 'five_hour')}`) : ''}`;
   });
   return [c(1, title), ...parts].filter(Boolean).join('  ');
 }

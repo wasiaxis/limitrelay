@@ -154,6 +154,18 @@ Gemini CLI is no longer listed: Google moved individual accounts to Antigravity 
 
 Which coding agents, MCP servers and developer tools are people using? See the [leaderboard](LEADERBOARD.md).
 
+[**Sponsor LimitRelay**](SPONSORS.md) to keep it free and working on every system.
+
+## Why LimitRelay
+
+- **One view** of your limits, under the CLI you are working in, on macOS, Linux and Windows.
+- **Your work continues.** Move a chat to another account, or hand it to a different AI, with one key.
+- **Or wait it out:** `limitrelay wait codex` reopens the chat when the limit starts again.
+- **Know before you hit it:** run-out forecast, weekly pace and the best AI to use now.
+- **Yours:** open source, no dependencies, no account with us, no telemetry.
+
+Use it within your providers' terms, especially with several accounts.
+
 ## Contributing
 
 Pull requests are welcome, and testing on your operating system helps as much as code. Start with [CONTRIBUTING.md](CONTRIBUTING.md) or a [good first issue](https://github.com/wasiaxis/limitrelay/labels/good%20first%20issue).

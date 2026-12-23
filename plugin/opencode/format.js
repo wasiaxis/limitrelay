@@ -1,6 +1,6 @@
 // Small pure helpers for the OpenCode TUI plugin; kept out of tui.tsx so Node tests can import them.
-export const NAMES = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', deepseek: 'DeepSeek' };
-export const TAGS = [['five_hour', '5h'], ['seven_day', 'wk']];
+export const NAMES = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', deepseek: 'DeepSeek', copilot: 'Copilot' };
+export const TAGS = [['five_hour', '5h'], ['seven_day', 'wk'], ['month', 'mo']];
 
 export const displayName = (row) => `${NAMES[row.provider] ?? row.provider ?? ''} ${row.label ?? ''}`.trim();
 

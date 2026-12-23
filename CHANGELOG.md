@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.0
+
+- `limitrelay accounts`: room left on every account, and a menu to pick, add or remove one
+- `limitrelay use work` without naming the tool
+- `limitrelay wait`: continues your Claude or Codex chat when the limit starts again
+- A warning when a weekly limit is being spent faster than the week passes
+- Pi support
+- A sponsor page
+- GitHub Copilot's monthly allowance, read through the `gh` command
+- Redesigned welcome, setup, uninstall, health check, update, help and installers
+
 ## 0.6.0
 
 - The full boxed panel, as in Claude Code, under Codex, Antigravity, OpenCode and others on macOS, Linux and Windows (`panel compact` for two lines; small windows use two by themselves)

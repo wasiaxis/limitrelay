@@ -8,9 +8,10 @@ import { track } from './insights.js';
 import * as antigravity from './providers/antigravity.js';
 import * as claude from './providers/claude.js';
 import * as codex from './providers/codex.js';
+import * as copilot from './providers/copilot.js';
 import * as deepseek from './providers/deepseek.js';
 
-export const providers = { claude, codex, antigravity, deepseek };
+export const providers = { claude, codex, antigravity, copilot, deepseek };
 
 const cacheFile = () => path.join(stateDir(), 'rows.json');
 

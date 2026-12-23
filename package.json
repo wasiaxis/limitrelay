@@ -5,6 +5,7 @@
   "license": "Apache-2.0",
   "private": true,
   "type": "module",
+  "files": ["bin", "src", "hooks/*.tsx", "hooks/*.json", "!hooks/*.test.tsx", "types", "plugin", ".claude-plugin", "docs", "NOTICE", "TRADEMARKS.md", "CHANGELOG.md"],
   "bin": {
     "limitrelay": "bin/limitrelay.js"
   },
