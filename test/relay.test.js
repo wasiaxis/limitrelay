@@ -7,6 +7,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { forecast } from '../src/insights.js';
 import { redact, slug } from '../src/handoff.js';
+import { stable } from '../src/setup.js';
 
 const bin = fileURLToPath(new URL('../bin/limitrelay.js', import.meta.url));
 const drive = fileURLToPath(new URL('./drive.py', import.meta.url));
@@ -104,6 +105,11 @@ test('shell setup adds its block once and uninstall takes only that away', { ski
   assert.match(text, /function codex \{/);
   cli(['uninstall']);
   assert.equal(readFileSync(rc, 'utf8').trim(), 'export A=1');
+});
+
+test('setup writes paths that survive a Homebrew upgrade', () => {
+  assert.equal(stable('/opt/homebrew/Cellar/node/22.1.0/bin/node'), '/opt/homebrew/opt/node/bin/node');
+  assert.equal(stable('/usr/local/bin/node'), '/usr/local/bin/node');
 });
 
 test('forecast, redaction and folder names', () => {

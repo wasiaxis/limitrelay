@@ -4,7 +4,10 @@ import { fileURLToPath } from 'node:url';
 import { home, mainDir, readJson, stateDir, which, writeJson } from './core.js';
 import { TOOLS } from './run.js';
 
-const bin = fileURLToPath(new URL('../bin/limitrelay.js', import.meta.url));
+/** Homebrew keeps each version in its own folder and removes old ones: write down the path that stays. */
+export const stable = (p) => p.replace(/\/Cellar\/([^/]+)\/[^/]+\//, '/opt/$1/');
+const bin = stable(fileURLToPath(new URL('../bin/limitrelay.js', import.meta.url)));
+const node = stable(process.execPath);
 const settingsFile = () => path.join(mainDir('claude'), 'settings.json');
 const previousFile = () => path.join(stateDir(), 'previous-statusline.json');
 export const previous = () => readJson(previousFile(), {}).statusLine ?? null;
@@ -21,7 +24,7 @@ export function setupClaude() {
   if (ours(s.statusLine)) return 'Claude status line: already set up.';
   if (existsSync(settingsFile())) copyFileSync(settingsFile(), `${settingsFile()}.before-limitrelay`);
   writeJson(previousFile(), { statusLine: s.statusLine ?? null });
-  s.statusLine = { type: 'command', command: `"${process.execPath}" "${bin}" statusline` };
+  s.statusLine = { type: 'command', command: `"${node}" "${bin}" statusline` };
   writeJson(settingsFile(), s);
   return 'Claude status line: set up; limits update with each reply.';
 }
@@ -48,7 +51,7 @@ function setupAgy() {
   if (s.statusLine?.command?.includes('limitrelay') && s.statusLine.command.endsWith(' statusline agy')) return 'Antigravity status line: already set up.';
   if (existsSync(agyFile())) copyFileSync(agyFile(), `${agyFile()}.before-limitrelay`);
   writeJson(path.join(stateDir(), 'previous-agy-statusline.json'), { statusLine: s.statusLine ?? null });
-  s.statusLine = { type: 'command', command: `"${process.execPath}" "${bin}" statusline agy`, stack_with_default: true };
+  s.statusLine = { type: 'command', command: `"${node}" "${bin}" statusline agy`, stack_with_default: true };
   writeJson(agyFile(), s);
   return 'Antigravity status line: set up.';
 }
@@ -81,9 +84,9 @@ function profiles() {
 
 function shim(name, powershell) {
   if (powershell) {
-    return `function ${name} { if (Test-Path '${bin}') { & '${process.execPath}' '${bin}' run ${name} @args } else { & (Get-Command ${name} -CommandType Application | Select-Object -First 1) @args } }`;
+    return `function ${name} { if (Test-Path '${bin}') { & '${node}' '${bin}' run ${name} @args } else { & (Get-Command ${name} -CommandType Application | Select-Object -First 1) @args } }`;
   }
-  return `function ${name} { if [ -x '${process.execPath}' ] && [ -f '${bin}' ]; then '${process.execPath}' '${bin}' run ${name} "$@"; else command ${name} "$@"; fi; }`;
+  return `function ${name} { if [ -x '${node}' ] && [ -f '${bin}' ]; then '${node}' '${bin}' run ${name} "$@"; else command ${name} "$@"; fi; }`;
 }
 
 /** So that typing `codex`, `agy`, `opencode`… opens it with the panel under it. */
