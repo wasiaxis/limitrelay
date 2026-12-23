@@ -1,11 +1,29 @@
 // The macOS menu bar item. Run by the system's own `osascript -l JavaScript`: nothing to install or compile.
 ObjC.import('Cocoa');
+ObjC.import('QuartzCore');
 
 const WIDTH = 340;
+let ACCENT = [66, 133, 244];
 const rgb = (r, g, b, a) => $.NSColor.colorWithSRGBRedGreenBlueAlpha(r / 255, g / 255, b / 255, a === undefined ? 1 : a);
-const LEVEL = { ok: () => rgb(48, 196, 108), warn: () => rgb(245, 159, 28), crit: () => rgb(240, 72, 72) };
-const MARK = { claude: 'Cl', codex: 'Cx', antigravity: 'Ag', copilot: 'Cp', deepseek: 'Ds' };
+const MARK = { claude: 'Cl', codex: 'GP', antigravity: 'Ag', copilot: 'Cp', deepseek: 'Ds' };
 const BRAND = { claude: [217, 119, 87], codex: [16, 163, 127], antigravity: [86, 120, 246], copilot: [137, 87, 229], deepseek: [77, 107, 254] };
+
+/** Every colour for one theme. Light has darker figures and labels, so that all of it reads on white. */
+const palette = (dark) => (dark ? {
+  dark, back: rgb(32, 32, 36), ink: rgb(242, 243, 246), soft: rgb(178, 182, 192), faint: rgb(146, 150, 162),
+  tile: rgb(255, 255, 255, 0.07), edge: rgb(255, 255, 255, 0), track: rgb(255, 255, 255, 0.16), ok: rgb(58, 208, 118), warn: rgb(250, 168, 40), crit: rgb(255, 98, 98),
+  bar: { ok: rgb(58, 208, 118), warn: rgb(250, 168, 40), crit: rgb(255, 98, 98) },
+} : {
+  dark, back: rgb(244, 246, 251), ink: rgb(17, 20, 28), soft: rgb(66, 72, 88), faint: rgb(96, 103, 120),
+  tile: rgb(255, 255, 255), edge: rgb(30, 45, 90, 0.11), track: rgb(30, 45, 90, 0.13), ok: rgb(10, 128, 66), warn: rgb(168, 94, 0), crit: rgb(200, 30, 40),
+  bar: { ok: rgb(28, 184, 98), warn: rgb(240, 150, 16), crit: rgb(232, 62, 68) },
+});
+let P = palette(true);
+const LEVEL = { ok: () => P.ok, warn: () => P.warn, crit: () => P.crit }; // figures
+const METER = { ok: () => P.bar.ok, warn: () => P.bar.warn, crit: () => P.bar.crit }; // bars and rings
+/** A brand's colour as text or an icon: deeper on white. */
+const tone = (c) => (P.dark ? rgb(c[0], c[1], c[2]) : rgb(c[0] * 0.7, c[1] * 0.7, c[2] * 0.7));
+const systemDark = () => ObjC.unwrap($.NSUserDefaults.standardUserDefaults.stringForKey('AppleInterfaceStyle')) === 'Dark';
 
 const font = (size, weight) => $.NSFont.systemFontOfSizeWeight(size, weight || 0);
 const digits = (size, weight) => $.NSFont.monospacedDigitSystemFontOfSizeWeight(size, weight || 0);
@@ -15,7 +33,14 @@ function attrs(f, colour) {
   d.setObjectForKey(colour, $.NSForegroundColorAttributeName);
   return d;
 }
-const widthOf = (text, f) => $(text).sizeWithAttributes(attrs(f, $.NSColor.labelColor)).width;
+const widthOf = (text, f) => $(text).sizeWithAttributes(attrs(f, $.NSColor.blackColor)).width;
+/** Text cut to a width, with … where it was. */
+const fit = (text, f, width) => {
+  if (widthOf(text, f) <= width) return text;
+  let cut = text;
+  while (cut && widthOf(`${cut}…`, f) > width) cut = cut.slice(0, -1);
+  return `${cut.trimEnd()}…`;
+};
 const write = (text, x, y, f, colour) => $(text).drawAtPointWithAttributes($.NSMakePoint(x, y), attrs(f, colour));
 const writeRight = (text, right, y, f, colour) => write(text, right - widthOf(text, f), y, f, colour);
 function rounded(x, y, w, h, r, colour) {
@@ -23,6 +48,14 @@ function rounded(x, y, w, h, r, colour) {
   $.NSBezierPath.bezierPathWithRoundedRectXRadiusYRadius($.NSMakeRect(x, y, w, h), r, r).fill;
 }
 /** A circle that is filled as far as there is room left. */
+/** The ground of a card: on light, white with a fine edge. */
+function plate(x, y, w, h, r) {
+  rounded(x, y, w, h, r, P.tile);
+  P.edge.setStroke;
+  const line = $.NSBezierPath.bezierPathWithRoundedRectXRadiusYRadius($.NSMakeRect(x + 0.5, y + 0.5, w - 1, h - 1), r, r);
+  line.lineWidth = 1;
+  line.stroke;
+}
 function ring(cx, cy, radius, line, left, colour) {
   const arc = (to, c) => {
     const p = $.NSBezierPath.bezierPath;
@@ -32,7 +65,7 @@ function ring(cx, cy, radius, line, left, colour) {
     c.setStroke;
     p.stroke;
   };
-  arc(359.9, rgb(128, 128, 128, 0.25));
+  arc(359.9, P.track);
   if (left > 0) arc(Math.min(359.9, left * 3.6), colour);
 }
 
@@ -44,64 +77,408 @@ function picture(width, height, draw) {
   return image;
 }
 
-const header = (v) => picture(WIDTH, 62, () => {
-  const colour = LEVEL[v.level]();
+const header = (v, width = WIDTH) => picture(width, 62, () => {
+  const colour = METER[v.level]();
   ring(34, 31, 19, 5, v.left === null ? 0 : v.left, colour);
   const mid = v.left === null ? '–' : String(v.left);
-  write(mid, 34 - widthOf(mid, digits(13, 0.4)) / 2, 23, digits(13, 0.4), $.NSColor.labelColor);
-  write('LimitRelay', 66, 32, font(16, 0.4), $.NSColor.labelColor);
-  writeRight('by WasiAxis', WIDTH - 16, 35, font(10), $.NSColor.tertiaryLabelColor);
-  write(v.summary || 'Waiting for the first reading', 66, 14, font(11), $.NSColor.secondaryLabelColor);
+  write(mid, 34 - widthOf(mid, digits(13, 0.4)) / 2, 23, digits(13, 0.4), P.ink);
+  write('LimitRelay', 66, 32, font(16, 0.4), P.ink);
+  writeRight('room left', width - 16, 35, font(10), P.faint);
+  write(fit(v.summary || 'Waiting for the first reading', font(11), width - 82), 66, 14, font(11), P.soft);
 });
 
 const cardHeight = (i) => 36 + i.windows.length * 18;
 const card = (i) => picture(WIDTH, cardHeight(i), () => {
   const h = cardHeight(i);
-  rounded(8, 3, WIDTH - 16, h - 6, 10, rgb(128, 128, 128, 0.13));
+  plate(8, 3, WIDTH - 16, h - 6, 10);
   const brand = BRAND[i.provider] || [120, 120, 130];
   rounded(18, h - 29, 20, 20, 6, rgb(brand[0], brand[1], brand[2]));
   const initial = MARK[i.provider] || i.name.slice(0, 2);
   write(initial, 28 - widthOf(initial, font(11, 0.5)) / 2, h - 26, font(11, 0.5), $.NSColor.whiteColor);
-  write(i.name, 46, h - 27, font(13, 0.3), $.NSColor.labelColor);
-  writeRight('left', WIDTH - 18, h - 26, font(10), $.NSColor.secondaryLabelColor);
-  writeRight(`${i.left}%`, WIDTH - 40, h - 29, digits(17, 0.5), LEVEL[i.level]());
+  write(i.name, 46, h - 27, font(13, 0.3), P.ink);
+  // an old figure says how old, so that it is not taken for now
+  if (i.old) write(i.old, 52 + widthOf(i.name, font(13, 0.3)), h - 26, font(10), P.faint);
+  writeRight(`${i.left}%`, WIDTH - 18, h - 29, digits(17, 0.5), LEVEL[i.level]());
   i.windows.forEach((w, n) => {
     const y = h - 47 - n * 18;
-    write(w.tag, 46, y, font(10), $.NSColor.secondaryLabelColor);
-    rounded(96, y + 4, 130, 6, 3, rgb(128, 128, 128, 0.28));
-    if (w.left > 0) rounded(96, y + 4, Math.max(6, (130 * w.left) / 100), 6, 3, LEVEL[w.level]());
-    write(`${w.left}%`, 234, y, digits(10, 0.2), $.NSColor.labelColor);
+    write(w.tag, 46, y, font(10), P.soft);
+    rounded(96, y + 4, 112, 6, 3, P.track);
+    if (w.left > 0) rounded(96, y + 4, Math.max(6, (112 * w.left) / 100), 6, 3, METER[w.level]());
+    write(`${w.left}%`, 216, y, digits(10, 0.2), P.ink);
     if (w.out) writeRight(`out in ${w.out}`, WIDTH - 18, y, digits(10, 0.3), LEVEL.warn());
-    else writeRight(w.resets ? `↻ ${w.resets}` : '', WIDTH - 18, y, digits(10), $.NSColor.secondaryLabelColor);
+    else writeRight(w.resets ? `↻ ${w.resets}` : '', WIDTH - 18, y, digits(10), P.soft);
   });
 });
 
+/** One line for an AI, for the compact layout. */
+const line = (i) => picture(WIDTH, 34, () => {
+  plate(8, 2, WIDTH - 16, 30, 9);
+  const brand = BRAND[i.provider] || [120, 120, 130];
+  rounded(16, 8, 18, 18, 5, rgb(brand[0], brand[1], brand[2]));
+  const initial = MARK[i.provider] || i.name.slice(0, 2);
+  write(initial, 25 - widthOf(initial, font(10, 0.5)) / 2, 11, font(10, 0.5), $.NSColor.whiteColor);
+  write(fit(i.name, font(12, 0.3), 158), 42, 10, font(12, 0.3), P.ink);
+  rounded(208, 14, 70, 6, 3, P.track);
+  if (i.left > 0) rounded(208, 14, Math.max(6, (70 * i.left) / 100), 6, 3, METER[i.level]());
+  writeRight(`${i.left}%`, WIDTH - 16, 9, digits(13, 0.5), LEVEL[i.level]());
+});
+
+/** A battery filled as far as there is room left. */
+const battery = (v) => picture(24, 14, () => {
+  rounded(0, 1, 21, 12, 3.5, rgb(128, 128, 128, 0.45));
+  rounded(21.5, 5, 2, 4, 1, rgb(128, 128, 128, 0.45));
+  if (v.left > 0) rounded(2, 3, Math.max(3, (17 * v.left) / 100), 8, 2, METER[v.level]());
+});
+/** The AI's own mark, so that it is clear whose figure this is. */
+const badge = (v) => picture(18, 16, () => {
+  const c = BRAND[v.bar && v.bar.provider] || ACCENT;
+  rounded(0, 0, 18, 16, 4.5, rgb(c[0], c[1], c[2]));
+  const mark = (v.bar && MARK[v.bar.provider]) || '◆';
+  write(mark, 9 - widthOf(mark, font(10, 0.5)) / 2, 2, font(10, 0.5), $.NSColor.whiteColor);
+});
+const dot = (v) => picture(10, 10, () => rounded(0, 0, 10, 10, 5, LEVEL[v.level]()));
+/** One small line for each limit: its short name, a meter and what is left. */
+const meters = (v, ink) => {
+  const limits = v.bar.limits.slice(0, 2);
+  const row = limits.length > 1 ? 10 : 12;
+  return picture(60, 20, () => limits.forEach((w, n) => {
+    const y = limits.length > 1 ? 10 - n * row : 4;
+    write(w.short, 14 - widthOf(w.short, font(8.5, 0.4)), y, font(8.5, 0.4), ink.colorWithAlphaComponent(0.7));
+    rounded(17, y + 3, 24, 4, 2, ink.colorWithAlphaComponent(0.25));
+    if (w.left > 0) rounded(17, y + 3, Math.max(4, (24 * w.left) / 100), 4, 2, METER[w.level]());
+    writeRight(String(w.left), 59, y, digits(9, 0.4), ink);
+  }));
+};
+const ICONS = { ring: (v) => gauge(v), battery, badge, dot };
+
+/** © year, maker and version, at the foot of the drop-down. */
+const foot = (v, width = WIDTH) => picture(width, 22, () => write(v.credit, (width - widthOf(v.credit, font(10))) / 2, 5, font(10), P.faint));
+
 /** The little gauge in the menu bar itself. */
-const gauge = (v) => picture(18, 18, () => ring(9, 9, 6.5, 3, v.left === null ? 0 : v.left, LEVEL[v.level]()));
+const gauge = (v) => picture(18, 18, () => ring(9, 9, 6.5, 3, v.left === null ? 0 : v.left, METER[v.level]()));
+
+/** Half a width each: a big number with its bar, or a dial. */
+const HALF = 162;
+const soonest = (i) => (i.windows.find((w) => w.left === i.left) || {}).resets;
+const stat = (i) => picture(HALF, 84, () => {
+  plate(3, 3, HALF - 6, 78, 11);
+  const brand = BRAND[i.provider] || [120, 120, 130];
+  rounded(12, 56, 18, 18, 5, rgb(brand[0], brand[1], brand[2]));
+  const initial = MARK[i.provider] || i.name.slice(0, 2);
+  write(initial, 21 - widthOf(initial, font(10, 0.5)) / 2, 59, font(10, 0.5), $.NSColor.whiteColor);
+  write(fit(i.name, font(11, 0.3), HALF - 46), 36, 58, font(11, 0.3), P.ink);
+  write(`${i.left}%`, 12, 24, digits(22, 0.5), LEVEL[i.level]());
+  writeRight(soonest(i) ? `↻ ${soonest(i)}` : '', HALF - 12, 28, digits(10), P.soft);
+  rounded(12, 13, HALF - 24, 6, 3, P.track);
+  if (i.left > 0) rounded(12, 13, Math.max(6, ((HALF - 24) * i.left) / 100), 6, 3, METER[i.level]());
+});
+const dial = (i) => picture(HALF, 128, () => {
+  plate(3, 3, HALF - 6, 122, 11);
+  ring(HALF / 2, 80, 30, 7, i.left, METER[i.level]());
+  const mid = `${i.left}%`;
+  write(mid, HALF / 2 - widthOf(mid, digits(15, 0.5)) / 2, 71, digits(15, 0.5), P.ink);
+  const centred = (words, y, f, colour) => { const t = fit(words, f, HALF - 18); write(t, HALF / 2 - widthOf(t, f) / 2, y, f, colour); };
+  centred(i.name, 25, font(11, 0.3), P.ink);
+  centred(soonest(i) ? `↻ ${soonest(i)}` : ' ', 10, digits(10), P.soft);
+});
 
 /** The links in one row, each an icon with a word under it. */
-const LINKS = [['support:', 'heart.fill', 'Support', [235, 72, 140]], ['star:', 'star.fill', 'Star', [240, 180, 30]], ['site:', 'globe', 'WasiAxis', [70, 140, 250]], ['whatsapp:', 'message.fill', 'WhatsApp', [37, 190, 100]]];
-function linkRow(target) {
-  const view = $.NSView.alloc.initWithFrame($.NSMakeRect(0, 0, WIDTH, 56));
-  const each = (WIDTH - 16) / LINKS.length;
-  LINKS.forEach(([action, symbol, word, c], n) => {
-    const tile = $.NSView.alloc.initWithFrame($.NSMakeRect(8 + n * each + 3, 4, each - 6, 48));
-    tile.wantsLayer = true;
-    tile.layer.cornerRadius = 8;
-    tile.layer.backgroundColor = rgb(128, 128, 128, 0.13).CGColor;
-    view.addSubview(tile);
-    const button = $.NSButton.alloc.initWithFrame($.NSMakeRect(8 + n * each + 3, 10, each - 6, 36));
-    button.image = $.NSImage.imageWithSystemSymbolNameAccessibilityDescription(symbol, word);
-    button.imagePosition = 5; // picture above the word
-    button.title = word;
-    button.font = font(10.5, 0.2);
-    button.bordered = false;
-    button.contentTintColor = rgb(c[0], c[1], c[2]);
-    button.target = target;
-    button.action = action;
-    view.addSubview(button);
+const LINKS = [['support', 'heart.fill', 'Support', [235, 72, 140]], ['star', 'star.fill', 'Star', [240, 180, 30]], ['site', 'globe', 'WasiAxis', [70, 140, 250]], ['whatsapp', 'message.fill', 'WhatsApp', [37, 190, 100]]];
+
+const appName = (a) => (a.tool === 'codex' ? 'ChatGPT · Codex' : a.name);
+const word = (w) => w[0].toUpperCase() + w.slice(1);
+const SETTINGS = [['theme', 'Theme', 'circle.lefthalf.filled'], ['accent', 'Colour', 'paintpalette'], ['layout', 'Layout', 'rectangle.3.group'],
+  ['order', 'Card order', 'arrow.up.arrow.down'], ['links', 'Links row', 'link'], ['accounts', 'Accounts shown', 'person.2'],
+  ['border', 'Moving border', 'sparkles']];
+const BESIDE = [['icon', 'Icon', 'menubar.rectangle'], ['text', 'Text', 'textformat']];
+
+// ---- the pages behind a row. Each draws itself from the latest figures, so a change shows where it was made.
+const settingsPage = { title: 'Settings', rows: (v) => [
+  { title: 'Start at login', icon: 'power', on: v.atLogin, run: ['login'] },
+  { title: 'Refresh now', icon: 'arrow.clockwise', run: ['refresh'] },
+  { title: 'Quit LimitRelay', icon: 'xmark.circle', run: ['quit'] },
+] };
+const LAYOUTS = { tall: 'rectangle.portrait', wide: 'rectangle', compact: 'list.bullet', tiles: 'square.grid.2x2', rings: 'circle.grid.2x2', mini: 'minus.rectangle' };
+const choicePage = ([key, title, icon]) => ({ title, rows: (v) => v.choices[key].map((c) => ({
+  title: word(c), on: v.look[key] === c, run: ['set', [key, c]],
+  icon: key === 'accent' ? 'circle.fill' : key === 'layout' ? LAYOUTS[c] : null, tint: key === 'accent' ? v.accents[c] : null,
+})).concat(key !== 'accent' ? [] : [v.choices.accent.includes(v.look.accent)
+  ? { title: 'Custom colour code…', icon: 'eyedropper', run: ['behind', 'color'] }
+  : { title: `Custom:  ${v.look.accent}`, icon: 'circle.fill', tint: v.look.rgb, on: true, run: ['behind', 'color'] }]) });
+const cardsPage = { title: 'Which cards show', rows: (v) => v.cards.map((c) => ({ title: c.name, icon: c.shown ? 'eye' : 'eye.slash', on: c.shown, run: ['card', c.id] })) };
+const everyAccountPage = { title: 'Accounts', rows: (v) => v.accounts.map((a) => ({ title: `${appName(a)}: ${a.labels[a.names.indexOf(a.selected)]}`, icon: 'person.crop.circle', more: true, run: ['page', accountsPage(a.tool)] }))
+  .concat([{ title: 'Manage accounts…', icon: 'person.2', run: ['behind', 'manage'] }]) };
+const figurePage = { title: 'Whose figure', rows: (v) => [['lowest', 'Least room'], ['highest', 'Most room']].concat(v.cards.map((c) => [c.id, c.name]))
+  .map(([id, title]) => ({ title, on: v.look.shows === id, run: ['shows', id] })) };
+const barPage = { title: 'Menu bar item', rows: (v) => BESIDE.map((s) => ({ title: `${s[1]}:  ${word(v.look[s[0]])}`, icon: s[2], more: true, run: ['page', choicePage(s)] }))
+  .concat([{ title: 'Whose figure', icon: 'gauge', more: true, run: ['page', figurePage] }]) };
+const customizePage = { title: 'Customize', rows: (v) => SETTINGS.map((s) => ({ title: `${s[1]}:  ${word(v.look[s[0]])}`, icon: s[2], more: true, run: ['page', choicePage(s)] })).concat([
+  { title: 'Menu bar item', icon: 'menubar.rectangle', more: true, run: ['page', barPage] },
+  { title: 'Which cards show', icon: 'square.grid.2x2', more: true, run: ['page', cardsPage] },
+  { title: 'Put everything back', icon: 'arrow.uturn.backward', run: ['reset'] },
+]) };
+const accountPage = (tool, name) => ({
+  title: 'Account', rows: (v) => {
+    const a = v.accounts.find((x) => x.tool === tool);
+    const id = `${tool} ${name}`; // tool and account names hold only letters, digits, - and _
+    return [
+      { title: 'Open a window with it…', icon: 'macwindow', run: ['behind', `open ${id}`] },
+      { title: 'Use for new windows', icon: 'checkmark.circle', on: a.selected === name, run: ['use', id] },
+      { title: 'Always use for a project…', icon: 'pin', run: ['behind', `pin ${id}`] },
+      { title: 'Rename, sign in or remove…', icon: 'pencil', run: ['behind', `change ${id}`] },
+    ];
+  },
+});
+const accountsPage = (tool) => ({
+  title: tool === 'codex' ? 'ChatGPT · Codex accounts' : 'Claude accounts', rows: (v) => {
+    const a = v.accounts.find((x) => x.tool === tool);
+    return a.names.map((n, i) => ({ title: a.labels[i], icon: n === a.selected ? 'person.crop.circle.badge.checkmark' : 'person.crop.circle', more: true, run: ['page', accountPage(tool, n)] }))
+      .concat([{ title: 'Add another account…', icon: 'plus.circle', run: ['behind', `add ${tool}`] }]);
+  },
+});
+
+/**
+ * The whole drop-down as one view: pictures, rows that light up, and a clear layer on top that takes the
+ * mouse and the keys. `run` is told what was chosen. Returns what the panel needs to size and drive itself.
+ */
+function build(v, tallest, page, wideAs) {
+  const mine = v.look;
+  ACCENT = mine.rgb;
+  const mini = mine.layout === 'mini';
+  const compact = mini || mine.layout === 'compact';
+  const halves = { tiles: stat, rings: dial }[mine.layout];
+  const size = (i) => (compact ? 34 : cardHeight(i));
+  const stack = v.items.reduce((n, i) => n + size(i), 0);
+  // tiles sit two to a line, or four when two would not fit the screen
+  const half = mine.layout === 'rings' ? 128 : 84;
+  const accountRows = (v.accounts || []).filter((a) => a.names.length > 1).length;
+  const shortRoom = tallest - 260; // header, one row of actions, links and footer
+  const listRoom = tallest - (190 + (7 + accountRows + (v.problems || []).length) * 29); // the same with the full list
+  const across = halves && Math.ceil(v.items.length / 2) * half > shortRoom ? 4 : 2;
+  const height = halves ? Math.ceil(v.items.length / across) * half : stack;
+  // cards that would run off the screen go side by side, whatever the layout says
+  const columns = page || halves ? 1 : mine.layout === 'wide' || stack > shortRoom ? Math.min(v.items.length > 6 ? 3 : 2, Math.max(1, v.items.length)) : 1;
+  // the actions become a row of icons in mini, and wherever the full list would push past the screen
+  const iconRow = !page && (mini || (columns === 1 && height > listRoom));
+  const width = page ? wideAs : halves ? 16 + HALF * across : WIDTH * columns;
+  const places = [];
+  const targets = [];
+  let top = 8;
+  const put = (view, x, at, w, h) => places.push([view, x, at, w, h]);
+  const image = (img, x, at) => {
+    const view = $.NSImageView.alloc.initWithFrame($.NSMakeRect(0, 0, img.size.width, img.size.height));
+    view.image = img;
+    put(view, x, at, img.size.width, img.size.height);
+  };
+  const tile = (colour, radius) => {
+    const box = $.NSBox.alloc.initWithFrame($.NSMakeRect(0, 0, 10, 10));
+    box.boxType = 4;
+    box.borderWidth = 0;
+    box.borderColor = rgb(...ACCENT);
+    box.cornerRadius = radius;
+    box.fillColor = colour;
+    box.titlePosition = 0;
+    return box;
+  };
+  const text = (words, f, colour, x, at, w) => {
+    const l = $.NSTextField.labelWithString(words);
+    l.font = f;
+    l.textColor = colour;
+    l.lineBreakMode = 4; // … at the end
+    put(l, x, at, w, 18);
+  };
+  const symbol = (name, colour, x, at, side) => {
+    const img = $.NSImage.imageWithSystemSymbolNameAccessibilityDescription(name, name);
+    if (img.isNil()) return;
+    const view = $.NSImageView.imageViewWithImage(img);
+    view.contentTintColor = colour;
+    put(view, x, at, side, side);
+  };
+  const edged = (box) => {
+    box.borderWidth = 1;
+    box.borderColor = P.edge;
+    return box;
+  };
+  const separator = () => {
+    top += 5;
+    put(tile(P.track, 0), 16, top, width - 32, 1);
+    top += 6;
+  };
+
+  let rows = [];
+  if (page) {
+    // a page of its own: its name, its choices, and the way back
+    text(page.title, font(16, 0.4), P.ink, 18, top + 8, width - 36);
+    top += 36;
+    separator();
+    rows = [{ title: 'Back', icon: 'chevron.left', run: ['back'] }].concat(page.rows(v));
+  } else {
+    image(header(v, width), 0, top);
+    top += 62;
+    // cards, each into the column that is shortest so far
+    const ends = Array(columns).fill(top);
+    if (halves) {
+      let bottom = top;
+      v.items.forEach((i, n) => {
+        const img = halves(i);
+        const at = top + Math.floor(n / across) * img.size.height;
+        image(img, 8 + (n % across) * HALF, at);
+        if (i.other) places[places.length - 1][0].alphaValue = 0.55;
+        bottom = at + img.size.height;
+      });
+      ends.fill(bottom);
+    } else v.items.forEach((i) => {
+      const col = ends.indexOf(Math.min(...ends));
+      const img = compact ? line(i) : card(i);
+      image(img, col * WIDTH, ends[col]);
+      if (i.other) places[places.length - 1][0].alphaValue = 0.55;
+      ends[col] += img.size.height;
+    });
+    top = Math.max(...ends);
+    separator();
+    (v.problems || []).forEach((p) => rows.push({ title: `${p.name}: ${p.text}`, icon: 'exclamationmark.triangle.fill', run: ['visit', p.url] }));
+    if (v.update) rows.push({ title: `Update to ${v.update}`, icon: 'arrow.up.circle.fill', run: ['terminal', ' update'], key: 'u' });
+    if (v.best) rows.push({ title: `Start work in ${v.best}`, icon: 'play.fill', run: ['terminal', ' go'], key: 's' });
+    rows.push({ title: 'Open LimitRelay', icon: 'macwindow', run: ['terminal', ''], key: 'o' });
+    if ((v.accounts || []).length) rows.push({ title: 'Manage accounts…', icon: 'person.2', run: ['behind', 'manage'], key: 'm' });
+    (v.accounts || []).filter((a) => a.names.length > 1).forEach((a) => rows.push({ title: `${appName(a)}: ${a.labels[a.names.indexOf(a.selected)]}`, icon: 'person.crop.circle', run: ['page', accountsPage(a.tool)], more: true }));
+    rows.push({ title: 'Customize', icon: 'paintpalette', run: ['page', customizePage], key: ',', more: true });
+    rows.push({ title: 'Settings', icon: 'gearshape', run: ['page', settingsPage], more: true });
+  }
+
+  // two to a line when there is width for it
+  if (iconRow) {
+    const short = { 'Open LimitRelay': 'Open', 'Manage accounts…': 'Accounts', Customize: 'Style', Settings: 'Settings' };
+    const few = rows.filter((r) => short[r.title] || r.key === 's' || r.key === 'u')
+      .map((r) => (r.key === 'm' && accountRows ? { ...r, run: ['page', everyAccountPage] } : r));
+    const wide = (width - 16) / few.length;
+    few.forEach((r, n) => {
+      const x = 8 + n * wide + 2;
+      const box = edged(tile(P.tile, 8));
+      put(box, x, top, wide - 4, 44);
+      symbol(r.icon, rgb(...ACCENT), x + (wide - 4) / 2 - 8, top + 7, 16);
+      const l = $.NSTextField.labelWithString(short[r.title] || (r.key === 's' ? 'Start' : 'Update'));
+      l.font = font(10, 0.2);
+      l.textColor = P.ink;
+      l.alignment = 1;
+      put(l, x, top + 26, wide - 4, 14);
+      targets.push({ box, x, at: top, w: wide - 4, h: 44, fill: P.tile, hover: rgb(...ACCENT, 0.24), run: r.run, key: r.key });
+    });
+    top += 48;
+    rows = [];
+  }
+  const per = !page && width > WIDTH ? 2 : 1;
+  const each = (width - 16) / per;
+  rows.forEach((r, n) => {
+    const x = 8 + (n % per) * each;
+    const box = tile(rgb(0, 0, 0, 0), 7);
+    put(box, x, top, each, 28);
+    if (r.icon) symbol(r.icon, r.tint ? rgb(...r.tint) : rgb(...ACCENT), x + 9, top + 6, 16);
+    text(r.title, font(13), P.ink, x + 34, top + 5, each - 74);
+    if (r.on) symbol('checkmark', rgb(...ACCENT), x + each - 24, top + 8, 13);
+    else if (r.more) symbol('chevron.right', P.faint, x + each - 20, top + 9, 10);
+    else if (r.key) text(`⌘${r.key.toUpperCase()}`, font(12), P.faint, x + each - 34, top + 5, 30);
+    targets.push({ box, x, at: top, w: each, h: 28, fill: rgb(0, 0, 0, 0), hover: rgb(...ACCENT, 0.24), run: r.run, key: r.key });
+    if (n % per === per - 1 || n === rows.length - 1) top += 29;
   });
-  return view;
+
+  if (!page && !mini && mine.links === 'shown') {
+    separator();
+    const wide = (width - 16) / LINKS.length;
+    LINKS.forEach(([name, glyph, word, c], n) => {
+      const x = 8 + n * wide + 3;
+      const box = edged(tile(P.tile, 8));
+      put(box, x, top, wide - 6, 48);
+      symbol(glyph, tone(c), x + (wide - 6) / 2 - 9, top + 7, 18);
+      const l = $.NSTextField.labelWithString(name === 'site' ? v.owner : word);
+      l.font = font(10.5, 0.2);
+      l.textColor = tone(c);
+      l.alignment = 1;
+      put(l, x, top + 28, wide - 6, 15);
+      targets.push({ box, x, at: top, w: wide - 6, h: 48, fill: P.tile, hover: rgb(...c, 0.24), run: ['visit', v.links[name]], key: String(n + 1) });
+    });
+    top += 52;
+  }
+  image(foot(v, width), 0, top);
+  top += 26;
+  return { width, height: top, places, targets };
+}
+
+/** Puts what `build` made into a view, with the layer for mouse and keys on top. */
+function fill(content, built, layer) {
+  const { width, height, places, targets } = built;
+  places.forEach(([view, x, at, w, h]) => {
+    view.frame = $.NSMakeRect(x, height - at - h, w, h);
+    content.addSubview(view);
+  });
+  targets.forEach((t) => { t.y = height - t.at - t.h; });
+  if (layer) {
+    layer.frame = $.NSMakeRect(0, 0, width, height);
+    content.addSubview(layer);
+  }
+}
+
+/** Takes the colours for the chosen theme, and tells the window, for the parts the system draws. */
+function themed(window, theme) {
+  P = palette(theme === 'dark' || (theme === 'system' && systemDark()));
+  if (window) window.appearance = $.NSAppearance.appearanceNamed(P.dark ? 'NSAppearanceNameDarkAqua' : 'NSAppearanceNameAqua');
+}
+
+/**
+ * Life on the edge of the drop-down, drawn by the system's own animation so it costs next to nothing.
+ * relay: a light running round, as a baton does. code: marching dashes. pulse: breathing in the colour of the
+ * figure shown, so amber and red are felt before they are read.
+ */
+function edge(view, width, height, style, colour) {
+  if (style === 'none' || $.NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion) return;
+  const box = $.NSMakeRect(0, 0, width, height);
+  // Layers are given pictures, never colour values: asking a colour for its CGColor ended this script in testing.
+  const sheet = (frame, contents) => {
+    const l = $.CALayer.layer;
+    l.frame = frame;
+    if (contents) l.contents = contents;
+    return l;
+  };
+  /** Nothing but the rounded border, in one colour. */
+  const rim = (c) => sheet(box, picture(width, height, () => {
+    c.setStroke;
+    const line = $.NSBezierPath.bezierPathWithRoundedRectXRadiusYRadius($.NSMakeRect(1.25, 1.25, width - 2.5, height - 2.5), 13, 13);
+    line.lineWidth = 2.5;
+    line.stroke;
+  }));
+  const move = (layer, key, from, to, seconds, back) => {
+    const a = $.CABasicAnimation.animationWithKeyPath(key);
+    a.fromValue = $.NSNumber.numberWithDouble(from);
+    a.toValue = $.NSNumber.numberWithDouble(to);
+    a.duration = seconds;
+    a.repeatCount = 1e9;
+    a.autoreverses = Boolean(back);
+    layer.addAnimationForKey(a, key);
+  };
+  if (style === 'pulse') {
+    const l = rim(colour);
+    view.layer.addSublayer(l);
+    return move(l, 'opacity', 0.1, 1, 1.6, true);
+  }
+  // a wheel of light, turned behind the border: only what falls on the border is seen
+  const side = Math.ceil(Math.hypot(width, height));
+  const alpha = style === 'relay' ? (turn) => Math.max(0, 1 - turn * 3) ** 1.5 : (turn) => (Math.floor(turn * 36) % 2 ? 0.1 : 0.85);
+  const wheel = picture(side, side, () => {
+    for (let deg = 0; deg < 360; deg += 2) {
+      const wedge = $.NSBezierPath.bezierPath;
+      wedge.moveToPoint($.NSMakePoint(side / 2, side / 2));
+      wedge.appendBezierPathWithArcWithCenterRadiusStartAngleEndAngle($.NSMakePoint(side / 2, side / 2), side / 2, deg, deg + 2.12);
+      wedge.closePath;
+      colour.colorWithAlphaComponent(alpha(deg / 360)).setFill;
+      wedge.fill;
+    }
+  });
+  const window_ = sheet(box);
+  window_.mask = rim($.NSColor.blackColor);
+  const turning = sheet($.NSMakeRect((width - side) / 2, (height - side) / 2, side, side), wheel);
+  window_.addSublayer(turning);
+  view.layer.addSublayer(window_);
+  move(turning, 'transform.rotation.z', 0, style === 'relay' ? 2 * Math.PI : -2 * Math.PI, style === 'relay' ? 5 : 18);
 }
 
 function run(argv) {
@@ -109,24 +486,24 @@ function run(argv) {
   const shell = Application.currentApplication();
   shell.includeStandardAdditions = true;
   const quote = (s) => `'${s.replace(/'/g, "'\\''")}'`;
-  const read = () => JSON.parse(shell.doShellScript(`${quote(node)} ${quote(cli)} widget data`, { alteringLineEndings: false }));
+  let shown = '';
+  const read = (more = '') => JSON.parse(shell.doShellScript(`${quote(node)} ${quote(cli)} widget data${more}`, { alteringLineEndings: false }));
   const app = $.NSApplication.sharedApplication;
 
   if (preview) { // the whole drop-down drawn into a PNG, to check the design
     const v = read();
-    const row = linkRow($());
-    const rep0 = row.bitmapImageRepForCachingDisplayInRect(row.bounds);
-    row.cacheDisplayInRectToBitmapImageRep(row.bounds, rep0);
-    const linked = $.NSImage.alloc.initWithSize(row.bounds.size);
-    linked.addRepresentation(rep0);
-    const parts = [header(v)].concat(v.items.map(card), [linked]);
-    const height = parts.reduce((n, p) => n + p.size.height, 16);
-    const sheet = picture(WIDTH, height, () => {
-      rounded(0, 0, WIDTH, height, 14, $.NSColor.windowBackgroundColor);
-      let y = height - 8;
-      parts.forEach((p) => { y -= p.size.height; p.drawInRectFromRectOperationFraction($.NSMakeRect(0, y, WIDTH, p.size.height), $.NSZeroRect, 2, 1); });
-    });
-    const rep = $.NSBitmapImageRep.imageRepWithData(sheet.TIFFRepresentation);
+    themed(null, v.look.theme);
+    const built = build(v, 2000);
+    const content = $.NSBox.alloc.initWithFrame($.NSMakeRect(0, 0, built.width, built.height));
+    content.boxType = 4;
+    content.borderWidth = 0;
+    content.cornerRadius = 14;
+    content.titlePosition = 0;
+    content.contentViewMargins = $.NSMakeSize(0, 0);
+    content.fillColor = P.back;
+    fill(content.contentView, built);
+    const rep = content.bitmapImageRepForCachingDisplayInRect(content.bounds);
+    content.cacheDisplayInRectToBitmapImageRep(content.bounds, rep);
     rep.representationUsingTypeProperties(4, $.NSDictionary.dictionary).writeToFileAtomically(preview, true);
     return 'drawn';
   }
@@ -134,98 +511,274 @@ function run(argv) {
   app.setActivationPolicy($.NSApplicationActivationPolicyAccessory);
   const item = $.NSStatusBar.systemStatusBar.statusItemWithLength($.NSVariableStatusItemLength);
   let target;
-  let links;
-  let atLogin;
-  let troubles = [];
+  let panel = null;
+  let layer;
+  let built;
+  let current = -1;
+  let closed = 0;
+  let v = null;
+  let stamp = '';
+  let ticks = 0;
+  const lookFile = () => `${ObjC.unwrap($.NSProcessInfo.processInfo.environment.objectForKey('LIMITRELAY_HOME')) || `${ObjC.unwrap($.NSHomeDirectory())}/.limitrelay`}/look.json`;
+  // what was chosen, and the system's own mode: either one changing redraws at once
+  const changed = () => `${systemDark()} ${when(lookFile())}`;
+  // the files readings are written to: a new reply in a chat shows within a second
+  const figures = () => {
+    const dir = lookFile().replace(/look\.json$/, '');
+    const names = ObjC.deepUnwrap($.NSFileManager.defaultManager.contentsOfDirectoryAtPathError(dir, $())) || [];
+    return names.filter((n) => /^(claude.*|rows|antigravity|copilot|accounts)\.json$/.test(n)).sort().map((n) => `${n}${when(dir + n)}`).join();
+  };
+  let seen = '';
+  const when = (file) => {
+    const a = $.NSFileManager.defaultManager.attributesOfItemAtPathError(file, $());
+    // to the millisecond: two readings can land in the same second
+    return a.isNil() ? '' : String(a.objectForKey($.NSFileModificationDate).timeIntervalSince1970);
+  };
+
+  const behind = (words) => shell.doShellScript(`${quote(node)} ${quote(cli)} widget ${words} >/dev/null 2>&1 &`);
   const inTerminal = (words) => {
     const terminal = Application('Terminal');
     terminal.activate();
     terminal.doScript(`${quote(node)} ${quote(cli)}${words}`);
   };
-  const visit = (url) => {
-    item.menu.cancelTracking; // a button does not close the menu by itself
-    $.NSWorkspace.sharedWorkspace.openURL($.NSURL.URLWithString(url));
+
+  const close = () => {
+    if (!panel) return;
+    const gone = panel;
+    panel = null;
+    closed = Date.now();
+    gone.orderOut(null);
+    $.NSCursor.arrowCursor.set;
+  };
+  const light = (at) => {
+    current = at < 0 ? -1 : at % built.targets.length;
+    built.targets.forEach((t, i) => {
+      const framed = t.h > 28; // the tiles; rows are bare until pointed at
+      t.box.fillColor = i === current ? t.hover : t.fill;
+      t.box.borderColor = i === current ? rgb(...ACCENT) : P.edge;
+      t.box.borderWidth = i === current ? 1.5 : framed ? 1 : 0;
+    });
+  };
+  const hit = (event) => {
+    const p = event.locationInWindow;
+    return built.targets.findIndex((t) => p.x >= t.x && p.x <= t.x + t.w && p.y >= t.y && p.y <= t.y + t.h);
   };
 
-  const show = (menu, image) => {
-    const view = $.NSImageView.alloc.initWithFrame($.NSMakeRect(0, 0, image.size.width, image.size.height));
-    view.image = image;
-    const entry = $.NSMenuItem.alloc.init;
-    entry.view = view;
-    menu.addItem(entry);
+  let pages = []; // where we are, deepest last
+  const cli_ = (words) => shell.doShellScript(`${quote(node)} ${quote(cli)} ${words}`);
+  const does = {
+    visit: (url) => { close(); $.NSWorkspace.sharedWorkspace.openURL($.NSURL.URLWithString(url)); },
+    terminal: (words) => { close(); inTerminal(words); },
+    behind: (words) => { close(); behind(words); },
+    page: (next) => { pages.push(next); draw(); },
+    back: () => { pages.pop(); draw(); },
+    set: ([key, value]) => {
+      // theme, colour, layout and links are drawn from here, so they change before anything is read again
+      v.look[key] = value;
+      if (key === 'accent') v.look.rgb = v.accents[value];
+      beside();
+      draw();
+      cli_(`widget ${key} ${quote(value)}`);
+      if (key === 'order' || key === 'accounts') refresh();
+      else stamp = changed();
+    },
+    shows: (id) => { cli_(`widget shows ${quote(id)}`); refresh(); },
+    card: (id) => { cli_(`widget card ${quote(id)}`); refresh(); },
+    reset: () => { cli_('widget reset'); refresh(); },
+    use: (id) => { cli_(`use ${id}`); refresh(); },
+    // `widget login` also starts a widget, which answers that one is already running
+    login: () => { cli_(`widget ${v.atLogin ? 'logout' : 'login'}`); refresh(); },
+    refresh: () => refresh(),
+    quit: () => app.terminate(null),
   };
-  const choice = (menu, text, action, key) => {
-    const entry = $.NSMenuItem.alloc.initWithTitleActionKeyEquivalent(text, action, key);
-    entry.target = target;
-    menu.addItem(entry);
+  const choose = (at) => {
+    const [kind, value] = built.targets[at].run;
+    does[kind](value);
+  };
+
+  /** Puts the page we are on into the panel, under the menu bar item. */
+  const draw = () => {
+    const frame = item.button.window.frame;
+    const screen = item.button.window.screen.visibleFrame;
+    const page = pages[pages.length - 1];
+    themed(panel, v.look.theme);
+    // a page behind a row is as wide as the drop-down it came from, so nothing jumps sideways
+    const wideAs = page ? build(v, screen.size.height).width : 0;
+    built = build(v, screen.size.height, page, wideAs);
+    const x = Math.max(screen.origin.x + 8, Math.min(frame.origin.x + frame.size.width / 2 - built.width / 2, screen.origin.x + screen.size.width - built.width - 8));
+    panel.setFrameDisplay($.NSMakeRect(x, frame.origin.y - built.height - 4, built.width, built.height), true);
+    // solid, not see-through: what is behind the panel must not decide whether its words can be read
+    const back = $.NSBox.alloc.initWithFrame($.NSMakeRect(0, 0, built.width, built.height));
+    back.boxType = 4;
+    back.borderWidth = 1;
+    back.borderColor = P.track;
+    back.cornerRadius = 14;
+    back.titlePosition = 0;
+    back.contentViewMargins = $.NSMakeSize(0, 0);
+    back.fillColor = P.back;
+    panel.contentView = back;
+    layer = $.LimitRelayLayer.alloc.initWithFrame($.NSMakeRect(0, 0, built.width, built.height));
+    fill(back.contentView, built, layer);
+    const glow = $.NSView.alloc.initWithFrame($.NSMakeRect(0, 0, built.width, built.height));
+    glow.wantsLayer = true;
+    back.contentView.addSubviewPositionedRelativeTo(glow, -1, layer); // under the layer that takes the clicks
+    edge(glow, built.width, built.height, v.look.border, v.look.border === 'pulse' ? METER[v.level]() : rgb(...ACCENT));
+    layer.addTrackingArea($.NSTrackingArea.alloc.initWithRectOptionsOwnerUserInfo(layer.bounds, 0x01 | 0x02 | 0x80 | 0x200, target, $()));
+    light(-1);
+    panel.makeFirstResponder(layer);
+  };
+
+  const open = () => {
+    if (!v) return;
+    pages = [];
+    // 128: takes the keys without waiting to be let in front
+    panel = $.LimitRelayPanel.alloc.initWithContentRectStyleMaskBackingDefer($.NSMakeRect(0, 0, WIDTH, 100), 128, 2, false);
+    panel.opaque = false;
+    panel.backgroundColor = $.NSColor.clearColor;
+    panel.level = 101;
+    panel.hasShadow = true;
+    panel.collectionBehavior = 1 | 256; // every space, over full screen too
+    panel.delegate = target;
+    panel.acceptsMouseMovedEvents = true;
+    draw();
+    // the app has to be the one in front for the pointer to become a hand
+    app.activateIgnoringOtherApps(true);
+    panel.makeKeyAndOrderFront(null);
+    panel.makeFirstResponder(layer);
+  };
+
+  /** The item beside the clock, as chosen: an icon, words, or both. */
+  const beside = () => {
+    const percent = v.left === null ? '–' : `${v.left}%`;
+    const limits = (v.bar && v.bar.limits) || [];
+    const tight = limits.find((w) => w.left === v.left);
+    // drawn into a picture, so the colours have to follow the menu bar, not the chosen theme
+    const dark = ObjC.unwrap(item.button.effectiveAppearance.name).includes('Dark');
+    const before = P;
+    P = palette(dark);
+    const bars = v.look.icon === 'bars' && limits.length > 0;
+    let words = {
+      none: '', percent,
+      'limit and percent': tight ? `${tight.short} ${percent}` : percent,
+      'both limits': limits.length ? limits.map((w) => `${w.short} ${w.left}%`).join(' · ') : percent,
+      'name and percent': `${v.bar ? v.bar.name : 'LimitRelay'} ${percent}`,
+    }[v.look.text];
+    // the meters already carry the figures: only a name is worth adding
+    if (bars) words = v.look.text === 'name and percent' ? v.bar.name : '';
+    // with neither icon nor words there would be nothing to click
+    const icon = bars ? (x) => meters(x, dark ? $.NSColor.whiteColor : $.NSColor.blackColor) : ICONS[v.look.icon === 'bars' ? 'ring' : v.look.icon] || (words ? null : ICONS.ring);
+    item.button.image = icon ? icon(v) : $();
+    item.button.imagePosition = !icon ? 0 : words ? 2 : 1;
+    P = before;
+    item.button.font = digits(12, 0.3);
+    item.button.title = `${words ? `${icon ? ' ' : ''}${words}` : ''}${v.update ? ' ⬆' : ''}`;
   };
 
   const refresh = () => {
-    let v;
-    try { v = read(); } catch (e) { item.button.title = '◆ !'; return; }
-    item.button.image = gauge(v);
-    item.button.imagePosition = 2; // picture, then text
-    item.button.font = digits(12, 0.3);
-    item.button.title = `${v.left === null ? ' –' : ` ${v.left}%`}${v.update ? ' ⬆' : ''}`;
-    const menu = $.NSMenu.alloc.init;
-    menu.autoenablesItems = false;
-    show(menu, header(v));
-    (v.problems || []).forEach((p, n) => {
-      const entry = $.NSMenuItem.alloc.initWithTitleActionKeyEquivalent(`⚠  ${p.name}: ${p.text}`, 'problem:', '');
-      entry.target = target;
-      entry.tag = n;
-      menu.addItem(entry);
-    });
-    troubles = v.problems || [];
-    if (v.update) {
-      const entry = $.NSMenuItem.alloc.initWithTitleActionKeyEquivalent('', 'update:', 'u');
-      entry.title = `⬆  Update to ${v.update}`;
-      entry.target = target;
-      menu.addItem(entry);
+    stamp = changed();
+    try { v = read(panel ? ' --fresh' : ''); } catch (e) { item.button.title = '◆ !'; return; }
+    seen = figures();
+    beside();
+    // drawn again only when something differs, and the row under the pointer stays lit
+    const next = JSON.stringify(v);
+    if (panel && next !== shown) {
+      const at = current;
+      draw();
+      light(at);
     }
-    v.items.forEach((i) => show(menu, card(i)));
-    menu.addItem($.NSMenuItem.separatorItem);
-    if (v.best) choice(menu, `▶  Start work in ${v.best}`, 'startWork:', 's');
-    choice(menu, 'Open LimitRelay', 'openFull:', 'o');
-    choice(menu, 'Refresh', 'refresh:', 'r');
-    menu.addItem($.NSMenuItem.separatorItem);
-    links = v.links;
-    const entry = $.NSMenuItem.alloc.init;
-    entry.view = linkRow(target);
-    menu.addItem(entry);
-    menu.addItem($.NSMenuItem.separatorItem);
-    choice(menu, 'Start at login', 'toggleLogin:', '');
-    menu.itemArray.lastObject.state = v.atLogin ? 1 : 0;
-    atLogin = v.atLogin;
-    choice(menu, 'Quit', 'quit:', 'q');
-    item.menu = menu;
+    shown = next;
   };
 
   ObjC.registerSubclass({
+    name: 'LimitRelayPanel',
+    superclass: 'NSPanel',
+    methods: { canBecomeKeyWindow: { types: ['bool', []], implementation: () => true } },
+  });
+  ObjC.registerSubclass({
+    name: 'LimitRelayLayer',
+    superclass: 'NSView',
+    methods: {
+      acceptsFirstResponder: { types: ['bool', []], implementation: () => true },
+      'acceptsFirstMouse:': { types: ['bool', ['id']], implementation: () => true },
+      resetCursorRects: {
+        types: ['void', []],
+        implementation: () => built.targets.forEach((t) => layer.addCursorRectCursor($.NSMakeRect(t.x, t.y, t.w, t.h), $.NSCursor.pointingHandCursor)),
+      },
+      'mouseUp:': { types: ['void', ['id']], implementation: (event) => { const at = hit(event); if (at >= 0) choose(at); } },
+      'keyDown:': {
+        types: ['void', ['id']],
+        implementation: (event) => {
+          const code = Number(event.keyCode);
+          const back = code === 126 || code === 123 || (code === 48 && Number(event.modifierFlags) & (1 << 17));
+          const letter = String(ObjC.unwrap(event.charactersIgnoringModifiers)).toLowerCase();
+          const at = built.targets.findIndex((t) => t.key === letter);
+          if ((code === 53 || code === 51 || code === 123) && pages.length) does.back();
+          else if (code === 53) close();
+          else if (back) light(current <= 0 ? built.targets.length - 1 : current - 1);
+          else if (code === 125 || code === 124 || code === 48) light(current + 1);
+          else if ((code === 36 || code === 76 || code === 49) && current >= 0) choose(current);
+          else if (letter === 'q') app.terminate(null);
+          else if (letter === 'r') refresh();
+          else if (at >= 0) choose(at);
+        },
+      },
+      // ⌘ and a letter arrives here, not at keyDown
+      'performKeyEquivalent:': {
+        types: ['bool', ['id']],
+        implementation: (event) => {
+          const letter = String(ObjC.unwrap(event.charactersIgnoringModifiers)).toLowerCase();
+          const at = built.targets.findIndex((t) => t.key === letter);
+          if (!(Number(event.modifierFlags) & (1 << 20))) return false;
+          if (letter === 'q') app.terminate(null);
+          else if (letter === 'r') refresh();
+          else if (letter === 'w') close();
+          else if (at >= 0) choose(at);
+          else return false;
+          return true;
+        },
+      },
+    },
+  });
+  ObjC.registerSubclass({
     name: 'LimitRelayTarget',
     methods: {
-      'support:': { types: ['void', ['id']], implementation: () => visit(links.support) },
-      'star:': { types: ['void', ['id']], implementation: () => visit(links.star) },
-      'site:': { types: ['void', ['id']], implementation: () => visit(links.site) },
-      'whatsapp:': { types: ['void', ['id']], implementation: () => visit(links.whatsapp) },
-      'refresh:': { types: ['void', ['id']], implementation: () => refresh() },
-      'quit:': { types: ['void', ['id']], implementation: () => app.terminate(null) },
-      'update:': { types: ['void', ['id']], implementation: () => inTerminal(' update') },
-      'problem:': { types: ['void', ['id']], implementation: (sender) => visit(troubles[sender.tag].url) },
-      'openFull:': { types: ['void', ['id']], implementation: () => inTerminal('') },
-      'startWork:': { types: ['void', ['id']], implementation: () => inTerminal(' go') },
-      'toggleLogin:': {
+      'toggle:': {
         types: ['void', ['id']],
         implementation: () => {
-          // `widget login` also starts a widget, which answers that one is already running
-          shell.doShellScript(`${quote(node)} ${quote(cli)} widget ${atLogin ? 'logout' : 'login'}`);
-          refresh();
+          if (panel) return close();
+          // the click that just closed it, by taking the focus, must not open it again
+          if (Date.now() - closed > 300) open();
+        },
+      },
+      'windowDidResignKey:': { types: ['void', ['id']], implementation: () => close() },
+      'mouseMoved:': {
+        types: ['void', ['id']],
+        implementation: (event) => {
+          if (!panel) return;
+          const at = hit(event);
+          if (at !== current) light(at);
+          (at >= 0 ? $.NSCursor.pointingHandCursor : $.NSCursor.arrowCursor).set;
+        },
+      },
+      'mouseExited:': { types: ['void', ['id']], implementation: () => { if (panel) light(-1); } },
+      'mouseEntered:': { types: ['void', ['id']], implementation: () => {} },
+      'refresh:': { types: ['void', ['id']], implementation: () => refresh() },
+      // a choice made in Customize shows at once
+      'watch:': {
+        types: ['void', ['id']],
+        implementation: () => {
+          ticks += 1;
+          // at once when a choice or a reading changes; every few seconds while open
+          if (changed() !== stamp || figures() !== seen || (panel && ticks % 5 === 0)) refresh();
         },
       },
     },
   });
   target = $.LimitRelayTarget.alloc.init;
+  item.button.target = target;
+  item.button.action = 'toggle:';
   refresh();
   $.NSTimer.scheduledTimerWithTimeIntervalTargetSelectorUserInfoRepeats(30, target, 'refresh:', null, true);
+  $.NSTimer.scheduledTimerWithTimeIntervalTargetSelectorUserInfoRepeats(1, target, 'watch:', null, true);
   app.run;
 }

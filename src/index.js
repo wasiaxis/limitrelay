@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { mkdirSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { current, selected } from './accounts.js';
+import { current, label as title, selected } from './accounts.js';
 import { now, readJson, stateDir, writeJson } from './core.js';
 import { track } from './insights.js';
 import * as antigravity from './providers/antigravity.js';
@@ -19,7 +19,7 @@ function decorate(rows, only) {
   return track(rows.filter((r) => !only || r.provider === only).map((r) => {
     if (!r.account) return { ...r, active: true };
     const many = rows.filter((o) => o.provider === r.provider).length > 1;
-    return { ...r, label: many ? r.account : '', active: r.account === current(r.provider), selected: r.account === selected(r.provider) };
+    return { ...r, label: many ? title(r.provider, r.account) : '', active: r.account === current(r.provider), selected: r.account === selected(r.provider) };
   }));
 }
 
@@ -46,7 +46,7 @@ export async function readAll(only, maxAge = 0) {
 // asking Antigravity takes seconds: do it in a separate process, never while something waits to be drawn
 function refreshBehind() {
   const lock = path.join(stateDir(), 'refreshing');
-  try { if (Date.now() - statSync(lock).mtimeMs < 45000) return; } catch { /* none running */ }
+  try { if (Date.now() - statSync(lock).mtimeMs < 20000) return; } catch { /* none running */ }
   mkdirSync(stateDir(), { recursive: true });
   writeFileSync(lock, '');
   const child = spawn(process.execPath, [fileURLToPath(new URL('../bin/limitrelay.js', import.meta.url)), 'refresh'], { stdio: 'ignore', detached: true, windowsHide: true });

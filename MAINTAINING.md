@@ -43,3 +43,8 @@ Invite maintainers from the organization's **People** page and list them in `.gi
 ## npm
 
 `release.yml` publishes each tag to npm by trusted publishing, with no token stored anywhere. It is set up once on npmjs.com: package `limitrelay` → Settings → Trusted Publisher → GitHub Actions, organization `wasiaxis`, repository `limitrelay`, workflow `release.yml`. If the `npm` job fails, run `npm publish` by hand from the tagged commit.
+
+## Footer and contacts
+
+The footer, the maintainer's name, website, email, WhatsApp number, country and flag are in `src/brand.json`.
+Change them there; `{year}` and `{version}` fill themselves in. Users get the change with the next release.

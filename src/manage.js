@@ -8,7 +8,7 @@ import { config, current, DEFAULTS, home, mainDir, readJson, resetConfig, setCon
 import { meter, THEMES } from './render.js';
 import { profileBlocked, profiles } from './setup.js';
 import { TOOLS } from './run.js';
-import { VERSION } from './ui.js';
+import { VERSION, header } from './ui.js';
 import { powershellExe } from './winbridge.js';
 import { latest } from './updates.js';
 
@@ -135,29 +135,103 @@ export function accountList(rows) {
   return { items, text: items.length ? ['Your accounts (● is used for the next window)', ...lines].join('\n') : 'Accounts work with Claude Code and Codex; neither is installed.' };
 }
 
-export async function accountsMenu(ask, rows, say = console.log) {
+const APPS = { claude: 'Claude Code', codex: 'ChatGPT · Codex' };
+const style = (code, t) => (process.stdout.isTTY && process.env.NO_COLOR === undefined ? `\x1b[${code}m${t}\x1b[0m` : t);
+const key = (k) => style('1;7', ` ${k} `);
+
+/** The account screen: who is signed in where, and what can be done about it. */
+export function accountScreen(rows, emails = {}, message = '') {
+  const lines = [header('Accounts'), '  Keep several logins and switch between them. Your chats and settings are shared.', ''];
+  const items = [];
+  for (const tool of Object.keys(accounts.TOOLS).filter((t) => which(t))) {
+    lines.push(`  ${style('1', APPS[tool])}`);
+    for (const account of accounts.names(tool)) {
+      items.push({ tool, account });
+      const row = rows.find((r) => r.provider === tool && (r.account ?? 'main') === account);
+      const used = Object.values(row?.windows ?? {}).map((w) => current(w)?.pct).filter((v) => v != null);
+      const room = used.length ? `${meter(Math.max(...used), 12).join('')} ${Math.round(100 - Math.max(...used))}% left` : style('2', 'no reading yet');
+      const on = accounts.selected(tool) === account;
+      const email = emails[`${tool} ${account}`];
+      lines.push(`   ${key(items.length)}  ${accounts.label(tool, account).padEnd(10)} ${room}  ${on ? style('1;32', '● in use') : ''}`);
+      if (email !== undefined) lines.push(`        ${style('2', email ?? 'not signed in: remove it and add it again')}`);
+    }
+    lines.push('');
+  }
+  if (!items.length) return { items, text: 'Accounts work with Claude Code and ChatGPT Codex; neither is installed.' };
+  lines.push('  What would you like to do?', '',
+    `   ${key(items.length > 1 ? `1-${items.length}` : '1')}  use that account from the next window`,
+    `   ${key('a')}  add another account`,
+    `   ${key('n')}  rename an account`,
+    `   ${key('r')}  remove an account`,
+    `   ${key('Enter')}  close`);
+  if (message) lines.push('', `  ${message}`);
+  return { items, text: lines.join('\n') };
+}
+
+/** Three steps, each saying what to do; an empty answer goes back. */
+async function addSteps(ask, say, tool) {
+  const tools = Object.keys(accounts.TOOLS).filter((t) => which(t));
+  if (!tools.includes(tool)) {
+    say(`\n  ${style('1', 'Step 1 of 3 · Which app is the other account for?')}\n`);
+    tools.forEach((t, i) => say(`   ${key(i + 1)}  ${APPS[t]}`));
+    tool = tools[Number((await ask('\n  Type a number (Enter goes back): ')).trim()) - 1];
+    if (!tool) return '';
+  }
+  say(`\n  ${style('1', `Step 2 of 3 · Name this ${APPS[tool]} account`)}\n  A short word you will recognise, such as work or personal.`);
+  const name = (await ask('\n  Name (Enter goes back): ')).trim();
+  if (!name) return '';
+  say(`\n  ${style('1', 'Step 3 of 3 · Sign in')}\n  Your browser will open. Sign in with the OTHER account.\n  If it shows the account you already use, sign out there first, or copy the link into a private window.`);
+  if ((await ask('\n  Press Enter to open the browser, or type q to cancel: ')).trim().toLowerCase() === 'q') return '';
+  const result = await accounts.add(tool, name);
+  const added = accounts.names(tool).at(-1);
+  if (!result.startsWith('Signed in') && !result.includes('already')) return result;
+  say(`\n  ✓ ${result}`);
+  if (/^y/i.test((await ask(`\n  Use "${added}" from the next window? (y/n): `)).trim())) accounts.use(tool, added);
+  return `✓ "${added}" is ready.`;
+}
+
+export async function accountsMenu(ask, rows, say = console.log, first = null) {
+  const emails = {};
+  let message = '';
+  if (first && process.stdout.isTTY) say('\x1b[2J\x1b[3J\x1b[H' + header('Accounts'));
+  if (first) message = await addSteps(ask, say, first.tool).catch((e) => e.message);
   for (;;) {
-    const { items, text } = accountList(rows);
+    for (const tool of Object.keys(accounts.TOOLS).filter((t) => which(t))) {
+      for (const account of accounts.names(tool)) {
+        const at = `${tool} ${account}`;
+        if (!emails[at]) emails[at] = await accounts.who(tool, account);
+      }
+    }
+    const { items, text } = accountScreen(rows, emails, message);
+    if (process.stdout.isTTY) say('\x1b[2J\x1b[H');
     say(text);
     if (!items.length) return;
-    const answer = (await ask('\nNumber to use it, a to add, r to remove, Enter to leave: ')).trim().toLowerCase();
-    if (!answer) return;
+    const answer = (await ask('\n  Your choice: ')).trim().toLowerCase();
+    if (!answer || answer === 'q') return;
+    message = '';
     try {
-      if (answer === 'a') {
-        const tool = (await ask('Which tool, claude or codex? ')).trim();
-        say(await accounts.add(tool, (await ask('A short name for it, such as work: ')).trim()));
+      if (answer === 'a') message = await addSteps(ask, say);
+      else if (answer === 'n') {
+        const pick = items[Number((await ask('  Which number should be renamed? (Enter goes back): ')).trim()) - 1];
+        if (!pick) continue;
+        const to = (await ask(`  New name for "${pick.account}": `)).trim();
+        if (to) message = `✓ Renamed to "${accounts.rename(pick.tool, pick.account, to)}". You stay signed in.`;
       } else if (answer === 'r') {
-        const pick = items[Number(await ask('Number to remove: ')) - 1];
-        if (!pick) throw new Error('no such number');
+        const number = (await ask('  Which number should be removed? (Enter goes back): ')).trim();
+        if (!number) continue;
+        const pick = items[Number(number) - 1];
+        if (!pick) throw new Error('There is no such number.');
+        if (pick.account === 'main') throw new Error('That is your own login and stays; only added accounts can be removed.');
+        if (!/^y/i.test((await ask(`  Remove "${pick.account}" from ${APPS[pick.tool]}? (y/n): `)).trim())) continue;
         accounts.remove(pick.tool, pick.account);
-        say('Removed. Your chats and settings are untouched.');
+        message = '✓ Removed. Your chats and settings are untouched.';
       } else {
         const pick = items[Number(answer) - 1];
-        if (!pick) throw new Error('no such number');
+        if (!pick) throw new Error('Type one of the keys shown above.');
         accounts.use(pick.tool, pick.account);
-        say(`${TOOLS[pick.tool].name} → ${pick.account}: the next window opens with it.`);
+        message = `✓ ${APPS[pick.tool]} now uses "${pick.account}". Open a new window with: limitrelay ${pick.tool}`;
       }
-    } catch (e) { say(e.message); }
+    } catch (e) { message = e.message; }
   }
 }
 

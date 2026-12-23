@@ -1,0 +1,9 @@
+{
+  "owner": "WasiAxis",
+  "site": "https://www.wasiaxis.com/",
+  "email": "info@wasiaxis.com",
+  "whatsapp": "https://wa.me/923156877105",
+  "madeIn": "Pakistan",
+  "flag": "🇵🇰",
+  "footer": "© {year} {owner} · LimitRelay {version} · Made with {love} in {madeIn} {flag}"
+}

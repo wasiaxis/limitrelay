@@ -34,16 +34,26 @@ def add(menu, text, action=None):
     menu.append(item)
 
 
-def terminal(word):
+def terminal(*words):
     for emulator, flag in (('x-terminal-emulator', '-e'), ('gnome-terminal', '--'), ('konsole', '-e'), ('xterm', '-e')):
         if shutil.which(emulator):
-            subprocess.Popen([emulator, flag, NODE, CLI, word])
+            subprocess.Popen([emulator, flag, NODE, CLI, *words])
             return
 
 
 def refresh(*_):
     data = view()
-    indicator.set_label(f"{DOTS[data['level']]} {data['left']}%" if data['left'] is not None else 'LimitRelay', '🟢 100%')
+    look = data.get('look', {})
+    parts = [DOTS[data['level']] if look.get('icon') != 'none' else '']
+    if look.get('text') == 'name and percent' and data.get('bar'):
+        parts.append(data['bar']['name'])
+    limits = (data.get('bar') or {}).get('limits', [])
+    if look.get('text') == 'both limits' and limits:
+        parts.append(' · '.join(f"{w['short']} {w['left']}%" for w in limits))
+    elif look.get('text') != 'none' or look.get('icon') == 'none':
+        tight = next((w['short'] + ' ' for w in limits if w['left'] == data['left']), '') if look.get('text') == 'limit and percent' else ''
+        parts.append(f"{tight}{data['left']}%")
+    indicator.set_label(' '.join(p for p in parts if p) if data['left'] is not None else 'LimitRelay', '🟢 100%')
     menu = Gtk.Menu()
     add(menu, 'LimitRelay · room left')
     for p in data.get('problems', []):
@@ -57,15 +67,38 @@ def refresh(*_):
             if w.get('out'):
                 add(menu, f"      ⚠ {w['tag']} runs out in {w['out']} at this pace")
     menu.append(Gtk.SeparatorMenuItem())
+    for a in data.get('accounts', []):
+        parent = Gtk.MenuItem(label=f"{a['name']} account: {a['selected']}")
+        sub = Gtk.Menu()
+        def run(*words):
+            subprocess.Popen([NODE, CLI, *words])
+        for n in a['names']:
+            one = Gtk.MenuItem(label=('✓  ' if n == a['selected'] else '     ') + a['labels'][a['names'].index(n)])
+            own = Gtk.Menu()
+            add(own, 'Open a window with it…', lambda _, t=a['tool'], n=n: run('widget', 'open', t, n))
+            add(own, 'Use for new windows', lambda _, t=a['tool'], n=n: (subprocess.run([NODE, CLI, 'use', t, n], timeout=60), refresh()))
+            add(own, 'Always use for a project…', lambda _, t=a['tool'], n=n: run('widget', 'pin', t, n))
+            add(own, 'Rename, sign in or remove…', lambda _, t=a['tool'], n=n: run('widget', 'change', t, n) if shutil.which('zenity') else terminal('accounts'))
+            one.set_submenu(own)
+            sub.append(one)
+        add(sub, 'Add another account…', lambda _, t=a['tool']: run('widget', 'add', t) if shutil.which('zenity') else terminal('accounts', 'add', t))
+        parent.set_submenu(sub)
+        menu.append(parent)
+    if data.get('accounts'):
+        add(menu, 'Manage accounts…', lambda *_: subprocess.Popen([NODE, CLI, 'widget', 'manage']) if shutil.which('zenity') else terminal('accounts'))
     if data.get('best'):
         add(menu, f"▶  Start work in {data['best']}", lambda *_: terminal('go'))
+    if shutil.which('zenity'):
+        add(menu, 'Customize…', lambda *_: subprocess.Popen([NODE, CLI, 'widget', 'customize']))
     add(menu, 'Refresh', refresh)
     add(menu, ('✓  ' if data.get('atLogin') else '') + 'Start at login', lambda *_, on=data.get('atLogin'): (subprocess.run([NODE, CLI, 'widget', 'logout' if on else 'login'], timeout=60), refresh()))
     for text, key in (('♥  Support LimitRelay', 'support'), ('★  Star on GitHub', 'star'), ('More from WasiAxis', 'site'), ('WhatsApp us', 'whatsapp')):
-        url = data.get('links', {}).get(key)
+        url = data.get('links', {}).get(key) if data.get('look', {}).get('links') != 'hidden' else None
         if url:
-            add(menu, text, lambda _, u=url: webbrowser.open(u))
+            add(menu, f"More from {data.get('owner', 'WasiAxis')}" if key == 'site' else text, lambda _, u=url: webbrowser.open(u))
     add(menu, 'Quit', lambda *_: Gtk.main_quit())
+    if data.get('credit'):
+        add(menu, data['credit'])
     menu.show_all()
     indicator.set_menu(menu)
     return True
