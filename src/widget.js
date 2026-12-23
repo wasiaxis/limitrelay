@@ -143,7 +143,7 @@ async function startWindows(exe, args) {
   for (let i = 0; i < 90; i++) {
     if (existsSync(ready)) {
       writeJson(pidFile(), { pid, version: VERSION });
-      return `${args.some((a) => a.endsWith('tray.ps1')) ? 'Widget on: a round icon with a number, by the clock. If you do not see it, open the ^ arrow there and drag it onto the taskbar.' : 'Widget on: your figures are on the taskbar, beside the clock. Click them for the panel.'}\nAt every login: limitrelay widget login   close: limitrelay widget stop`;
+      return `${args.some((a) => a.endsWith('tray.ps1')) ? 'Widget on: a round icon with a number, by the clock. If you do not see it, open the ^ arrow there and drag it onto the taskbar.' : 'Widget on: your figures are on the taskbar, at the left (a small ring when there is little room). Rest the pointer on them to see the panel, click to keep it open.'}\nAt every login: limitrelay widget login   close: limitrelay widget stop`;
     }
     if (!alive(pid)) break;
     await new Promise((resolve) => setTimeout(resolve, 500));
@@ -333,13 +333,14 @@ export async function manageAccounts(ui = dialogs, login = signIn) {
 }
 
 /** Everything that can be done with one account; "main" is your normal login, so it is signed out, not removed. */
-export async function changeAccount({ tool, name, who }, ui = dialogs, login = signIn, back = false) {
+export async function changeAccount({ tool, name, who }, ui = dialogs, login = signIn, back = false, chosen = null) {
   const shown = logins.label(tool, name);
   const actions = [['use', 'Use it for new windows', 'checkmark.circle'], ['open', 'Open a window with it…', 'macwindow'], ['pin', 'Always use it for a project…', 'pin'],
     ['rename', 'Rename…', 'pencil'], ['signin', 'Sign in again…', 'arrow.clockwise'],
     name === 'main' ? ['signout', 'Sign out…', 'rectangle.portrait.and.arrow.right'] : ['remove', 'Remove…', 'trash']];
-  const signedAs = who === undefined ? await logins.who(tool, name) : who;
-  const at = await ui.pick(`${APPS[tool]} — ${shown}\n${signedAs ?? 'not signed in'}`, actions.map(([, text]) => text), { icons: actions.map((a) => a[2]), danger: [actions.length - 1], back });
+  const signedAs = who === undefined && !chosen ? await logins.who(tool, name) : who;
+  // a menu that already asked says which; anything it cannot know is asked here
+  const at = actions.some(([id]) => id === chosen) ? actions.findIndex(([id]) => id === chosen) : await ui.pick(`${APPS[tool]} — ${shown}\n${signedAs ?? 'not signed in'}`, actions.map(([, text]) => text), { icons: actions.map((a) => a[2]), danger: [actions.length - 1], back });
   const action = at === null ? null : actions[at][0];
   const usual = name === 'main' ? `\n\nThis is your normal ${APPS[tool]} login: the plain command uses it too.` : '';
   if (action === 'use') logins.use(tool, name);
@@ -363,18 +364,21 @@ export async function changeAccount({ tool, name, who }, ui = dialogs, login = s
   return action !== null;
 }
 
+const BAR = process.platform === 'win32' ? 'Taskbar' : 'Menu bar';
+
 /** Theme, colour, layout and which cards show. A line opens its choices; the widget follows at once. */
 export async function customize(rows, ui = dialogs) {
   const word = (w) => w[0].toUpperCase() + w.slice(1);
   const lines = [['theme', 'Theme', 'circle.lefthalf.filled'], ['accent', 'Colour', 'paintpalette'], ['layout', 'Layout', 'rectangle.3.group'],
     ['order', 'Card order', 'arrow.up.arrow.down'], ['links', 'Links row', 'link'], ['accounts', 'Accounts shown', 'person.2'],
-    ['icon', 'Menu bar icon', 'menubar.rectangle'], ['text', 'Menu bar text', 'textformat'], ['figures', 'Figures show', 'percent'], ...(process.platform === 'darwin' ? [['border', 'Moving border', 'sparkles']] : [])];
+    ['icon', `${BAR} icon`, 'menubar.rectangle'], ['text', `${BAR} text`, 'textformat'], ['figures', 'Figures show', 'percent'], ...(process.platform === 'linux' ? [] : [['border', 'Moving border', 'sparkles']]),
+    ...(process.platform === 'win32' ? [['place', 'Taskbar position', 'menubar.rectangle']] : [])];
   let at = 0;
   for (;;) {
     const mine = look();
     const { cards } = view(rows);
     const shows = cards.find((c) => c.id === mine.shows)?.name ?? ({ 'in use': 'The chat in use', highest: 'Most room' }[mine.shows] ?? 'Least room');
-    const items = [...lines.map(([k, text]) => `${text}:  ${word(mine[k])}`), `Menu bar figure:  ${shows}`, 'Choose which cards show…', 'Put everything back'];
+    const items = [...lines.map(([k, text]) => `${text}:  ${word(mine[k])}`), `${BAR} figure:  ${shows}`, 'Choose which cards show…', 'Put everything back'];
     at = await ui.pick('Customize\nChoose a line to change it. The widget follows at once.', items, { icons: [...lines.map((l) => l[2]), 'gauge', 'square.grid.2x2', 'arrow.uturn.backward'], at: at ?? 0 });
     if (at === null) return;
     if (at < lines.length) {
@@ -387,7 +391,7 @@ export async function customize(rows, ui = dialogs) {
     }
     else if (at === lines.length) {
       const all = [['in use', 'The chat in use'], ['lowest', 'Least room'], ['highest', 'Most room'], ...cards.map((c) => [c.id, c.name])];
-      const picked = await ui.pick('Menu bar figure\nWhose figure sits beside the clock?', all.map(([id, text]) => `${id === look().shows ? '✓ ' : ''}${text}`), { back: true });
+      const picked = await ui.pick(`${BAR} figure\nWhose figure does it show?`, all.map(([id, text]) => `${id === look().shows ? '✓ ' : ''}${text}`), { back: true });
       if (picked !== null) showInBar(all[picked][0]);
     } else if (at === lines.length + 2) reset();
     else await chooseCards(rows, ui);
@@ -444,6 +448,24 @@ export async function openDesktop(id, name, ui = dialogs, launch = desktop.open,
   return true;
 }
 
+/** Open an account's window, or rename or remove it when it belongs to the app alone. */
+export async function desktopAccount(id, name, what, ui = dialogs, launch = desktop.open) {
+  if (what !== 'rename' && what !== 'remove') return openDesktop(id, name, ui, launch);
+  if (!desktop.APPS[id] || desktop.APPS[id].tool || (name === 'main' && what === 'remove') || !desktop.profiles(id).includes(name)) return false;
+  const title = desktop.APPS[id].title;
+  try {
+    if (what === 'rename') {
+      const typed = await ui.ask(`New name for the ${title} account "${desktop.label(id, name)}" (it stays signed in):`);
+      if (!typed) return false;
+      desktop.rename(id, name, typed);
+    } else {
+      if (!(await ui.confirm(`Remove the ${title} account "${name}"?\n\nIts window's sign-in and settings are deleted from this computer.`, 'Remove'))) return false;
+      desktop.remove(id, name);
+    }
+  } catch (e) { await ui.tell(e.message); return false; }
+  return true;
+}
+
 /** Every desktop app and the accounts it can be opened with. */
 export async function manageDesktop(ui = dialogs, launch = desktop.open) {
   for (;;) {
@@ -473,11 +495,24 @@ export async function profile(tool, name, what, ui = dialogs) {
     what = 'login';
   }
   if (!profiles.names(tool).includes(name)) return false;
+  if (what === 'rename') {
+    const typed = await ui.ask(`New name for the ${title} account${profiles.label(tool, name) ? ` "${profiles.label(tool, name)}"` : ''} (it stays signed in):`);
+    if (!typed) return false;
+    try { profiles.rename(tool, name, typed); } catch (e) { await ui.tell(e.message); return false; }
+    return true;
+  }
+  if (what === 'logout') {
+    if (!profiles.TOOLS[tool].logout || !(await ui.confirm(`Sign out of ${title}?\n\nThe ${title} app shares this sign-in, so it may be signed out too. Your chats and settings stay.`, 'Sign out'))) return false;
+    const out = profiles.signOut(tool);
+    await ui.tell(out ? `✓ Signed out of ${title}.` : `${title} is still signed in.`);
+    return out;
+  }
+  if (what === 'switch' && !(await ui.confirm(`Sign in to ${title} with another account?\n\n${title} keeps one account at a time, so you are signed out of this one first. The ${title} app shares that sign-in. A terminal opens for it.`, 'Continue'))) return false;
   if (what === 'remove') {
     if (name === 'main' || !(await ui.confirm(`Remove the ${title} account "${name}"?\n\nIts sign-in and its own history are deleted.`, 'Remove'))) return false;
     profiles.remove(tool, name);
     return true;
   }
-  await ui.terminal(cli, ['profile', tool, name, ...(what === 'login' ? ['login'] : [])], home());
+  await ui.terminal(cli, ['profile', tool, name, ...(['login', 'switch'].includes(what) ? [what] : [])], home());
   return true;
 }

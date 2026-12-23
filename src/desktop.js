@@ -1,7 +1,7 @@
 // The desktop apps, one window per account. Each extra account gets a data folder of its own, which the app
 // is told to use: no login is copied or moved, the app is not changed, and the normal window stays as it was.
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, renameSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import * as accounts from './accounts.js';
 import { home, readJson, stateDir, writeJson } from './core.js';
@@ -33,7 +33,7 @@ export function find(id, platform = process.platform) {
 
 /** Claude and ChatGPT use your terminal accounts; Antigravity keeps its own list. */
 export const profiles = (id) => (APPS[id].tool ? accounts.names(APPS[id].tool) : ['main', ...(readJson(own(), {})[id] ?? [])]);
-export const label = (id, name) => (APPS[id].tool ? accounts.label(APPS[id].tool, name) : name);
+export const label = (id, name) => (APPS[id].tool ? accounts.label(APPS[id].tool, name) : readJson(own(), {}).labels?.[id]?.[name] ?? name);
 
 /** Whether that account's window is up, from `ps -axo command=`. The usual one has no data folder of ours. */
 export const running = (list, app, data) => list.split('\n').some((line) => line.startsWith(`${app}/Contents/MacOS/`)
@@ -63,6 +63,45 @@ export function add(id, raw) {
   const saved = readJson(own(), {});
   if (!profiles(id).includes(name)) writeJson(own(), { ...saved, [id]: [...(saved[id] ?? []), name] });
   return name;
+}
+
+const ownNames = (id, name) => {
+  const all = readJson(own(), {});
+  if (!APPS[id] || APPS[id].tool || !all[id]?.includes(name)) throw new Error(`no extra ${APPS[id]?.title ?? id} account called "${name}"`);
+  return all;
+};
+// moving the folder fails while its window is open, before anything has been touched
+function move(id, from, to) {
+  if (!existsSync(from)) return;
+  try { renameSync(from, to); } catch { throw new Error(`Close the ${APPS[id].title} window of this account first.`); }
+}
+
+/** A new name for an account of an app that keeps its own list; its sign-in comes along. */
+export function rename(id, name, raw) {
+  // the usual window has no folder of ours: only the name shown changes
+  if (name === 'main' && APPS[id] && !APPS[id].tool) {
+    const shown = String(raw ?? '').replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, 40);
+    if (!shown) throw new Error('Use a short name.');
+    const all = readJson(own(), {});
+    writeJson(own(), { ...all, labels: { ...all.labels, [id]: { ...all.labels?.[id], main: shown } } });
+    return shown;
+  }
+  const all = ownNames(id, name);
+  const to = String(raw ?? '').toLowerCase().replace(/[^a-z0-9_-]/g, '');
+  if (!to || to === 'main' || (to !== name && profiles(id).includes(to))) throw new Error('Use a short name that is not taken, and not "main".');
+  if (to === name) return to;
+  move(id, dataDir(id, name), dataDir(id, to));
+  writeJson(own(), { ...all, [id]: all[id].map((n) => (n === name ? to : n)) });
+  return to;
+}
+
+export function remove(id, name) {
+  const all = ownNames(id, name);
+  const gone = `${dataDir(id, name)}.removed`;
+  rmSync(gone, { recursive: true, force: true });
+  move(id, dataDir(id, name), gone);
+  writeJson(own(), { ...all, [id]: all[id].filter((n) => n !== name) });
+  rmSync(gone, { recursive: true, force: true });
 }
 
 /** The folder that holds this account's login to the app. It follows the account's folder, so a rename keeps it. */

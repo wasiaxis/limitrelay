@@ -6,6 +6,9 @@ const NAMES = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', de
 const colour = () => process.env.NO_COLOR === undefined && (process.stdout.isTTY || process.env.FORCE_COLOR);
 const paint = (code, text) => (colour() ? `\x1b[${code}m${text}\x1b[0m` : text);
 export const THEMES = { default: [32, 33, 31], mono: [39, 1, 7], colorblind: [34, 33, 35], neon: [96, 95, 91] };
+/** Windows Terminal draws dotted blocks as noise and an emoji over its neighbour, so Windows has a look of its own. */
+export const thin = () => (process.env.LIMITRELAY_LOOK ? process.env.LIMITRELAY_LOOK === 'thin' : process.platform === 'win32');
+export const alert = () => (thin() ? '▲' : '⚠');
 const shade = (pct) => {
   const { theme, warn, crit } = config();
   return (THEMES[theme] ?? THEMES.default)[pct >= crit ? 2 : pct >= warn ? 1 : 0];
@@ -18,8 +21,12 @@ export function when(ts, date) {
   return date ? `${d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '')} ${time}` : time;
 }
 
-/** The same meter everywhere: table, panel, status line. Plain blocks draw alike on macOS, Linux and Windows. */
+/** The same meter everywhere: table, panel, status line. On Windows a fine line, to half a cell. */
 export function meter(pct, width) {
+  if (thin()) {
+    const halves = Math.max(pct > 0 ? 1 : 0, Math.min(width * 2, Math.round((pct / 100) * width * 2)));
+    return ['━'.repeat(halves >> 1) + (halves % 2 ? '╾' : ''), '─'.repeat(width - Math.ceil(halves / 2))];
+  }
   const full = Math.max(pct > 0 ? 1 : 0, Math.min(width, Math.round((pct / 100) * width)));
   return [ '█'.repeat(full), '░'.repeat(width - full) ];
 }
@@ -57,9 +64,42 @@ function line(r, k, tag, cols) {
   return `  ${paint(2, tag)}  ${paint(shade(c.pct), full)}${paint(2, rest)} ${paint(shade(c.pct), `${String(pct).padStart(3)}%`)}  ${left}${paint(2, reset)}`;
 }
 
+/** The dashboard on Windows: every figure in a column of its own, so that the eye can run down them. */
+function thinTable(rows, cols) {
+  const wide = Math.min(cols - 2, 98);
+  const size = Math.max(10, Math.min(30, cols - (cols >= 90 ? 64 : 45)));
+  const by = 'by WasiAxis';
+  const heading = '◆ LimitRelay  your AI coding limits';
+  const out = [`  ${paint('1;36', '◆ LimitRelay')}  ${paint(2, 'your AI coding limits')}${' '.repeat(Math.max(2, wide - heading.length - by.length - 2))}${paint(2, 'by')} ${paint('1;35', 'WasiAxis')}`];
+  const many = (r) => rows.some((o) => o !== r && o.provider === r.provider && o.account !== r.account);
+  for (const r of rows) {
+    const using = r.active && r.account && many(r);
+    const old = r.t && now() - r.t > 120 ? paint(33, `  ${Math.round((now() - r.t) / 60)} min old`) : '';
+    out.push(paint('38;5;238', `  ${'─'.repeat(wide - 2)}`), `  ${paint(1, name(r))}${using ? `  ${paint('1;32', '● in use')}` : ''}${old}`);
+    if (r.note) { out.push(`    ${paint(2, r.note)}`); continue; }
+    for (const [k, tag] of TAGS) {
+      const c = current(r.windows?.[k]);
+      if (!c) continue;
+      const [full, rest] = meter(c.pct, size);
+      const pct = Math.round(c.pct);
+      const reset = c.resets ? `in ${until(c.resets)}`.padEnd(11) : 'not started';
+      out.push(`    ${paint(2, tag.padEnd(8))}${paint(shade(c.pct), full)}${paint('38;5;240', rest)}  ${paint(`1;${shade(c.pct)}`, `${String(pct).padStart(3)}%`)}  ${paint(2, `${String(100 - pct).padStart(3)}% left`)}   ${reset}${c.resets && cols >= 90 ? paint(2, `  ${when(c.resets, k !== 'five_hour')}`) : ''}`);
+    }
+    // a day without use is a flat line that says nothing
+    if (r.day?.filter((v) => v != null).length >= 3 && Math.max(...r.day.map((v) => v ?? 0)) >= 5) out.push(`    ${paint(2, 'last 24h')}${r.day.map((v) => (v == null ? paint('38;5;238', '▁') : paint(36, spark([v])))).join('')}`);
+  }
+  out.push(paint('38;5;238', `  ${'─'.repeat(wide - 2)}`));
+  const facts = summary(rows);
+  const v = available();
+  return [...out, ...(facts.join('   ·   ').length < wide - 2 && facts.length ? [facts.join('   ·   ')] : facts).map((t) => `  ${paint(36, t.length > cols - 3 ? `${t.slice(0, cols - 4)}…` : t)}`),
+    ...problems(rows).map((p) => `  ${paint(31, `▲ ${p.name} reports a problem: ${p.text} · ${p.url}`)}`), ...warnings(rows).map((w) => `  ${paint(33, w)}`),
+    ...(v ? [`  ${paint('1;32', `↑ LimitRelay ${v} is out · run: limitrelay update`)}`] : [])].join('\n');
+}
+
 /** The dashboard: one block per tool or account. */
 export function table(rows, cols = process.stdout.columns || 90) {
   if (!rows.length) return 'No supported AI tool found (claude, codex, agy).';
+  if (thin()) return thinTable(rows, cols);
   const many = (r) => rows.some((o) => o !== r && o.provider === r.provider && o.account !== r.account);
   const out = [`${paint('1;36', 'LimitRelay')} ${paint(2, '· your AI coding limits')}  ${paint(2, 'by')} ${paint('1;35', 'WasiAxis')}`];
   for (const r of rows) {
@@ -78,7 +118,7 @@ export function table(rows, cols = process.stdout.columns || 90) {
 /** "At this pace" warnings, one per window that will fill before it resets. */
 export function warnings(rows) {
   return rows.flatMap((r) => Object.entries(r.windows ?? {}).filter(([, w]) => w.full > now())
-    .map(([k, w]) => `⚠ ${name(r)} ${Object.fromEntries(TAGS)[k]} limit full around ${when(w.full, w.full - now() > 86400)} at this pace`));
+    .map(([k, w]) => `${alert()} ${name(r)} ${Object.fromEntries(TAGS)[k]} limit full around ${when(w.full, w.full - now() > 86400)} at this pace`));
 }
 
 const ansi = (code, text) => `\x1b[${code}m${text}\x1b[0m`;
@@ -126,13 +166,13 @@ function other(r) {
   return piece(`● ${name(r)} ${figures}`, `${ansi(shade(worst), '●')} ${ansi(2, name(r))} ${ansi(shade(worst), figures)}`);
 }
 
-const chip = (key, label) => piece(` ${key}  ${label}`, `${ansi('7;1', ` ${key} `)} ${ansi(2, label)}`);
+const chip = (key, label) => (thin() ? piece(`${key} ${label}  `, `${ansi('1;36', key)} ${ansi(2, label)}  `) : piece(` ${key}  ${label}`, `${ansi('7;1', ` ${key} `)} ${ansi(2, label)}`));
 
 /** The two panel lines shown under a running CLI. */
 export function bar(rows, tool, cols, keys = []) {
   const shown = rows.filter((r) => r.active !== false || r.provider === tool)
     .sort((a, b) => (b.provider === tool) - (a.provider === tool) || (b.active === true) - (a.active === true));
-  const badge = piece(' LimitRelay ', ansi('1;30;46', ' LimitRelay '));
+  const badge = piece(' LimitRelay ', ansi(thin() ? '30;46' : '1;30;46', ' LimitRelay '));
   const current_ = shown.find((r) => r.provider === tool);
   const others = shown.filter((r) => r !== current_).map(other).filter(Boolean);
   const top = fit([badge, ...(current_ ? [mine(current_, cols)] : []), ...others], cols, piece('   ', ansi(2, ' │ ')));
@@ -143,7 +183,7 @@ export function bar(rows, tool, cols, keys = []) {
   const move = keys.find((k) => k.key === 'r');
   const account = keys.find((k) => k.key === 'a');
   const v = available();
-  const notice = low ? `⚠ only ${Math.round(100 - low.c.pct)}% of your ${low.tag === '5h' ? '5-hour limit' : 'week'} left` : warn || (v ? `⬆ ${v} is out: limitrelay update` : '');
+  const notice = low ? `${alert()} only ${Math.round(100 - low.c.pct)}% of your ${low.tag === '5h' ? '5-hour limit' : 'week'} left` : warn || (v ? `⬆ ${v} is out: limitrelay update` : '');
   const first = notice ? [piece(notice, ansi(low || warn ? '1;33' : '1;32', notice))] : [];
   const chips = [piece('Ctrl+]', ansi('1;36', 'Ctrl+]')), ...(move ? [chip('r', move.label)] : []), ...(account ? [chip('a', account.label)] : []),
     ...(keys.length ? [chip('d', 'details'), ...(move ? [] : [chip('1', 'other AI')]), chip('?', 'support')] : [piece('menu', ansi(2, 'menu'))])];
@@ -154,8 +194,49 @@ export function bar(rows, tool, cols, keys = []) {
   return [top.painted, left.painted + right];
 }
 
+/** The box on Windows: fine bars as wide as there is room for, and the time left instead of a date. */
+function thinBox(rows, tool, cols, keys, height) {
+  const inner = cols - 5;
+  const shown = [...rows].sort((a, b) => (b.provider === tool) - (a.provider === tool) || (b.active !== false) - (a.active !== false));
+  const label = cols >= 90 ? 26 : 20;
+  const timed = cols >= 76;
+  const size = Math.max(4, Math.min(22, Math.floor((inner - label - 4 - 2 * (5 + 5 + (timed ? 11 : 0))) / 2)));
+  const cellWide = 5 + size + 5 + (timed ? 11 : 0);
+  const cell = (tag, w) => {
+    const c = current(w);
+    if (!c) return piece(' '.repeat(cellWide));
+    const [full, rest] = meter(c.pct, size);
+    const pct = `${String(Math.round(c.pct)).padStart(4)}%`;
+    const left = timed ? `  ${(c.resets ? until(c.resets) : 'unused').padEnd(9)}` : '';
+    return piece(`${tag.padEnd(5)}${full}${rest}${pct}${left}`, `${ansi(2, tag.padEnd(5))}${ansi(shade(c.pct), full)}${ansi('38;5;240', rest)}${ansi(`1;${shade(c.pct)}`, pct)}${ansi(2, left)}`);
+  };
+  const line = (r) => {
+    const here = r.provider === tool && r.active !== false;
+    const text = `${name(r)}${r.account && r.active === false && !r.label ? ` (${r.account})` : ''}`;
+    const cut = (text.length > label - 2 ? `${text.slice(0, label - 3)}…` : text).padEnd(label - 2);
+    const head = piece(`${here ? '●' : ' '} ${cut}`, `${ansi('1;32', here ? '●' : ' ')} ${ansi(here ? '1;97' : r.active === false ? '2' : '0', cut)}`);
+    if (r.note) { const note = r.note.slice(0, Math.max(inner - label - 2, 0)); return fit([head, piece(note, ansi(2, note))], inner + 1, piece('  ')); }
+    return fit([head, ...(r.windows.month ? [cell('mon', r.windows.month)] : [cell('5h', r.windows.five_hour), cell('week', r.windows.seven_day)])], inner + 1, piece('  '));
+  };
+  const warn = warnings(rows.filter((r) => r.active !== false))[0];
+  const v = available();
+  const facts = warn || summary(rows).join('   ·   ') || 'Waiting for the first reading…';
+  const note = (v ? `↑ ${v} is out: limitrelay update   ${facts}` : facts).slice(0, Math.max(inner, 0));
+  const chips = fit([piece('Ctrl+] then  ', `${ansi(2, 'Ctrl+] then')}  `), ...['r', 'a', 'b', 'c', 'd', 'm', '1', '2', '3', '4', '5', '6', '7', '8', '9', '?'].flatMap((x) => keys.filter((k) => k.key === x)).map((k) => chip(k.key, k.label))], inner + 1, piece(''));
+  const list = shown.slice(0, Math.max(height - 4, 0)).map(line);
+  while (list.length < height - 4) list.push(piece(''));
+  const edge = (t) => ansi('38;5;240', t);
+  const framed = [...list, piece(note, ansi(warn ? 33 : 36, note)), chips]
+    .map((p) => `${edge('│')} ${p.painted}${' '.repeat(Math.max(inner - p.plain.length, 0))} ${edge('│')}`);
+  const title = ' LimitRelay ';
+  const end = cols >= 60 ? ' used · time to reset ' : '';
+  const top = `${edge('╭─')}${ansi('1;36', title)}${edge('─'.repeat(Math.max(cols - 5 - title.length - end.length, 0)))}${ansi(2, end)}${edge('─╮')}`;
+  return [top, ...framed, edge(`╰${'─'.repeat(Math.max(cols - 3, 0))}╯`)];
+}
+
 /** The same box Claude Code shows, drawn in the lines under any other CLI: every AI, where to go and which keys. */
 export function box(rows, tool, cols, keys, height) {
+  if (thin()) return thinBox(rows, tool, cols, keys, height);
   const inner = cols - 5; // the frame and a space on each side; the last column stays free
   const shown = [...rows].sort((a, b) => (b.provider === tool) - (a.provider === tool));
   const width = cols >= 100 ? 10 : 6;
@@ -219,7 +300,7 @@ export function statusText(title, windows) {
     const w = current(windows?.[k]);
     if (!w) return '';
     const [full, rest] = meter(w.pct, 8);
-    return `${c(2, tag)} ${c(shade(w.pct), full)}${c(2, rest)} ${c(shade(w.pct), `${Math.round(w.pct)}%`)}${w.resets ? c(2, ` ↻ ${when(w.resets, k !== 'five_hour')}`) : ''}`;
+    return `${c(2, tag)} ${c(shade(w.pct), full)}${c(2, rest)} ${c(shade(w.pct), `${Math.round(w.pct)}%`)}${w.resets ? c(2, thin() ? ` ${until(w.resets)}` : ` ↻ ${when(w.resets, k !== 'five_hour')}`) : ''}`;
   });
-  return [c(1, title), ...parts].filter(Boolean).join('  ');
+  return [c(1, title), ...parts].filter(Boolean).join(thin() ? c('38;5;240', '  │  ') : '  ');
 }

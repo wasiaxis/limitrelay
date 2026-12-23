@@ -7,7 +7,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { hourly } from '../src/insights.js';
-import { meter, spark, table, until } from '../src/render.js';
+import { box, meter, spark, table, until } from '../src/render.js';
 
 const bin = fileURLToPath(new URL('../bin/limitrelay.js', import.meta.url));
 
@@ -21,7 +21,7 @@ test('every command answers', () => {
   delete env.LIMITRELAY_SUPERVISOR;
   const cli = (args, input = '') => execFileSync(process.execPath, [bin, ...args], { env, cwd: dir, input, encoding: 'utf8', timeout: 60000 });
   const reset = Math.round(Date.now() / 1000) + 7200;
-  assert.match(cli(['statusline'], JSON.stringify({ rate_limits: { five_hour: { used_percentage: 26, resets_at: reset }, seven_day: { used_percentage: 93, resets_at: reset + 86400 } } })), /Claude {2}5h ██░+ 26%.*week ███████░ 93%/);
+  assert.match(cli(['statusline'], JSON.stringify({ rate_limits: { five_hour: { used_percentage: 26, resets_at: reset }, seven_day: { used_percentage: 93, resets_at: reset + 86400 } } })), /Claude {2}(5h ██░+|│ {2}5h ━━─+) 26%.*week (███████░|━━━━━━━╾) 93%/);
   const shown = cli([]);
   assert.match(shown, /74% left/);
   assert.match(shown, /Most room now: Claude \(7% left\)/);
@@ -77,7 +77,31 @@ test('tool updates use the tool\'s own updater, and the leaderboard shows the ch
   assert.match(await leaderboard(true, '', doubled), /▲100%/);
 });
 
-test('meters, charts and countdowns', () => {
+test('the Windows look: fine bars to half a cell, and nothing wider than the terminal', (t) => {
+  const was = process.env.LIMITRELAY_LOOK;
+  t.after(() => { if (was === undefined) delete process.env.LIMITRELAY_LOOK; else process.env.LIMITRELAY_LOOK = was; });
+  process.env.LIMITRELAY_LOOK = 'thin';
+  assert.deepEqual(meter(0, 4), ['', '────']);
+  assert.deepEqual(meter(1, 4), ['╾', '───']); // anything used shows
+  assert.deepEqual(meter(50, 4), ['━━', '──']);
+  assert.deepEqual(meter(100, 4), ['━━━━', '']);
+  const soon = Date.now() / 1000 + 5400;
+  const rows = [{ provider: 'claude', account: 'main', label: 'a-rather-long-account-name', active: true, t: soon - 5400, windows: { five_hour: { pct: 100, resets: soon }, seven_day: { pct: 7, resets: soon + 500000 } }, day: [null, 10, 90] },
+    { provider: 'claude', account: 'b', label: 'b', active: false, windows: { seven_day: { pct: 12, resets: null } } }, { provider: 'copilot', label: '', windows: { month: { pct: 0, resets: soon } } }, { provider: 'deepseek', label: '', note: 'balance 5 USD', windows: {} }];
+  const keys = [{ key: 'r', label: 'move to Codex' }, { key: 'a', label: 'account b' }, { key: 'd', label: 'details' }, { key: '?', label: 'support us' }];
+  const bare = (l) => l.replace(/\x1b\[[0-9;]*m/g, '');
+  for (const cols of [40, 60, 76, 80, 90, 100, 120, 200]) {
+    const drawn = box(rows, 'claude', cols, keys, 8).map(bare);
+    assert.equal(drawn.length, 8);
+    assert.deepEqual([...new Set(drawn.map((l) => l.length))], [cols - 1], `${cols}\n${drawn.join('\n')}`);
+    for (const l of table(rows, cols).split('\n')) if (cols >= 60 && !/weekly limit|reports/.test(l)) assert.ok(bare(l).length <= cols, `${cols}: ${bare(l)}`);
+  }
+});
+
+test('meters, charts and countdowns', (t) => {
+  const was = process.env.LIMITRELAY_LOOK;
+  t.after(() => { if (was === undefined) delete process.env.LIMITRELAY_LOOK; else process.env.LIMITRELAY_LOOK = was; });
+  process.env.LIMITRELAY_LOOK = 'blocks';
   assert.deepEqual(meter(0, 4), ['', '░░░░']);
   assert.deepEqual(meter(1, 4), ['█', '░░░']); // anything used shows
   assert.deepEqual(meter(100, 4), ['████', '']);
@@ -130,7 +154,6 @@ test('the weekly report lines up shorter and longer AI names', () => {
 });
 
 test('the full panel lists every AI in a box of the asked size', async () => {
-  const { box } = await import('../src/render.js');
   const window_ = { pct: 40, resets: Date.now() / 1000 + 3600 };
   const rows = ['claude', 'codex', 'antigravity'].map((provider) => ({ provider, label: '', active: true, windows: { five_hour: window_, seven_day: window_ } }));
   const keys = [{ key: 'r', label: 'move to Claude' }, { key: '1', label: 'Claude' }, { key: 'd', label: 'details' }, { key: '?', label: 'support us' }];
@@ -138,7 +161,7 @@ test('the full panel lists every AI in a box of the asked size', async () => {
     const lines = box(rows, 'codex', cols, keys, 7).map((l) => l.replace(/\x1b\[[0-9;]*m/g, ''));
     assert.equal(lines.length, 7);
     for (const l of lines) assert.equal(l.length, cols - 1, `${cols}: ${l.length} ${l}`);
-    assert.match(lines[1], /▶ Codex/);
+    assert.match(lines[1], /[▶●] Codex/);
     for (const who of ['Claude', 'Antigravity']) assert.ok(lines.some((l) => l.includes(who)), who);
     assert.match(lines[5], /Ctrl\+\] then/);
   }

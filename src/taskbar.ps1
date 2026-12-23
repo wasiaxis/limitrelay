@@ -1,9 +1,11 @@
-# LimitRelay on the Windows taskbar: the figures sit beside the clock, and a click opens the same panel macOS has.
+# LimitRelay on the Windows taskbar: the figures sit beside the clock, and a click opens the drop-down.
 # Windows has no way to put words inside the taskbar, so a small window of our own is kept over it.
+# The drop-down follows src/menubar.js, the macOS one: change the two together.
 # ASCII only: Windows PowerShell reads a script without a byte order mark in the local code page.
-param([Parameter(Mandatory)][string]$Node, [Parameter(Mandatory)][string]$Cli, [switch]$Once, [string]$Png, [string]$View, [string]$Ready, [string]$Log)
-trap { if ($Log) { "$_`n$($_.ScriptStackTrace)" | Set-Content $Log }; exit 1 }
-Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Xaml
+param([Parameter(Mandatory)][string]$Node, [Parameter(Mandatory)][string]$Cli, [switch]$Once, [string]$Png, [string]$View, [string]$Show, [string]$Half, [string]$Layout, [int]$Tall, [string]$Fit, [string]$Ready, [string]$Log)
+$ErrorActionPreference = 'Stop'
+trap { if ($Log) { "$_`n$($_.ScriptStackTrace)" | Set-Content $Log } else { [Console]::Error.WriteLine("$_`n$($_.ScriptStackTrace)") }; exit 1 }
+Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Xaml, UIAutomationClient, UIAutomationTypes
 Add-Type -TypeDefinition @'
 using System; using System.Text; using System.Runtime.InteropServices;
 public static class LimitRelayWin {
@@ -12,6 +14,8 @@ public static class LimitRelayWin {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
+  [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr h, StringBuilder name, int max);
   [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int index);
   [DllImport("user32.dll")] public static extern int SetWindowLong(IntPtr h, int index, int value);
@@ -23,39 +27,86 @@ public static class LimitRelayWin {
 
 $script:v = $null
 $script:tab = 'desktop'
-$script:shownAt = [DateTime]::MinValue
+$script:pages = @()      # where we are in the drop-down, deepest last
+$script:targets = @()    # everything that can be chosen, in the order the keys walk it
+$script:current = -1     # the one that is lit
+$script:asked = $null
+$script:face = $null
+$script:scrolled = 0.0     # how far down the cards are, kept when new figures are drawn
+$script:who = $null         # who the usual login of a tool is; kept here only, never written down
+$script:whoText = ''
+$script:whoAsked = $null
+$script:whoAt = [DateTime]::MinValue
+$script:room = $null
+$script:roomAt = [DateTime]::MinValue
+$script:small = $false     # only the icon, when the taskbar is crowded
+$script:shown = ''
+$script:closedAt = [DateTime]::MinValue
+$script:peek = $false      # open because the pointer rests on the figures, not because of a click
+$script:awaySince = $null
+$MARGIN = 14               # around the drop-down, for its shadow
+
+# ---- colours ----
 
 function Get-Mode($name) { (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' -ErrorAction SilentlyContinue).$name }
 
-function Paint($r, $g, $b, $a = 255) { New-Object Windows.Media.SolidColorBrush ([Windows.Media.Color]::FromArgb($a, $r, $g, $b)) }
+function Paint($r, $g, $b, $a = 1) { New-Object Windows.Media.SolidColorBrush ([Windows.Media.Color]::FromArgb([byte][Math]::Round($a * 255), [byte]$r, [byte]$g, [byte]$b)) }
+function Tint($c, $a = 1) { Paint $c[0] $c[1] $c[2] $a }
+$CLEAR = Paint 0 0 0 0
+$WHITE = Paint 255 255 255
+
+# every colour for one theme; light has darker figures and labels, so that all of it reads on white
+function Get-Colours([bool]$dark) {
+  if ($dark) {
+    @{ dark = $true; back = (Paint 32 32 36); ink = (Paint 242 243 246); soft = (Paint 178 182 192); faint = (Paint 146 150 162)
+      tile = (Paint 255 255 255 0.07); edge = $CLEAR; track = (Paint 255 255 255 0.16); wash = (Paint 255 255 255 0.1); chip = (Paint 255 255 255 0.02)
+      ok = (Paint 58 208 118); warn = (Paint 250 168 40); crit = (Paint 255 98 98)
+      bar = @{ ok = (Paint 58 208 118); warn = (Paint 250 168 40); crit = (Paint 255 98 98) }; on = (Paint 58 208 118 0.16) }
+  } else {
+    @{ dark = $false; back = (Paint 244 246 251); ink = (Paint 17 20 28); soft = (Paint 66 72 88); faint = (Paint 96 103 120)
+      tile = $WHITE; edge = (Paint 30 45 90 0.11); track = (Paint 30 45 90 0.13); wash = (Paint 30 45 90 0.08); chip = (Paint 30 45 90 0.04)
+      ok = (Paint 10 128 66); warn = (Paint 168 94 0); crit = (Paint 200 30 40)
+      bar = @{ ok = (Paint 28 184 98); warn = (Paint 240 150 16); crit = (Paint 232 62 68) }; on = (Paint 28 184 98 0.16) }
+  }
+}
 
 function Set-Palette {
   $choice = if ($script:v) { $script:v.look.theme } else { 'system' }
-  $light = ($choice -eq 'light') -or (($choice -ne 'dark') -and ((Get-Mode 'AppsUseLightTheme') -ne 0))
-  $rgb = if ($script:v -and $script:v.look.rgb) { $script:v.look.rgb } else { @(30, 158, 98) }
-  $script:light = $light
-  $script:rgb = $rgb
-  if ($light) {
-    $script:P = @{ back = (Paint 246 247 249); tile = (Paint 255 255 255); edge = (Paint 222 225 231); ink = (Paint 24 27 34); soft = (Paint 72 78 92); faint = (Paint 108 114 128); track = (Paint 218 221 228); ok = (Paint 17 128 68); warn = (Paint 166 92 0); crit = (Paint 196 34 34) }
-  } else {
-    $script:P = @{ back = (Paint 28 28 31); tile = (Paint 42 42 46); edge = (Paint 58 58 64); ink = (Paint 242 243 246); soft = (Paint 170 174 184); faint = (Paint 128 132 144); track = (Paint 66 68 76); ok = (Paint 52 199 100); warn = (Paint 250 168 40); crit = (Paint 255 98 98) }
-  }
-  $script:P.accent = Paint $rgb[0] $rgb[1] $rgb[2]
-  $script:P.wash = Paint $rgb[0] $rgb[1] $rgb[2] 56
+  $script:C = Get-Colours (($choice -eq 'dark') -or (($choice -ne 'light') -and ((Get-Mode 'AppsUseLightTheme') -eq 0)))
+  $script:accent = if ($script:v -and $script:v.look.rgb) { @($script:v.look.rgb) } else { @(66, 133, 244) }
 }
 
-$brands = @{ claude = @(217, 119, 87); codex = @(16, 163, 127); antigravity = @(86, 120, 246); copilot = @(137, 87, 229); deepseek = @(77, 107, 254); opencode = @(96, 104, 122) }
-$marks = @{ claude = 'Cl'; codex = 'GP'; antigravity = 'Ag'; copilot = 'Cp'; deepseek = 'Ds'; opencode = 'Oc' }
+# a brand's colour as text or an icon: deeper on white
+function Tone($c) { if ($script:C.dark) { Tint $c } else { Paint ($c[0] * 0.7) ($c[1] * 0.7) ($c[2] * 0.7) } }
+
+$BRAND = @{ claude = @(217, 119, 87); codex = @(16, 163, 127); antigravity = @(86, 120, 246); copilot = @(137, 87, 229); deepseek = @(77, 107, 254); opencode = @(96, 104, 122) }
+$MARKS = @{ claude = 'Cl'; codex = 'GP'; antigravity = 'Ag'; copilot = 'Cp'; deepseek = 'Ds'; opencode = 'Oc' }
+$DOT = [string][char]0x00B7
+$RELOAD = [string][char]0x21BB
+
+# symbols from Windows' own font, by what they are for
+$ICON = @{ play = 0xE768; open = 0xE8A7; people = 0xE716; palette = 0xE790; gear = 0xE713; up = 0xE74A; warning = 0xE7BA; back = 0xE76B; more = 0xE76C; check = 0xE73E
+  power = 0xE7E8; refresh = 0xE72C; quit = 0xE711; eye = 0xE7B3; hidden = 0xED1A; dot = 0xEA3B; circle = 0xEA3A; done = 0xEC61; add = 0xECC8; pin = 0xE718; pencil = 0xE70F
+  trash = 0xE74D; terminal = 0xE756; desktop = 0xE7F4; figures = 0xE9D2; theme = 0xE793; accent = 0xE790; layout = 0xF0E2; order = 0xE8CB; links = 0xE71B; accounts = 0xE716
+  border = 0xE945; taskbar = 0xE75B; picture = 0xE91B; text = 0xE8D2; gauge = 0xEC4A; grid = 0xF0E2; undo = 0xE7A7; dropper = 0xEF3C
+  support = 0xEB52; star = 0xE735; site = 0xE774; whatsapp = 0xE8BD
+  tall = 0xE7F8; wide = 0xE7F4; compact = 0xE8FD; tiles = 0xF0E2; rings = 0xEA3A; mini = 0xE949 }
 
 # ---- small building blocks ----
 
 function Thick($l, $t = $l, $r = $l, $b = $t) { New-Object Windows.Thickness $l, $t, $r, $b }
 
-function Text($words, $size = 12, $brush = $script:P.ink, $weight = 'Normal') {
+function Text($words, $size = 12, $brush = $script:C.ink, $weight = 'Normal', $align = 'Left') {
   $t = New-Object Windows.Controls.TextBlock
   $t.Text = [string]$words; $t.FontSize = $size; $t.Foreground = $brush; $t.FontWeight = $weight
-  $t.TextTrimming = 'CharacterEllipsis'; $t.VerticalAlignment = 'Center'
+  $t.TextTrimming = 'CharacterEllipsis'; $t.VerticalAlignment = 'Center'; $t.TextAlignment = $align
   $t
+}
+
+function Symbol($name, $brush, $size = 15) {
+  $g = Text ([string][char]$script:ICON[$name]) $size $brush 'Normal' 'Center'
+  $g.FontFamily = New-Object Windows.Media.FontFamily 'Segoe Fluent Icons, Segoe MDL2 Assets'
+  $g
 }
 
 function Box($child, $fill, $radius = 10, $pad = 0) {
@@ -65,11 +116,18 @@ function Box($child, $fill, $radius = 10, $pad = 0) {
   $b
 }
 
+# the ground of a card: on light, white with a fine edge
+function Plate($child, $radius = 10) {
+  $b = Box $child $script:C.tile $radius
+  $b.BorderThickness = Thick 1; $b.BorderBrush = $script:C.edge
+  $b
+}
+
 function Stack($way = 'Vertical') { $s = New-Object Windows.Controls.StackPanel; $s.Orientation = $way; $s }
 
 function Even($columns) { $g = New-Object Windows.Controls.Primitives.UniformGrid; $g.Columns = [Math]::Max(1, $columns); $g }
 
-# a row: the named column takes what is left
+# a row: the '*' column takes what is left
 function Row($widths, $children) {
   $g = New-Object Windows.Controls.Grid
   for ($n = 0; $n -lt $widths.Count; $n++) {
@@ -81,31 +139,21 @@ function Row($widths, $children) {
   $g
 }
 
-# whatever can be chosen: a hand, a light under the pointer, and Enter or Space from the keyboard
-function Press($box, $what, $hover = $script:P.wash) {
-  $box.Cursor = [Windows.Input.Cursors]::Hand
-  $box.Focusable = $true
-  $box.Tag = @{ what = $what; fill = $box.Background; hover = $hover }
-  $box.Add_MouseEnter({ param($s) $s.Background = $s.Tag.hover })
-  $box.Add_MouseLeave({ param($s) $s.Background = $s.Tag.fill })
-  $box.Add_GotKeyboardFocus({ param($s) $s.Background = $s.Tag.hover })
-  $box.Add_LostKeyboardFocus({ param($s) $s.Background = $s.Tag.fill })
-  $box.Add_MouseLeftButtonUp({ param($s, $e) $e.Handled = $true; Invoke-Choice $s.Tag.what $s })
-  $box.Add_KeyDown({ param($s, $e) if ($e.Key -eq 'Return' -or $e.Key -eq 'Space') { $e.Handled = $true; Invoke-Choice $s.Tag.what $s } })
-  $box
+function Separator {
+  $line = Box $null $script:C.track 0
+  $line.Height = 1; $line.Margin = Thick 16 5 16 6
+  $line
 }
 
-function Badge($provider, $name, $size = 22) {
-  $c = $brands[$provider]; if (-not $c) { $c = @(120, 120, 130) }
-  $mark = $marks[$provider]; if (-not $mark) { $mark = ([string]$name).Substring(0, 2) }
-  $t = Text $mark ($size * 0.48) (Paint 255 255 255) 'Bold'
-  $t.HorizontalAlignment = 'Center'
-  $b = Box $t (Paint $c[0] $c[1] $c[2]) ($size * 0.28)
-  $b.Width = $size; $b.Height = $size
+function Badge($provider, $name, $size = 20) {
+  $c = $BRAND[[string]$provider]; if (-not $c) { $c = @(120, 120, 130) }
+  $mark = $MARKS[[string]$provider]; if (-not $mark) { $mark = ([string]$name + '  ').Substring(0, 2) }
+  $b = Box (Text $mark ($size * 0.52) $WHITE 'SemiBold' 'Center') (Tint $c) ($size * 0.28)
+  $b.Width = $size; $b.Height = $size; $b.VerticalAlignment = 'Center'
   $b
 }
 
-function Meter($left, $level, $high = 6) {
+function Meter($left, $brush, $high = 6, $track = $script:C.track) {
   $g = New-Object Windows.Controls.Grid
   $g.Height = $high; $g.VerticalAlignment = 'Center'
   $full = [Math]::Max(0, [Math]::Min(100, [double]$left))
@@ -114,60 +162,760 @@ function Meter($left, $level, $high = 6) {
     $c.Width = New-Object Windows.GridLength $part, 'Star'
     $g.ColumnDefinitions.Add($c)
   }
-  $back = Box $null $script:P.track ($high / 2)
-  [Windows.Controls.Grid]::SetColumnSpan($back, 2); [void]$g.Children.Add($back)
-  if ($full -gt 0) { [void]$g.Children.Add((Box $null $script:P[$level] ($high / 2))) }
+  $under = Box $null $track ($high / 2)
+  [Windows.Controls.Grid]::SetColumnSpan($under, 2); [void]$g.Children.Add($under)
+  if ($full -gt 0) { $over = Box $null $brush ($high / 2); $over.MinWidth = $high; [void]$g.Children.Add($over) }
   $g
 }
 
-# a dial with the figure in the middle
-function Dial($left, $level, $size = 56, $line = 6) {
+# a circle that is filled as far as there is room left
+function Ring($left, $brush, $radius, $line, $words = '', $size = 13) {
+  $side = 2 * $radius + $line
   $g = New-Object Windows.Controls.Grid
-  $g.Width = $size; $g.Height = $size
-  $back = New-Object Windows.Shapes.Ellipse
-  $back.Stroke = $script:P.track; $back.StrokeThickness = $line
-  [void]$g.Children.Add($back)
-  $to = [Math]::Max(0, [Math]::Min(99.9, [double]$left)) * 3.6 * [Math]::PI / 180
+  $g.Width = $side; $g.Height = $side
+  $under = New-Object Windows.Shapes.Ellipse
+  $under.Stroke = $script:C.track; $under.StrokeThickness = $line
+  [void]$g.Children.Add($under)
   if ($left -gt 0) {
-    $r = ($size - $line) / 2; $mid = $size / 2
+    $to = [Math]::Min(359.9, [double]$left * 3.6) * [Math]::PI / 180
+    $mid = $side / 2
     $figure = New-Object Windows.Media.PathFigure
-    $figure.StartPoint = New-Object Windows.Point $mid, ($mid - $r)
+    $figure.StartPoint = New-Object Windows.Point $mid, ($mid - $radius)
     $arc = New-Object Windows.Media.ArcSegment
-    $arc.Point = New-Object Windows.Point ($mid + $r * [Math]::Sin($to)), ($mid - $r * [Math]::Cos($to))
-    $arc.Size = New-Object Windows.Size $r, $r
+    $arc.Point = New-Object Windows.Point ($mid + $radius * [Math]::Sin($to)), ($mid - $radius * [Math]::Cos($to))
+    $arc.Size = New-Object Windows.Size $radius, $radius
     $arc.IsLargeArc = $to -gt [Math]::PI
     $arc.SweepDirection = 'Clockwise'
     $figure.Segments.Add($arc)
     $geometry = New-Object Windows.Media.PathGeometry
     $geometry.Figures.Add($figure)
     $path = New-Object Windows.Shapes.Path
-    $path.Data = $geometry; $path.Stroke = $script:P[$level]; $path.StrokeThickness = $line
+    $path.Data = $geometry; $path.Stroke = $brush; $path.StrokeThickness = $line
     $path.StrokeStartLineCap = 'Round'; $path.StrokeEndLineCap = 'Round'
     [void]$g.Children.Add($path)
   }
-  $t = Text $(if ($null -eq $left) { '-' } else { [string]$left }) ($size * 0.27) $script:P.ink 'Bold'
-  $t.HorizontalAlignment = 'Center'
-  [void]$g.Children.Add($t)
+  if ($words) { [void]$g.Children.Add((Text $words $size $script:C.ink 'SemiBold' 'Center')) }
   $g
 }
 
-# ---- what is chosen ----
+# ---- one highlight, moved by the mouse or the keys ----
 
-function Invoke-Node($words) { Start-Process -FilePath $Node -ArgumentList "`"$Cli`" $words" -WindowStyle Hidden }
-function Invoke-Terminal($words) { Start-Process powershell -ArgumentList '-NoExit', '-Command', "& '$Node' '$Cli' $words" }
+function Target($box, $run, $key = '', $line = $null, $hover = $null) {
+  if (-not $line) { $line = $CLEAR }
+  if (-not $hover) { $hover = Tint $script:accent 0.24 }
+  $box.BorderThickness = Thick 1; $box.BorderBrush = $line
+  $box.Cursor = [Windows.Input.Cursors]::Hand
+  $box.Tag = $script:targets.Count
+  $script:targets += @{ box = $box; run = $run; key = $key; fill = $box.Background; hover = $hover; line = $line }
+  $box.Add_MouseEnter({ param($s) Set-Light $s.Tag })
+  $box.Add_MouseLeave({ Set-Light -1 })
+  $box.Add_MouseLeftButtonUp({ param($s, $e) $e.Handled = $true; Invoke-Choice $script:targets[$s.Tag].run })
+  $box
+}
 
-function Invoke-Choice($what, $from) {
-  switch ($what[0]) {
-    'tab' { $script:tab = $what[1]; Show-Content }
-    'visit' { $script:panel.Hide(); Start-Process $what[1] }
-    'behind' { $script:panel.Hide(); Invoke-Node "widget $($what[1])" }
-    'terminal' { $script:panel.Hide(); Invoke-Terminal $what[1] }
-    'use' { Invoke-Node "use $($what[1])"; Request-View }
-    'settings' { $script:menu.PlacementTarget = $from; $script:menu.IsOpen = $true }
-    'refresh' { Request-View }
-    'login' { Invoke-Node "widget $(if ($script:v.atLogin) { 'logout' } else { 'login' })"; Request-View }
+function Set-Light([int]$at) {
+  $n = $script:targets.Count
+  $script:current = if ($at -lt 0 -or -not $n) { -1 } else { $at % $n }
+  for ($i = 0; $i -lt $n; $i++) {
+    $t = $script:targets[$i]
+    $t.box.Background = if ($i -eq $script:current) { $t.hover } else { $t.fill }
+    $t.box.BorderBrush = if ($i -eq $script:current) { Tint $script:accent } else { $t.line }
+  }
+}
+
+# ---- doing what was chosen ----
+
+function Quote($words) { "'" + ([string]$words).Replace("'", "''") + "'" }
+
+function Start-Node($words, [switch]$Read) {
+  $start = New-Object Diagnostics.ProcessStartInfo $Node, "`"$Cli`" $words"
+  $start.UseShellExecute = $false; $start.CreateNoWindow = $true
+  if ($Read) { $start.RedirectStandardOutput = $true; $start.StandardOutputEncoding = [Text.Encoding]::UTF8 }
+  [Diagnostics.Process]::Start($start)
+}
+# for a choice that has to be saved before the figures are read again
+function Wait-Node($words) { [void](Start-Node $words).WaitForExit(20000) }
+
+function Hide-Panel {
+  if (-not $script:panel.IsVisible) { return }
+  $script:closedAt = [DateTime]::Now
+  $script:panel.Hide()
+  $script:panel.Content = $null # nothing keeps moving in a window out of sight
+}
+
+function Invoke-Choice($run) {
+  $kind = $run[0]; $value = $run[1]
+  switch ($kind) {
+    'tab' { $script:tab = $value; $script:scrolled = 0; $script:current = -1; Show-Content }
+    # nothing is lit on arriving: the same place in another list is another action
+    'page' { $script:pages += , $value; $script:current = -1; Show-Content }
+    'back' { $script:pages = @($script:pages | Select-Object -SkipLast 1); $script:current = -1; Show-Content }
+    'visit' { Hide-Panel; Start-Process $value }
+    'terminal' { Hide-Panel; Start-Process powershell -ArgumentList '-NoExit', '-Command', "& $(Quote $Node) $(Quote $Cli) $value" }
+    'behind' { Hide-Panel; [void](Start-Node "widget $value") }
+    'set' {
+      $key, $choice = $value
+      # theme, colour, layout and links are drawn from here, so they change before anything is read again
+      $script:v.look.$key = $choice
+      $script:scrolled = 0
+      if ($key -eq 'accent') { $script:v.look.rgb = $script:v.accents.$choice }
+      Show-Content
+      Show-Pill
+      $script:pill.UpdateLayout()
+      Move-Pill
+      Wait-Node "widget $key `"$choice`""
+      $script:stamp = Get-Stamp
+      Request-View -Again
+    }
+    'shows' { Wait-Node "widget shows `"$value`""; Request-View -Again }
+    'card' { Wait-Node "widget card `"$value`""; Request-View -Again }
+    'reset' { Wait-Node 'widget reset'; Request-View -Again }
+    'use' { Wait-Node "use $value"; Request-View -Again }
+    # `widget login` also starts a widget, which answers that one is already running
+    'login' { Wait-Node "widget $(if ($script:v.atLogin) { 'logout' } else { 'login' })"; Request-View -Again }
+    'refresh' { Request-View -Again }
     'quit' { $script:pill.Close(); $script:panel.Close(); $script:app.Shutdown() }
   }
+}
+
+# ---- the usage cards ----
+
+function Soonest($i) { @($i.windows | Where-Object { $_.left -eq $i.left })[0].resets }
+
+# a whole card, with a line for each limit
+function New-Card($i) {
+  $inside = Stack
+  $name = Stack 'Horizontal'
+  $name.Margin = Thick 8 0 6 0
+  [void]$name.Children.Add((Text $i.name 13 $script:C.ink 'SemiBold'))
+  # an old figure says how old, so that it is not taken for now
+  if ($i.old) { $old = Text $i.old 10 $script:C.faint; $old.Margin = Thick 6 1 0 0; [void]$name.Children.Add($old) }
+  [void]$inside.Children.Add((Row @('auto', '*', 'auto') @((Badge $i.provider $i.name), $name, (Text "$($i.left)%" 17 $script:C[$i.level] 'SemiBold'))))
+  foreach ($w in @($i.windows | Where-Object { $_ })) {
+    $note = if ($w.out) { Text "out in $($w.out)" 10 $script:C.warn 'SemiBold' 'Right' } else { Text $(if ($w.resets) { "$RELOAD $($w.resets)" }) 10 $script:C.soft 'Normal' 'Right' }
+    $meter = Meter $w.left $script:C.bar[$w.level]
+    $meter.Margin = Thick 0 0 8 0
+    $line = Row @('50', '*', '34', '74') @((Text $w.tag 10 $script:C.soft), $meter, (Text "$($w.left)%" 10 $script:C.ink 'Medium'), $note)
+    $line.Margin = Thick 28 0 0 0; $line.Height = 18
+    [void]$inside.Children.Add($line)
+  }
+  $box = Plate $inside
+  $box.Padding = Thick 9 6 9 5; $box.Margin = Thick 8 3 8 3
+  $box
+}
+
+# one line for an AI, for the compact layout
+function New-Line($i) {
+  $name = Text $i.name 12 $script:C.ink 'SemiBold'
+  $name.Margin = Thick 8 0 8 0
+  $meter = Meter $i.left $script:C.bar[$i.level]
+  $meter.Margin = Thick 0 0 8 0
+  $box = Plate (Row @('auto', '*', '78', '40') @((Badge $i.provider $i.name 18), $name, $meter, (Text "$($i.left)%" 13 $script:C[$i.level] 'SemiBold' 'Right'))) 9
+  $box.Padding = Thick 7 0 8 0; $box.Margin = Thick 8 2 8 2; $box.Height = 30
+  $box
+}
+
+# half a width: a big number with its bar
+function New-Stat($i) {
+  $name = Text $i.name 11 $script:C.ink 'SemiBold'
+  $name.Margin = Thick 6 0 0 0
+  $inside = Stack
+  [void]$inside.Children.Add((Row @('auto', '*') @((Badge $i.provider $i.name 18), $name)))
+  $reset = Soonest $i
+  [void]$inside.Children.Add((Row @('*', 'auto') @((Text "$($i.left)%" 22 $script:C[$i.level] 'SemiBold'), (Text $(if ($reset) { "$RELOAD $reset" }) 10 $script:C.soft))))
+  [void]$inside.Children.Add((Meter $i.left $script:C.bar[$i.level]))
+  $box = Plate $inside 11
+  $box.Padding = Thick 8 7 8 8; $box.Margin = Thick 3; $box.Width = 156; $box.Height = 78
+  $box
+}
+
+# half a width: a dial
+function New-Dial($i) {
+  $inside = Stack
+  $ring = Ring $i.left $script:C.bar[$i.level] 30 7 "$($i.left)%" 15
+  $ring.Margin = Thick 0 6 0 5
+  [void]$inside.Children.Add($ring)
+  [void]$inside.Children.Add((Text $i.name 11 $script:C.ink 'SemiBold' 'Center'))
+  $reset = Soonest $i
+  [void]$inside.Children.Add((Text $(if ($reset) { "$RELOAD $reset" } else { ' ' }) 10 $script:C.soft 'Normal' 'Center'))
+  $box = Plate $inside 11
+  $box.Margin = Thick 3; $box.Width = 156; $box.Height = 122
+  $box
+}
+
+# ---- accounts: desktop windows or terminal logins ----
+
+# the email, '' when nobody is signed in, or nothing when the tool does not say
+function Get-Who($tool, $name) { if ($name -eq 'main' -and $script:who) { $script:who.$tool } }
+
+# what an account is called: the name it was given, else its email's first part; '' when neither is known
+function Get-Called($tool, $name) {
+  $given = @($tool.labels)[[Array]::IndexOf(@($tool.names), $name)]
+  if ($given) { return $given }
+  $mail = Get-Who $tool.tool $name
+  if ($mail) { $mail.Split('@')[0] } elseif ($name -ne 'main') { $name } else { '' }
+}
+
+# what renames, signs in and out or removes an account that Claude and Codex keep in the terminal
+function Get-Changes($tool, $name) {
+  $id = "$tool $name"
+  @{ title = "Rename$([char]0x2026)"; icon = 'pencil'; run = @('behind', "change $id rename") }
+  @{ title = "Sign in again$([char]0x2026)"; icon = 'refresh'; run = @('behind', "change $id signin") }
+  if ($name -eq 'main') { @{ title = "Sign out$([char]0x2026)"; icon = 'quit'; run = @('behind', "change $id signout") } }
+  else { @{ title = "Remove$([char]0x2026)"; icon = 'trash'; run = @('behind', "change $id remove") } }
+}
+
+function Get-Lists {
+  $desktop = @(foreach ($a in @($script:v.desktop | Where-Object { $_ })) {
+    @{ id = $a.id; title = $a.title; chips = @(foreach ($one in @($a.profiles)) { @{ words = $one.label; on = [bool]$one.open; faded = (-not $one.open -and -not $one.ready); mark = $(if ($one.open) { 0x25CF } elseif ($one.ready) { 0x2713 } else { 0x25CB }); run = @('page', @('app', $a.id, $one.name)) } }) }
+  })
+  $terminal = @(foreach ($a in @($script:v.accounts | Where-Object { $_ })) {
+    $names = @($a.names); $labels = @($a.labels)
+    @{ id = $a.tool; title = $(if ($a.tool -eq 'codex') { 'ChatGPT' } else { 'Claude' }); chips = @(for ($n = 0; $n -lt $names.Count; $n++) { @{ words = $labels[$n]; on = $names[$n] -eq $a.selected; mark = $(if ($names[$n] -eq $a.selected) { 0x25CF } else { 0 }); run = @('page', @('account', $a.tool, $names[$n])) } }) }
+  })
+  $terminal += @(foreach ($tool in @($script:v.profiles | Where-Object { $_ })) {
+    @{ id = $tool.tool; title = $tool.title; chips = @(foreach ($n in @($tool.names)) { $mail = Get-Who $tool.tool $n; $called = Get-Called $tool $n; @{ words = $(if ($mail -eq '') { 'sign in' } elseif ($called) { $called } else { 'usual' }); on = $false; mark = 0; run = @('page', @('profile', $tool.tool, $n, $tool.title)) } }) }
+  })
+  @{ desktop = $desktop; terminal = $terminal }
+}
+
+# two halves of one pill, across the whole drop-down
+function New-Switcher($tabs, $shownTab) {
+  $row = Even $tabs.Count
+  foreach ($k in $tabs) {
+    $on = $k -eq $shownTab
+    $t = Text $(if ($k -eq 'desktop') { 'Desktop apps' } else { 'Terminal' }) 11.5 $(if ($on) { $script:C.ink } else { $script:C.soft }) $(if ($on) { 'SemiBold' } else { 'Medium' }) 'Center'
+    $half = Box $t $(if ($on) { Tint $script:accent 0.28 } else { $CLEAR }) 12
+    $half.Height = 24
+    [void]$row.Children.Add((Target $half @('tab', $k)))
+  }
+  $all = Box $row $script:C.wash 14 2
+  $all.Margin = Thick 8 0 8 6
+  $all
+}
+
+function New-Accounts($list, $shownTab, $width, $rowHigh) {
+  $inside = Stack
+  $title = Text $(if ($shownTab -eq 'desktop') { 'Desktop apps' } else { 'Terminal accounts' }) 11 $script:C.faint 'SemiBold'
+  $manage = Box (Text "Manage  $([char]0x203A)" 11 $script:C.soft 'Medium' 'Center') $CLEAR 11
+  $manage.Width = 72; $manage.Height = 22
+  # the way to everything else about these accounts
+  [void]$inside.Children.Add((Row @('*', 'auto') @($title, (Target $manage @('page', @($shownTab))))))
+  $from = 104
+  $room = $width - 18 - 16 - $from
+  $most = ($list | ForEach-Object { $_.chips.Count } | Measure-Object -Maximum).Maximum
+  $columns = [int][Math]::Min([Math]::Max(2, $most), [Math]::Max(2, [Math]::Floor($room / 96)))
+  foreach ($a in $list) {
+    $chips = @($a.chips)
+    if ($chips.Count -gt $columns) { $chips = @($chips | Select-Object -First ($columns - 1)) + @{ words = "+$($a.chips.Count - $columns + 1) more"; run = @('page', @($shownTab)) } }
+    $grid = Even $columns
+    foreach ($c in $chips) {
+      $mark = if ($c.mark) { "$([char]$c.mark) " } else { '' }
+      $t = Text "$mark$($c.words)" 11 $(if ($c.on) { $script:C.ok } elseif ($c.faded) { $script:C.faint } else { $script:C.ink }) $(if ($c.on) { 'SemiBold' } else { 'Medium' }) 'Center'
+      $chip = Box $t $(if ($c.on) { $script:C.on } else { $script:C.chip }) 13
+      $chip.Height = 26; $chip.Margin = Thick 0 0 4 0; $chip.Padding = Thick 4 0 4 0
+      [void]$grid.Children.Add((Target $chip $c.run '' $(if ($c.on) { $script:C.bar.ok } else { $script:C.track })))
+    }
+    $name = Text $a.title 12 $script:C.ink 'SemiBold'
+    $name.Margin = Thick 6 0 0 0
+    $line = Row @('20', ($from - 20), '*') @((Badge $a.id $a.title), $name, $grid)
+    $line.Height = $rowHigh
+    [void]$inside.Children.Add($line)
+  }
+  $legend = Text $(if ($shownTab -eq 'desktop') { "$([char]0x25CF) open    $([char]0x2713) signed in    $([char]0x25CB) not yet" } else { "$([char]0x25CF) used for new windows    click for options" }) 10 $script:C.faint
+  $legend.Margin = Thick 0 4 0 0
+  [void]$inside.Children.Add($legend)
+  $box = Plate $inside
+  $box.Padding = Thick 9 7 9 7; $box.Margin = Thick 8 2 8 0
+  $box
+}
+
+# ---- the pages behind a row. Each draws itself from the latest figures, so a change shows where it was made ----
+
+function Capital($words) { if ($words) { $words.Substring(0, 1).ToUpper() + $words.Substring(1) } }
+function App-Name($a) { if ($a.tool -eq 'codex') { "ChatGPT $DOT Codex" } else { $a.name } }
+
+$SETTINGS = @(@('figures', 'Figures show'), @('theme', 'Theme'), @('accent', 'Colour'), @('layout', 'Layout'), @('order', 'Card order'), @('links', 'Links row'), @('accounts', 'Accounts shown'), @('border', 'Moving border'))
+$BESIDE = @(@('icon', 'Icon', 'picture'), @('text', 'Text', 'text'), @('place', 'Position', 'taskbar'))
+
+# a page is @(name, more...); what comes back is its title and its rows
+function Get-Page($where) {
+  $v = $script:v
+  $name = $where[0]
+  switch ($name) {
+    'settings' {
+      @{ title = 'Settings'; rows = @(
+          @{ title = 'Start at login'; icon = 'power'; on = [bool]$v.atLogin; run = @('login') }
+          @{ title = 'Refresh now'; icon = 'refresh'; run = @('refresh') }
+          @{ title = 'Quit LimitRelay'; icon = 'quit'; run = @('quit') }) }
+    }
+    'choice' {
+      $key = $where[1]
+      $rows = @(foreach ($c in @($v.choices.$key)) {
+          @{ title = (Capital $c); on = $v.look.$key -eq $c; run = @('set', @($key, $c)); icon = $(if ($key -eq 'accent') { 'dot' } elseif ($key -eq 'layout') { $c }); tint = $(if ($key -eq 'accent') { @($v.accents.$c) }) }
+        })
+      if ($key -eq 'accent') {
+        $rows += if (@($v.choices.accent) -contains $v.look.accent) { @{ title = "Custom colour code$([char]0x2026)"; icon = 'dropper'; run = @('behind', 'color') } }
+        else { @{ title = "Custom:  $($v.look.accent)"; icon = 'dot'; tint = @($v.look.rgb); on = $true; run = @('behind', 'color') } }
+      }
+      @{ title = $where[2]; rows = $rows }
+    }
+    'cards' { @{ title = 'Which cards show'; rows = @(foreach ($c in @($v.cards | Where-Object { $_ })) { @{ title = $c.name; icon = $(if ($c.shown) { 'eye' } else { 'hidden' }); on = [bool]$c.shown; run = @('card', $c.id) } }) } }
+    'figure' {
+      $all = @(@('in use', 'The chat in use'), @('lowest', 'Least room'), @('highest', 'Most room')) + @(foreach ($c in @($v.cards | Where-Object { $_ })) { , @($c.id, $c.name) })
+      @{ title = 'Whose figure'; rows = @(foreach ($f in $all) { @{ title = $f[1]; on = $v.look.shows -eq $f[0]; run = @('shows', $f[0]) } }) }
+    }
+    'bar' {
+      $rows = @(foreach ($s in $BESIDE) { @{ title = "$($s[1]):  $(Capital $v.look.($s[0]))"; icon = $s[2]; more = $true; run = @('page', @('choice', $s[0], $s[1])) } })
+      $rows += @{ title = 'Whose figure'; icon = 'gauge'; more = $true; run = @('page', @('figure')) }
+      @{ title = 'Taskbar item'; rows = $rows }
+    }
+    'customize' {
+      $rows = @(foreach ($s in $SETTINGS) { @{ title = "$($s[1]):  $(Capital $v.look.($s[0]))"; icon = $s[0]; more = $true; run = @('page', @('choice', $s[0], $s[1])) } })
+      $rows += @{ title = 'Taskbar item'; icon = 'taskbar'; more = $true; run = @('page', @('bar')) }
+      $rows += @{ title = 'Which cards show'; icon = 'grid'; more = $true; run = @('page', @('cards')) }
+      $rows += @{ title = 'Put everything back'; icon = 'undo'; run = @('reset') }
+      @{ title = 'Customize'; rows = $rows }
+    }
+    'everyone' {
+      $rows = @()
+      if (@($v.accounts | Where-Object { $_ }).Count) { $rows += @{ title = 'Terminal'; icon = 'terminal'; more = $true; sub = 'Claude, ChatGPT and others on the command line'; run = @('page', @('terminal')) } }
+      if (@($v.desktop | Where-Object { $_ }).Count) { $rows += @{ title = 'Desktop apps'; icon = 'desktop'; more = $true; sub = 'The Claude, ChatGPT and Antigravity windows'; run = @('page', @('desktop')) } }
+      @{ title = 'Accounts'; rows = $rows }
+    }
+    'desktop' {
+      $rows = @(foreach ($a in @($v.desktop | Where-Object { $_ })) {
+          @{ head = $a.title }
+          foreach ($one in @($a.profiles)) {
+            $said = if ($one.open) { 'Open now' } elseif ($one.ready) { 'Signed in' } else { 'Not signed in yet' }
+            @{ title = $one.label; icon = $(if ($one.open) { 'dot' } else { 'circle' }); tint = $(if ($one.open) { @(46, 184, 98) }); more = $true; run = @('page', @('app', $a.id, $one.name)); sub = (@($said, $one.email) | Where-Object { $_ }) -join "  $DOT  " }
+          }
+        })
+      if (@($v.desktop | Where-Object { $_.extra }).Count) { $rows += @{ head = ' ' }; $rows += @{ title = "Add an account$([char]0x2026)"; icon = 'add'; run = @('behind', 'apps') } }
+      @{ title = 'Desktop apps'; rows = $rows }
+    }
+    'terminal' {
+      $rows = @(foreach ($a in @($v.accounts | Where-Object { $_ })) {
+          @{ head = (App-Name $a) }
+          $names = @($a.names); $labels = @($a.labels); $emails = @($a.emails)
+          for ($n = 0; $n -lt $names.Count; $n++) {
+            $used = $names[$n] -eq $a.selected
+            @{ title = $labels[$n]; icon = $(if ($used) { 'done' } else { 'circle' }); tint = $(if ($used) { @(46, 184, 98) }); more = $true; run = @('page', @('account', $a.tool, $names[$n])); sub = (@($(if ($used) { 'In use' }), $(if ($emails[$n]) { $emails[$n] } else { 'Click to manage' })) | Where-Object { $_ }) -join "  $DOT  " }
+          }
+          @{ title = "Add a $(App-Name $a) account$([char]0x2026)"; icon = 'add'; run = @('behind', "add $($a.tool)") }
+        })
+      $rows += @(foreach ($tool in @($v.profiles | Where-Object { $_ })) {
+          @{ head = $tool.title }
+          foreach ($n in @($tool.names)) { $mail = Get-Who $tool.tool $n; $called = Get-Called $tool $n; @{ title = $(if ($called) { $called } else { 'Your usual login' }); sub = $(if ($mail) { $mail } elseif ($mail -eq '') { 'Not signed in yet' }); icon = 'circle'; more = $true; run = @('page', @('profile', $tool.tool, $n, $tool.title)) } }
+          if ($tool.more -eq $false) { @{ title = "Sign in with another account$([char]0x2026)"; icon = 'add'; run = @('behind', "profile $($tool.tool) main switch") } }
+          else { @{ title = "Add $(if ($tool.title -match '^[aeiou]') { 'an' } else { 'a' }) $($tool.title) account$([char]0x2026)"; icon = 'add'; run = @('behind', "profile $($tool.tool) - add") } }
+        })
+      @{ title = 'Terminal accounts'; rows = $rows }
+    }
+    'app' {
+      $a = @($v.desktop | Where-Object { $_.id -eq $where[1] })[0]
+      $one = @($a.profiles | Where-Object { $_.name -eq $where[2] })[0]
+      $id = "$($where[1]) $($where[2])"
+      $rows = @(@{ title = $(if ($one.ready -or $one.open) { 'Open its window' } else { "Open its window and sign in$([char]0x2026)" }); icon = 'open'; run = @('behind', "app $id") })
+      # an account shared with the terminal is renamed and signed in there, for both
+      if ($a.tool) { $rows += @(Get-Changes $a.tool $where[2]) }
+      else { $rows += @{ title = "Rename$([char]0x2026)"; icon = 'pencil'; run = @('behind', "app $id rename") } }
+      # its terminal tool can sign in and out for the app as well: they share one sign-in
+      if (-not $a.tool -and $where[2] -eq 'main' -and @($v.profiles | Where-Object { $_.tool -eq $a.id }).Count) {
+        $rows += @{ title = "Sign in with another account$([char]0x2026)"; icon = 'people'; run = @('behind', "profile $($a.id) main switch") }
+        $rows += @{ title = "Sign out$([char]0x2026)"; icon = 'quit'; run = @('behind', "profile $($a.id) main logout") }
+      }
+      if (-not $a.tool -and $where[2] -ne 'main') {
+        $rows += @{ title = "Remove$([char]0x2026)"; icon = 'trash'; run = @('behind', "app $id remove") }
+      }
+      $rows += @{ title = "Add another account$([char]0x2026)"; icon = 'add'; run = @('behind', $(if ($a.tool) { "add $($a.tool)" } else { 'apps' })) }
+      @{ title = "$($a.title) $DOT $($one.label)"; rows = $rows }
+    }
+    'profile' {
+      $mail = Get-Who $where[1] $where[2]
+      $tool = @($v.profiles | Where-Object { $_.tool -eq $where[1] })[0]
+      $single = $tool.more -eq $false
+      $called = Get-Called $tool $where[2]
+      $id = "$($where[1]) $($where[2])"
+      $rows = @(
+        @{ title = 'Open a window with it'; icon = 'open'; run = @('behind', "profile $id open") }
+        $(if ($single -and $mail) { @{ title = "Sign in with another account$([char]0x2026)"; icon = 'people'; run = @('behind', "profile $id switch") } }
+          else { @{ title = "Sign in$([char]0x2026)"; icon = 'refresh'; run = @('behind', "profile $id login") } }))
+      # the only account there can be is the one every window uses
+      if ($single -and $mail) { $rows = @($rows[0], @{ title = 'Used for new windows and all projects'; icon = 'done'; on = $true; run = @('back') }) + @($rows | Select-Object -Skip 1) }
+      $rows += @{ title = "Rename$([char]0x2026)"; icon = 'pencil'; run = @('behind', "profile $id rename") }
+      if ($single -and $mail) { $rows += @{ title = "Sign out$([char]0x2026)"; icon = 'quit'; run = @('behind', "profile $id logout") } }
+      if ($where[2] -ne 'main') { $rows += @{ title = "Remove$([char]0x2026)"; icon = 'trash'; run = @('behind', "profile $id remove") } }
+      @{ title = "$($where[3]) $DOT $(if ($called) { $called } else { 'your usual login' })"; rows = $rows }
+    }
+    'account' {
+      $a = @($v.accounts | Where-Object { $_.tool -eq $where[1] })[0]
+      $id = "$($where[1]) $($where[2])" # tool and account names hold only letters, digits, - and _
+      @{ title = "$(App-Name $a) $DOT $(@($a.labels)[[Array]::IndexOf(@($a.names), $where[2])])"; rows = @(
+          @{ title = "Open a window with it$([char]0x2026)"; icon = 'open'; run = @('behind', "open $id") }
+          @{ title = 'Use for new windows'; icon = 'done'; on = $a.selected -eq $where[2]; run = @('use', $id) }
+          @{ title = "Always use for a project$([char]0x2026)"; icon = 'pin'; run = @('behind', "pin $id") }
+          Get-Changes $where[1] $where[2]) }
+    }
+  }
+}
+
+function New-Page($where, $width) {
+  $shape = Get-Page $where
+  $all = Stack
+  $title = Text $shape.title 16 $script:C.ink 'SemiBold'
+  $title.Margin = Thick 18 8 18 4
+  [void]$all.Children.Add($title)
+  [void]$all.Children.Add((Separator))
+  $rows = @(@{ title = 'Back'; icon = 'back'; run = @('back') }) + @($shape.rows)
+  $per = if ($width -gt 340) { 2 } else { 1 }
+  $each = [Math]::Floor(($width - 16) / $per)
+  $flow = New-Object Windows.Controls.WrapPanel
+  $flow.Margin = Thick 8 0 8 0; $flow.Width = $each * $per
+  foreach ($r in $rows) {
+    if ($r.head) { # a section's name, not something to press
+      $head = Text $r.head 11 $script:C.faint 'SemiBold'
+      $head.Margin = Thick 9 4 9 2; $head.Width = $each * $per - 18
+      [void]$flow.Children.Add($head)
+      continue
+    }
+    $glyph = if ($r.icon) { Symbol $r.icon $(if ($r.tint) { Tint $r.tint } else { Tint $script:accent }) 14 }
+    $words = Stack
+    $words.VerticalAlignment = 'Center'
+    [void]$words.Children.Add((Text $r.title 13))
+    if ($r.sub) { [void]$words.Children.Add((Text $r.sub 11 $script:C.faint)) }
+    $end = if ($r.on) { Symbol 'check' (Tint $script:accent) 12 } elseif ($r.more) { Symbol 'more' $script:C.faint 10 }
+    $box = Box (Row @('34', '*', '26') @($glyph, $words, $end)) $CLEAR 7
+    $box.Width = $each; $box.Height = $(if ($r.sub) { 40 } else { 29 }); $box.Margin = Thick 0 0 0 1
+    [void]$flow.Children.Add((Target $box $r.run))
+  }
+  [void]$all.Children.Add($flow)
+  $all
+}
+
+# ---- the drop-down ----
+
+function New-Button($symbol, $words, $run, $key) {
+  $s = Stack
+  $s.VerticalAlignment = 'Center'
+  [void]$s.Children.Add((Symbol $symbol (Tint $script:accent) 15))
+  $t = Text $words 10 $script:C.ink 'Medium' 'Center'
+  $t.Margin = Thick 0 3 0 0
+  [void]$s.Children.Add($t)
+  $b = Box $s $script:C.tile 8
+  $b.Height = 44; $b.Margin = Thick 2 0 2 0
+  Target $b $run $key $script:C.edge
+}
+
+# `tight` rises when the drop-down would not fit the screen: first smaller links and rows, then one-line cards
+# $tight: slimmer rows and links. $cap: how high the cards may be; what is over scrolls, so that the layout
+# somebody chose is the one they see, on a small screen too
+function New-Main($tallest, $tight, $cap) {
+  $v = $script:v
+  $layout = if ($v) { [string]$v.look.layout } else { 'tall' }
+  $mini = $layout -eq 'mini'
+  $compact = $mini -or $layout -eq 'compact'
+  $halves = if ($layout -in 'tiles', 'rings') { $layout } else { '' }
+  # desktop or terminal, one at a time: the switch decides both the usage cards and the accounts shown
+  $lists = Get-Lists
+  $tabs = @('desktop', 'terminal' | Where-Object { @($lists[$_]).Count })
+  $shownTab = if ($tabs -contains $script:tab) { $script:tab } else { $tabs[0] }
+  $rowHigh = if ($tight) { 30 } else { 34 }
+  # Copilot and DeepSeek have no desktop app, so they belong to the terminal only
+  $apps = @($v.desktop | Where-Object { $_ } | ForEach-Object { $_.id })
+  $every = @($v.items | Where-Object { $_ })
+  $items = @(if ($shownTab -eq 'desktop') { $every | Where-Object { $_.id.Split('|')[0] -in $apps } } else { $every })
+  # how it is arranged comes from every card and the longer list, so that switching never changes the width
+  $half = if ($layout -eq 'rings') { 128 } else { 84 }
+  $longest = if ($tabs.Count) { ($tabs | ForEach-Object { @($lists[$_]).Count } | Measure-Object -Maximum).Maximum } else { 0 }
+  $shortRoom = $tallest - 260 - $(if ($tabs.Count) { 102 + $longest * $rowHigh } else { 0 })
+  $across = if ($halves -and [Math]::Ceiling($every.Count / 2) * $half -gt $shortRoom) { 4 } else { 2 }
+  $columns = if ($halves) { 1 } elseif ($layout -eq 'wide') { [Math]::Min($(if ($every.Count -gt 6) { 3 } else { 2 }), [Math]::Max(1, $every.Count)) } else { 1 }
+  $width = if ($halves) { 16 + 162 * $across } else { 340 * $columns }
+
+  $page = Stack
+  $left = if ($v) { $v.left } else { $null }
+  $level = if ($v) { $v.level } else { 'ok' }
+  $ring = Ring $left $script:C.bar[$level] 19 5 $(if ($null -eq $left) { [string][char]0x2013 } else { "$left" }) 13
+  $ring.Margin = Thick 13 0 11 0
+  $head = Stack
+  $head.VerticalAlignment = 'Center'; $head.Margin = Thick 0 0 16 0
+  $direction = Text $(if ($v.look.figures -eq 'used') { 'used' } else { 'room left' }) 10 $script:C.faint
+  [void]$head.Children.Add((Row @('*', 'auto') @((Text 'LimitRelay' 16 $script:C.ink 'SemiBold'), $direction)))
+  [void]$head.Children.Add((Text $(if (-not $v) { "Reading your limits$([char]0x2026)" } elseif ($v.summary) { $v.summary } else { 'Waiting for the first reading' }) 11 $script:C.soft))
+  $top = Row @('auto', '*') @($ring, $head)
+  $top.Height = 62
+  [void]$page.Children.Add($top)
+
+  if ($tabs.Count -gt 1) { [void]$page.Children.Add((New-Switcher $tabs $shownTab)) }
+
+  $make = { param($i) if ($halves -eq 'tiles') { New-Stat $i } elseif ($halves -eq 'rings') { New-Dial $i } elseif ($compact) { New-Line $i } else { New-Card $i } }
+  if ($halves) {
+    $grid = New-Object Windows.Controls.WrapPanel
+    $grid.Width = 162 * $across; $grid.Margin = Thick 8 0 8 0
+    foreach ($i in $items) { $card = & $make $i; if ($i.other) { $card.Opacity = 0.55 }; [void]$grid.Children.Add($card) }
+  } else {
+    # each card goes into the column that is shortest so far
+    $grid = Even $columns
+    $piles = @(for ($n = 0; $n -lt $columns; $n++) { $s = Stack; [void]$grid.Children.Add($s); $s })
+    $ends = @(0) * $columns
+    foreach ($i in $items) {
+      $at = [Array]::IndexOf($ends, ($ends | Measure-Object -Minimum).Minimum -as [int])
+      $card = & $make $i
+      if ($i.other) { $card.Opacity = 0.55 }
+      [void]$piles[$at].Children.Add($card)
+      $ends[$at] += $(if ($compact) { 34 } else { 36 + @($i.windows).Count * 18 })
+    }
+  }
+  $script:cards = $grid
+  [void]$page.Children.Add($(if ($cap) { New-Scroller $grid $cap } else { $grid }))
+  [void]$page.Children.Add((Separator))
+  if ($shownTab) {
+    [void]$page.Children.Add((New-Accounts @($lists[$shownTab]) $shownTab $width $rowHigh))
+    [void]$page.Children.Add((Separator))
+  }
+
+  # anything that needs saying is a line of its own above the buttons
+  foreach ($trouble in @($v.problems | Where-Object { $_ })) {
+    $box = Box (Row @('34', '*') @((Symbol 'warning' $script:C.crit 14), (Text "$($trouble.name): $($trouble.text)" 12))) $CLEAR 7
+    $box.Height = 29; $box.Margin = Thick 8 0 8 2
+    [void]$page.Children.Add((Target $box @('visit', $trouble.url)))
+  }
+  $buttons = @()
+  if ($v.update) { $buttons += , @('up', 'Update', @('terminal', 'update'), 'u') }
+  if ($v.best) { $buttons += , @('play', 'Start', @('terminal', 'go'), 's') }
+  $buttons += , @('open', 'Open', @('terminal', ''), 'o')
+  if (@($v.accounts | Where-Object { $_ }).Count -or $apps.Count) { $buttons += , @('people', 'Accounts', @('page', @('everyone')), 'm') }
+  $buttons += , @('palette', 'Style', @('page', @('customize')), ',')
+  $buttons += , @('gear', 'Settings', @('page', @('settings')), '')
+  $row = Even $buttons.Count
+  $row.Margin = Thick 8 0 8 4
+  foreach ($b in $buttons) { [void]$row.Children.Add((New-Button $b[0] $b[1] $b[2] $b[3])) }
+  [void]$page.Children.Add($row)
+
+  if ($v -and -not $mini -and $v.look.links -eq 'shown') {
+    [void]$page.Children.Add((Separator))
+    $links = Even 4
+    $links.Margin = Thick 8 0 8 4
+    $n = 0
+    foreach ($l in @(@('support', 'Support', @(235, 72, 140)), @('star', 'Star', @(240, 180, 30)), @('site', $v.owner, @(70, 140, 250)), @('whatsapp', 'WhatsApp', @(37, 190, 100)))) {
+      $n++
+      $word = Text $l[1] 10.5 (Tone $l[2]) 'Medium' 'Center'
+      # tight: one slim line instead of four tiles
+      $inside = if ($tight) { $word } else { $s = Stack; $s.VerticalAlignment = 'Center'; [void]$s.Children.Add((Symbol $l[0] (Tone $l[2]) 16)); $word.Margin = Thick 0 3 0 0; [void]$s.Children.Add($word); $s }
+      $b = Box $inside $script:C.tile 8
+      $b.Height = $(if ($tight) { 24 } else { 48 }); $b.Margin = Thick 3 0 3 0
+      [void]$links.Children.Add((Target $b @('visit', $v.links.($l[0])) "$n" $script:C.edge (Tint $l[2] 0.24)))
+    }
+    [void]$page.Children.Add($links)
+  }
+  if ($v.credit) {
+    $foot = Text $v.credit 10 $script:C.faint 'Normal' 'Center'
+    $foot.Margin = Thick 0 2 0 8
+    [void]$page.Children.Add($foot)
+  }
+  $page.Width = $width
+  $page
+}
+
+# the wheel moves it; a thin line at the side says that there is more
+function New-Scroller($inside, $high) {
+  $total = Get-Height $inside
+  $scroll = New-Object Windows.Controls.ScrollViewer
+  $scroll.VerticalScrollBarVisibility = 'Hidden'; $scroll.Focusable = $false
+  $scroll.Height = $high; $scroll.Content = $inside
+  $line = Box $null $script:C.faint 1.5
+  $line.Width = 3; $line.HorizontalAlignment = 'Right'; $line.VerticalAlignment = 'Top'; $line.IsHitTestVisible = $false
+  $line.Height = [Math]::Max(16, $high * $high / $total)
+  $line.Margin = Thick 0 0 2 0
+  $scroll.Tag = @{ line = $line; ratio = ($high - $line.Height) / [Math]::Max(1, $total - $high) }
+  $scroll.Add_ScrollChanged({ param($s, $e)
+      if ($e.VerticalChange -eq 0) { return }
+      $script:scrolled = $s.VerticalOffset
+      $s.Tag.line.Margin = Thick 0 ($s.VerticalOffset * $s.Tag.ratio) 2 0
+    })
+  $scroll.ScrollToVerticalOffset($script:scrolled)
+  $all = New-Object Windows.Controls.Grid
+  [void]$all.Children.Add($scroll); [void]$all.Children.Add($line)
+  $all
+}
+
+function Get-Height($element) {
+  $element.Measure((New-Object Windows.Size ([double]::PositiveInfinity), ([double]::PositiveInfinity)))
+  $element.DesiredSize.Height
+}
+
+function Get-Wide($element) { [void](Get-Height $element); $element.DesiredSize.Width }
+
+# the drop-down as one element: the main view, or the page we are on
+function New-Content {
+  Set-Palette
+  $tallest = $(if ($Tall) { $Tall } else { [Windows.SystemParameters]::WorkArea.Height }) - 2 * $MARGIN
+  $cap = 0
+  foreach ($tight in 0, 1, 1) {
+    $script:targets = @(); $script:current = -1
+    $body = New-Main $tallest $tight $cap
+    $over = (Get-Height $body) - ($tallest - 4)
+    if ($over -le 0) { break }
+    if ($tight) { $cap = [Math]::Max(90, [Math]::Floor($script:cards.DesiredSize.Height - $over)) }
+  }
+  # a page behind a row is as wide as the drop-down it came from, so nothing jumps sideways
+  if ($script:pages.Count) {
+    $width = $body.Width
+    $script:targets = @(); $script:current = -1
+    $body = New-Page $script:pages[-1] $width
+    $body.Width = $width
+    $body.Margin = Thick 0 0 0 8
+  }
+  $scroll = New-Object Windows.Controls.ScrollViewer
+  $scroll.VerticalScrollBarVisibility = 'Auto'; $scroll.Focusable = $false
+  $scroll.MaxHeight = $tallest - 2
+  $scroll.Content = $body
+
+  # solid, not see-through: what is behind must not decide whether its words can be read
+  $card = Box $scroll $script:C.back 14
+  $card.BorderThickness = Thick 1; $card.BorderBrush = $script:C.track
+  $shade = Box $null $script:C.back 14
+  $shadow = New-Object Windows.Media.Effects.DropShadowEffect
+  $shadow.BlurRadius = 18; $shadow.ShadowDepth = 4; $shadow.Direction = 270; $shadow.Opacity = 0.32
+  $shade.Effect = $shadow
+  $all = New-Object Windows.Controls.Grid
+  $all.Margin = Thick $MARGIN
+  [void]$all.Children.Add($shade)
+  [void]$all.Children.Add($card)
+  $all
+}
+
+# ---- life on the edge of the drop-down ----
+
+# relay: a light running round, as a baton does. code: marching dashes. pulse: breathing in the colour of the figure shown
+function Add-Edge($all) {
+  $style = if ($script:v) { [string]$script:v.look.border } else { 'none' }
+  if ($style -eq 'none' -or -not $style -or -not [Windows.SystemParameters]::ClientAreaAnimation) { return }
+  $all.UpdateLayout()
+  $width = $all.ActualWidth; $height = $all.ActualHeight
+  $line = 2.5; $radius = 13
+  if ($width -lt 40 -or $height -lt 40) { return }
+  # the way round, measured in the width of the line, which is how dashes are counted
+  $round = (2 * ($width - $line + $height - $line) - (8 - 2 * [Math]::PI) * $radius) / $line
+  $edge = {
+    param($brush, $opacity)
+    $r = New-Object Windows.Shapes.Rectangle
+    $r.RadiusX = $radius; $r.RadiusY = $radius; $r.StrokeThickness = $line; $r.Stroke = $brush; $r.Opacity = $opacity
+    $r.IsHitTestVisible = $false
+    [void]$all.Children.Add($r)
+    $r
+  }
+  $move = {
+    param($element, $property, $from, $to, $seconds, $back)
+    $a = New-Object Windows.Media.Animation.DoubleAnimation $from, $to, ([Windows.Duration][TimeSpan]::FromSeconds($seconds))
+    $a.RepeatBehavior = [Windows.Media.Animation.RepeatBehavior]::Forever
+    $a.AutoReverse = [bool]$back
+    [Windows.Media.Animation.Timeline]::SetDesiredFrameRate($a, 30)
+    $element.BeginAnimation($property, $a)
+  }
+  if ($style -eq 'pulse') {
+    $r = & $edge $script:C.bar[$script:v.level] 1
+    & $move $r ([Windows.UIElement]::OpacityProperty) 0.1 1 1.6 $true
+  } elseif ($style -eq 'code') {
+    $dash = $round / 36
+    $r = & $edge (Tint $script:accent) 0.85
+    $r.StrokeDashArray = [Windows.Media.DoubleCollection][double[]]@($dash, $dash)
+    & $move $r ([Windows.Shapes.Shape]::StrokeDashOffsetProperty) 0 (2 * $dash) 1 $false
+  } else {
+    # short and long dashes with their heads together: bright at the front, fading behind
+    foreach ($k in 1..6) {
+      $length = $round * $k / 18
+      $r = & $edge (Tint $script:accent) 0.3
+      $r.StrokeDashArray = [Windows.Media.DoubleCollection][double[]]@($length, ($round - $length))
+      & $move $r ([Windows.Shapes.Shape]::StrokeDashOffsetProperty) $length ($length - $round) 5 $false
+    }
+  }
+}
+
+# ---- the figures on the taskbar, as chosen: an icon, words, or both ----
+
+# -Slim is the icon alone: a ring with its figure, for a taskbar with little room
+function New-Pill([switch]$Slim) {
+  Set-Palette
+  # its colours follow the taskbar, which Windows sets apart from the colour of apps
+  $dark = (Get-Mode 'SystemUsesLightTheme') -ne 1
+  $t = Get-Colours $dark
+  $track = if ($dark) { Paint 255 255 255 0.25 } else { Paint 0 0 0 0.2 }
+  $v = $script:v
+  $row = Stack 'Horizontal'
+  $limits = @(if ($v -and $v.bar) { $v.bar.limits | Where-Object { $_ } })
+  $kind = if ($v) { [string]$v.look.icon } else { 'ring' }
+  $words = if ($v) { [string]$v.look.text } else { 'none' }
+  $left = if ($v) { $v.left } else { $null }
+  $percent = if ($null -eq $left) { [string][char]0x2013 } else { "$left%" }
+  $bars = $kind -eq 'bars' -and $limits.Count
+  $tight = @($limits | Where-Object { $_.left -eq $left })[0]
+  $said = switch ($words) {
+    'none' { '' }
+    'limit and percent' { if ($tight) { "$($tight.short) $percent" } else { $percent } }
+    'both limits' { if ($limits.Count) { ($limits | ForEach-Object { "$($_.short) $($_.left)%" }) -join " $DOT " } else { $percent } }
+    'name and percent' { "$(if ($v.bar) { $v.bar.name } else { 'LimitRelay' }) $percent" }
+    default { $percent }
+  }
+  if ($Slim) {
+    $said = ''
+    $script:C = $t
+    $figure = if ($null -eq $left) { [string][char]0x2013 } else { [string]$left }
+    [void]$row.Children.Add((Ring $left $t.bar[$(if ($v) { $v.level } else { 'ok' })] 12 3 $figure 9.5))
+    Set-Palette
+  } elseif ($bars) {
+    # the meters already carry the figures: only a name is worth adding
+    $said = if ($words -eq 'name and percent') { $v.bar.name } else { '' }
+    [void]$row.Children.Add((Badge $v.bar.provider $v.bar.name 22))
+    $pile = Stack
+    $pile.VerticalAlignment = 'Center'; $pile.Margin = Thick 6 0 0 0
+    foreach ($w in ($limits | Select-Object -First 2)) {
+      $short = Text $w.short 9.5 $t.soft 'SemiBold' 'Center'
+      $meter = Meter $w.left $t.bar[$w.level] 4 $track
+      $meter.Margin = Thick 3 1 3 0
+      $line = Row @('18', '34', '22') @($short, $meter, (Text "$($w.left)" 10.5 $t.ink 'SemiBold' 'Right'))
+      $line.Height = 14
+      [void]$pile.Children.Add($line)
+    }
+    [void]$row.Children.Add($pile)
+  } else {
+    $mark = if ($v -and $v.bar) { $MARKS[[string]$v.bar.provider] } else { '' }
+    # a figure with no owner reads as whichever AI one has in mind
+    if ($said -and $kind -ne 'badge' -and $words -ne 'name and percent' -and $mark) { $said = "$mark $said" }
+    $level = if ($v) { $v.level } else { 'ok' }
+    $script:C = $t # the ring's ground is the taskbar's, not the drop-down's
+    $picture = switch ($kind) {
+      'battery' {
+        $g = Stack 'Horizontal'
+        $body = Box (Meter $left $t.bar[$level] 8 $CLEAR) $track 3 2
+        $body.Width = 22; $body.Height = 12
+        $nub = Box $null $track 1
+        $nub.Width = 2; $nub.Height = 4
+        [void]$g.Children.Add($body); [void]$g.Children.Add($nub)
+        $g
+      }
+      'badge' { Badge $(if ($v.bar) { $v.bar.provider }) $(if ($v.bar) { $v.bar.name } else { [string][char]0x25C6 }) 20 }
+      'dot' { $d = Box $null $t[$level] 5; $d.Width = 10; $d.Height = 10; $d }
+      'none' { if (-not $said) { Ring $left $t.bar[$level] 7 3 } }
+      default { Ring $left $t.bar[$level] 7 3 }
+    }
+    Set-Palette
+    if ($picture) { $picture.VerticalAlignment = 'Center'; [void]$row.Children.Add($picture) }
+  }
+  if (-not $v -and -not $Slim) { $said = 'LimitRelay' }
+  if ($said) {
+    $label = Text $said 12 $t.ink 'SemiBold'
+    if ($row.Children.Count) { $label.Margin = Thick 6 0 0 0 }
+    [void]$row.Children.Add($label)
+  }
+  if ($v -and $v.update -and -not $Slim) { $up = Text ([string][char]0x2B06) 12 $t.ok 'Bold'; $up.Margin = Thick 7 0 0 0; [void]$row.Children.Add($up) }
+  # all but invisible, not fully: a see-through window takes no clicks
+  $b = Box $row (Paint 128 128 128 0.004) 6
+  $side = if ($Slim) { 4 } else { 8 }
+  $b.Padding = Thick $side 0 $side 0; $b.Height = 36
+  $b.Tag = @{ fill = $b.Background; hover = (Paint 128 128 128 0.19) }
+  $b
 }
 
 function Set-Menu {
@@ -175,283 +923,111 @@ function Set-Menu {
   $rows = @()
   if ($script:v -and $script:v.update) { $rows += , @("Update to $($script:v.update)", @('terminal', 'update')) }
   $rows += , @('Refresh', @('refresh'))
-  $rows += , @($(if ($script:v.atLogin) { 'Stop starting at login' } else { 'Start at login' }), @('login'))
-  $rows += , @('Terminal accounts...', @('behind', 'manage'))
-  if ($script:v.desktop) { $rows += , @('Desktop apps...', @('behind', 'apps')) }
-  $rows += , @('Customize...', @('behind', 'customize'))
+  if ($script:v) { $rows += , @($(if ($script:v.atLogin) { 'Stop starting at login' } else { 'Start at login' }), @('login')) }
   $rows += , @('Quit', @('quit'))
   foreach ($r in $rows) {
     $item = New-Object Windows.Controls.MenuItem
     $item.Header = $r[0]; $item.Tag = $r[1]
-    $item.Add_Click({ param($s) Invoke-Choice $s.Tag $s })
+    $item.Add_Click({ param($s) Invoke-Choice $s.Tag })
     [void]$script:menu.Items.Add($item)
   }
 }
 
-# ---- the usage cards ----
-
-function Card($i, $layout) {
-  if ($layout -in 'compact', 'mini') {
-    $meter = Meter $i.left $i.level
-    $meter.Margin = Thick 8 0 8 0
-    $figure = Text "$($i.left)%" 13 $script:P[$i.level] 'Bold'
-    $figure.HorizontalAlignment = 'Right'
-    $name = Text $i.name 12 $script:P.ink 'SemiBold'
-    $name.Margin = Thick 8 0 0 0
-    $inside = Row @('auto', '*', '70', '46') @((Badge $i.provider $i.name 18), $name, $meter, $figure)
-  } elseif ($layout -in 'tiles', 'rings') {
-    $inside = Stack
-    $reset = @($i.windows | Where-Object { $_.left -eq $i.left })[0].resets
-    if ($layout -eq 'rings') {
-      [void]$inside.Children.Add((Dial $i.left $i.level 64 7))
-      $name = Text $i.name 11 $script:P.ink 'SemiBold'
-      $name.HorizontalAlignment = 'Center'; $name.Margin = Thick 0 6 0 0
-      [void]$inside.Children.Add($name)
-    } else {
-      $name = Text $i.name 12 $script:P.ink 'SemiBold'
-      $name.Margin = Thick 8 0 0 0
-      [void]$inside.Children.Add((Row @('auto', '*') @((Badge $i.provider $i.name 20), $name)))
-      [void]$inside.Children.Add((Row @('*', 'auto') @((Text "$($i.left)%" 22 $script:P[$i.level] 'Bold'), (Text $reset 10 $script:P.faint))))
-      [void]$inside.Children.Add((Meter $i.left $i.level))
-    }
-  } else {
-    $inside = Stack
-    $name = Text $i.name 13 $script:P.ink 'SemiBold'
-    $name.Margin = Thick 8 0 6 0
-    [void]$inside.Children.Add((Row @('auto', '*', 'auto') @((Badge $i.provider $i.name), $name, (Text "$($i.left)%" 18 $script:P[$i.level] 'Bold'))))
-    foreach ($w in @($i.windows)) {
-      $note = if ($w.out) { Text "out in $($w.out)" 10 $script:P.warn 'SemiBold' } else { Text $w.resets 10 $script:P.faint }
-      $note.HorizontalAlignment = 'Right'
-      $meter = Meter $w.left $w.level
-      $meter.Margin = Thick 0 0 8 0
-      $line = Row @('54', '*', '40', '74') @((Text $w.tag 11 $script:P.soft), $meter, (Text "$($w.left)%" 11 $script:P.ink 'SemiBold'), $note)
-      $line.Margin = Thick 30 5 0 0
-      [void]$inside.Children.Add($line)
-    }
-  }
-  $box = Box $inside $script:P.tile 10 8
-  $box.Margin = Thick 3; $box.BorderThickness = Thick 1; $box.BorderBrush = $script:P.edge
-  if ($i.old) { $box.ToolTip = "read $($i.old)" }
-  $box
-}
-
-# ---- accounts: desktop windows or terminal logins ----
-
-function Get-Lists {
-  $desktop = @(foreach ($a in @($script:v.desktop | Where-Object { $_ })) {
-    @{ id = $a.id; title = $a.title; chips = @(foreach ($p in @($a.profiles)) { @{ words = $p.label; on = [bool]$p.open; mark = $(if ($p.open) { 0x25CF } elseif ($p.ready) { 0x2713 } else { 0x25CB }); run = @('behind', "app $($a.id) $($p.name)") } }) }
-  })
-  $terminal = @(foreach ($a in @($script:v.accounts | Where-Object { $_ })) {
-    $names = @($a.names); $labels = @($a.labels)
-    @{ id = $a.tool; title = $(if ($a.tool -eq 'codex') { 'ChatGPT' } else { 'Claude' }); chips = @(for ($n = 0; $n -lt $names.Count; $n++) { @{ words = $labels[$n]; on = $names[$n] -eq $a.selected; mark = $(if ($names[$n] -eq $a.selected) { 0x25CF } else { 0 }); run = @('use', "$($a.tool) $($names[$n])") } }) }
-  })
-  $terminal += @(foreach ($p in @($script:v.profiles | Where-Object { $_ })) {
-    @{ id = $p.tool; title = $p.title; chips = @(foreach ($n in @($p.names)) { @{ words = $(if ($n -eq 'main') { 'usual' } else { $n }); on = $false; mark = 0; run = @('behind', "profile $($p.tool) $n open") } }) }
-  })
-  @{ desktop = $desktop; terminal = $terminal }
-}
-
-function Switcher($tabs) {
-  $row = Even $tabs.Count
-  foreach ($k in $tabs) {
-    $on = $k -eq $script:tab
-    $t = Text $(if ($k -eq 'desktop') { 'Desktop apps' } else { 'Terminal' }) 12 $(if ($on) { $script:P.ink } else { $script:P.soft }) $(if ($on) { 'SemiBold' } else { 'Normal' })
-    $t.HorizontalAlignment = 'Center'
-    $half = Box $t $(if ($on) { $script:P.wash } else { Paint 0 0 0 0 }) 12 4
-    [void]$row.Children.Add((Press $half @('tab', $k)))
-  }
-  $all = Box $row $script:P.track 14 2
-  $all.Margin = Thick 3 6 3 6
-  $all
-}
-
-function Accounts-Card($list) {
-  $inside = Stack
-  $title = Text $(if ($script:tab -eq 'desktop') { 'Desktop apps' } else { 'Terminal accounts' }) 11 $script:P.faint 'SemiBold'
-  $manage = Box (Text 'Manage  >' 11 $script:P.soft 'SemiBold') (Paint 0 0 0 0) 8 4
-  [void]$inside.Children.Add((Row @('*', 'auto') @($title, (Press $manage @('behind', $(if ($script:tab -eq 'desktop') { 'apps' } else { 'manage' }))))))
-  foreach ($a in $list) {
-    $chips = Even ([Math]::Max(2, [Math]::Min(3, $a.chips.Count)))
-    foreach ($c in $a.chips) {
-      $mark = if ($c.mark) { "$([char]$c.mark) " } else { '' }
-      $t = Text "$mark$($c.words)" 11 $(if ($c.on) { $script:P.accent } else { $script:P.ink }) 'SemiBold'
-      $t.HorizontalAlignment = 'Center'
-      $chip = Box $t $(if ($c.on) { $script:P.wash } else { $script:P.back }) 13 5
-      $chip.Margin = Thick 3; $chip.BorderThickness = Thick 1
-      $chip.BorderBrush = if ($c.on) { $script:P.accent } else { $script:P.edge }
-      [void]$chips.Children.Add((Press $chip $c.run))
-    }
-    $name = Text $a.title 12 $script:P.ink 'SemiBold'
-    $name.Margin = Thick 8 0 0 0
-    [void]$inside.Children.Add((Row @('auto', '84', '*') @((Badge $a.id $a.title 20), $name, $chips)))
-  }
-  $legend = if ($script:tab -eq 'desktop') { "$([char]0x25CF) open    $([char]0x2713) signed in    $([char]0x25CB) not yet" } else { "$([char]0x25CF) used for new windows    click to switch or open" }
-  $l = Text $legend 10 $script:P.faint
-  $l.Margin = Thick 2 6 0 0
-  [void]$inside.Children.Add($l)
-  $box = Box $inside $script:P.tile 12 10
-  $box.Margin = Thick 3 6 3 3; $box.BorderThickness = Thick 1; $box.BorderBrush = $script:P.edge
-  $box
-}
-
-# ---- buttons with an icon from Windows' own symbol font ----
-
-function Tile($code, $words, $colour, $what) {
-  $s = Stack
-  $g = Text ([string][char]$code) 16 $colour
-  $g.FontFamily = New-Object Windows.Media.FontFamily 'Segoe MDL2 Assets'
-  $g.HorizontalAlignment = 'Center'
-  $t = Text $words 11 $script:P.ink 'SemiBold'
-  $t.HorizontalAlignment = 'Center'; $t.Margin = Thick 0 4 0 0
-  [void]$s.Children.Add($g); [void]$s.Children.Add($t)
-  $b = Box $s $script:P.tile 10 8
-  $b.Margin = Thick 3; $b.BorderThickness = Thick 1; $b.BorderBrush = $script:P.edge
-  Press $b $what
-}
-
-# ---- the panel ----
-
-function New-Content {
-  Set-Palette
-  Set-Menu
-  $v = $script:v
-  $all = @($v.items | Where-Object { $_ })
-  $layout = if ($v) { [string]$v.look.layout } else { 'tall' }
-  $lists = Get-Lists
-  $tabs = @('desktop', 'terminal' | Where-Object { @($lists[$_]).Count })
-  if ($tabs.Count -and $script:tab -notin $tabs) { $script:tab = $tabs[0] }
-  # Copilot and DeepSeek have no desktop app, so they belong to the terminal only
-  $apps = @($v.desktop | ForEach-Object { $_.id })
-  $items = if ($tabs.Count -and $script:tab -eq 'desktop') { @($all | Where-Object { $_.id.Split('|')[0] -in $apps }) } else { $all }
-  $halves = $layout -in 'tiles', 'rings'
-  $columns = if ($halves) { 2 } elseif ($layout -eq 'wide' -or ($layout -ne 'mini' -and $all.Count -gt 6)) { 2 } else { 1 }
-  $wide = if ($halves) { 360 } else { 360 * $columns }
-
-  $page = Stack
-  $page.Width = $wide
-
-  $head = Stack
-  [void]$head.Children.Add((Text 'LimitRelay' 17 $script:P.ink 'Bold'))
-  $summary = Text $(if ($v) { $v.summary } else { 'Reading your limits...' }) 11 $script:P.soft
-  [void]$head.Children.Add($summary)
-  $head.Margin = Thick 10 0 8 0; $head.VerticalAlignment = 'Center'
-  $dir = Text $(if ($v.look.figures -eq 'left') { 'left' } else { 'used' }) 11 $script:P.faint
-  $dir.VerticalAlignment = 'Top'
-  $top = Row @('auto', '*', 'auto') @((Dial $v.left $(if ($v) { $v.level } else { 'ok' }) 48 5), $head, $dir)
-  $top.Margin = Thick 4 2 4 4
-  [void]$page.Children.Add($top)
-
-  if ($v.update) {
-    $u = Box (Text "Update to $($v.update)" 12 $script:P.ok 'Bold') $script:P.tile 10 8
-    $u.Margin = Thick 3
-    [void]$page.Children.Add((Press $u @('terminal', 'update')))
-  }
-  foreach ($p in @($v.problems | Where-Object { $_ })) {
-    $b = Box (Text "$($p.name): $($p.text)" 11 $script:P.crit 'SemiBold') $script:P.tile 10 8
-    $b.Margin = Thick 3
-    [void]$page.Children.Add((Press $b @('visit', $p.url)))
-  }
-  if ($tabs.Count -gt 1) { [void]$page.Children.Add((Switcher $tabs)) }
-
-  $cards = Even $columns
-  foreach ($i in $items) { $c = Card $i $layout; $c.VerticalAlignment = 'Top'; [void]$cards.Children.Add($c) }
-  [void]$page.Children.Add($cards)
-  if ($tabs.Count) { [void]$page.Children.Add((Accounts-Card @($lists[$script:tab]))) }
-
-  $actions = @()
-  if ($v.best) { $actions += , @(0xE768, 'Start', @('terminal', 'go')) }
-  $actions += , @(0xE8A7, 'Open', @('terminal', ''))
-  $actions += , @(0xE716, 'Accounts', @('behind', $(if ($script:tab -eq 'desktop' -and $v.desktop) { 'apps' } else { 'manage' })))
-  $actions += , @(0xE790, 'Style', @('behind', 'customize'))
-  $actions += , @(0xE713, 'Settings', @('settings'))
-  $row = Even $actions.Count
-  foreach ($a in $actions) { [void]$row.Children.Add((Tile $a[0] $a[1] $script:P.accent $a[2])) }
-  $row.Margin = Thick 0 6 0 0
-  [void]$page.Children.Add($row)
-
-  if ($v.look.links -eq 'shown' -and $layout -ne 'mini') {
-    $links = Even 4
-    [void]$links.Children.Add((Tile 0xEB52 'Support' (Paint 235 72 140) @('visit', $v.links.support)))
-    [void]$links.Children.Add((Tile 0xE735 'Star' (Paint 214 150 0) @('visit', $v.links.star)))
-    [void]$links.Children.Add((Tile 0xE774 $v.owner (Paint 40 110 225) @('visit', $v.links.site)))
-    [void]$links.Children.Add((Tile 0xE8BD 'WhatsApp' (Paint 30 160 85) @('visit', $v.links.whatsapp)))
-    [void]$page.Children.Add($links)
-  }
-  if ($v.credit) {
-    $foot = Text $v.credit 10 $script:P.faint
-    $foot.HorizontalAlignment = 'Center'; $foot.Margin = Thick 0 6 0 0
-    [void]$page.Children.Add($foot)
-  }
-
-  $scroll = New-Object Windows.Controls.ScrollViewer
-  $scroll.VerticalScrollBarVisibility = 'Auto'
-  $scroll.MaxHeight = [Windows.SystemParameters]::WorkArea.Height - 40
-  $scroll.Content = $page
-  $card = Box $scroll $script:P.back 14 10
-  $card.BorderThickness = Thick 1; $card.BorderBrush = $script:P.edge
-  $script:count = $items.Count
-  $card
-}
-
-# ---- the figures on the taskbar ----
-
-function New-Pill {
-  Set-Palette
-  # its words follow the taskbar's own colour, which Windows sets apart from the colour of apps
-  $dark = (Get-Mode 'SystemUsesLightTheme') -ne 1
-  $ink = if ($dark) { Paint 255 255 255 } else { Paint 20 22 28 }
-  $level = if ($dark) { @{ ok = (Paint 74 222 128); warn = (Paint 251 191 36); crit = (Paint 255 112 112) } } else { @{ ok = (Paint 17 128 68); warn = (Paint 166 92 0); crit = (Paint 196 34 34) } }
-  $v = $script:v
-  $row = Stack 'Horizontal'
-  if ($v -and $v.bar) { [void]$row.Children.Add((Badge $v.bar.provider $v.bar.name 20)) }
-  $limits = @(if ($v -and $v.bar) { $v.bar.limits })
-  if (-not $limits.Count) {
-    $t = Text 'LimitRelay' 12 $ink 'SemiBold'
-    $t.Margin = Thick 6 0 0 0
-    [void]$row.Children.Add($t)
-  }
-  foreach ($w in ($limits | Select-Object -First 2)) {
-    $s = Stack
-    $s.Margin = Thick 8 0 0 0; $s.VerticalAlignment = 'Center'
-    $words = Stack 'Horizontal'
-    [void]$words.Children.Add((Text "$($w.short) " 11 $ink))
-    [void]$words.Children.Add((Text "$($w.left)%" 12 $level[$w.level] 'Bold'))
-    [void]$s.Children.Add($words)
-    $m = Meter $w.left $w.level 3
-    $m.Margin = Thick 0 1 0 0
-    [void]$s.Children.Add($m)
-    [void]$row.Children.Add($s)
-  }
-  if ($v -and $v.update) { $u = Text ([string][char]0x2B06) 12 $level.ok 'Bold'; $u.Margin = Thick 8 0 0 0; [void]$row.Children.Add($u) }
-  # all but invisible, not fully: a see-through window takes no clicks
-  $b = Box $row (Paint 128 128 128 1) 6 8
-  $b.Height = 36
-  $b.Tag = @{ fill = $b.Background; hover = (Paint 128 128 128 48) }
-  $b
-}
-
+# one element takes the clicks for as long as the widget runs, and only what is drawn in it changes:
+# a click that lands while new figures are being drawn is not lost
 function Show-Pill {
-  $b = New-Pill
-  $b.Cursor = [Windows.Input.Cursors]::Hand
-  $b.Add_MouseEnter({ param($s) $s.Background = $s.Tag.hover })
-  $b.Add_MouseLeave({ param($s) $s.Background = $s.Tag.fill })
-  $b.Add_MouseLeftButtonUp({ Switch-Panel })
-  $b.Add_MouseRightButtonUp({ param($s) $script:menu.PlacementTarget = $s; $script:menu.IsOpen = $true })
-  $script:pill.Content = $b
-  if ($script:v) { $script:pill.ToolTip = $script:v.title }
+  if (-not $script:face) {
+    $script:face = New-Pill
+    $script:face.Child = $null
+    $script:face.Cursor = [Windows.Input.Cursors]::Hand
+    $script:face.Add_MouseEnter({ param($s) $s.Background = $s.Tag.hover; $script:rest.Start() })
+    $script:face.Add_MouseLeave({ param($s) $s.Background = $s.Tag.fill; $script:rest.Stop() })
+    $script:face.Add_MouseLeftButtonUp({ Switch-Panel })
+    $script:face.Add_MouseRightButtonUp({ param($s) $script:rest.Stop(); Hide-Panel; Set-Menu; $script:menu.PlacementTarget = $s; $script:menu.IsOpen = $true })
+    $script:pill.Content = $script:face
+  }
+  # both sizes are kept ready, so that Move-Pill can choose by the room there is
+  $script:forms = @{}
+  foreach ($slim in $false, $true) {
+    $new = New-Pill -Slim:$slim
+    $new.Measure((New-Object Windows.Size ([double]::PositiveInfinity), ([double]::PositiveInfinity)))
+    $form = @{ wide = $new.DesiredSize.Width; pad = $new.Padding; row = $new.Child }
+    $new.Child = $null
+    $script:forms[$slim] = $form
+  }
+  Set-Form $script:small
 }
 
-# beside the clock, over the taskbar; out of the way of anything filling the screen
+function Set-Form([bool]$small) {
+  $script:small = $small
+  $script:face.Padding = $script:forms[$small].pad
+  $script:face.Child = $script:forms[$small].row
+}
+
+# where the taskbar's own buttons are, as Windows tells screen readers: the only way to know what room is left
+function Get-Room($bar, $clockLeft) {
+  if (([DateTime]::Now - $script:roomAt).TotalSeconds -lt 2) { return $script:room }
+  $script:roomAt = [DateTime]::Now
+  try {
+    $button = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ControlTypeProperty), ([Windows.Automation.ControlType]::Button)
+    $room = @{ weather = $null; first = [int]::MaxValue; last = 0 }
+    foreach ($e in [Windows.Automation.AutomationElement]::FromHandle($bar).FindAll([Windows.Automation.TreeScope]::Descendants, $button)) {
+      $is = $e.Current
+      $r = $is.BoundingRectangle
+      if ($r.IsEmpty -or $is.ClassName -like 'SystemTray.*' -or $r.Left -ge $clockLeft) { continue }
+      if ($is.AutomationId -eq 'WidgetsButton') { $room.weather = @([int]$r.Left, [int]$r.Right); continue }
+      $room.first = [Math]::Min($room.first, [int]$r.Left); $room.last = [Math]::Max($room.last, [int]$r.Right)
+    }
+    $script:room = $room
+  } catch { $script:room = $null } # no answer: beside the clock
+  $script:room
+}
+
+# where to sit, and whether as the icon alone. The chosen side is kept for as long as the icon fits there:
+# a change of scaling or one more app must not send the figures across the screen
+function Get-Spot($room, $barLeft, $clockLeft, $wide, $slim, $place) {
+  $gap = 6
+  if (-not $room) { return @{ x = $clockLeft - $wide - $gap; small = $false; above = $false } }
+  $from = $barLeft; $to = $clockLeft
+  # the weather is at the far left, or by the clock when the taskbar's icons start at the left
+  if ($room.weather) { if ($room.weather[1] -le $room.first) { $from = $room.weather[1] } else { $to = [Math]::Min($to, $room.weather[0]) } }
+  foreach ($side in $(if ($place -eq 'right') { 'right', 'left' } else { 'left', 'right' })) {
+    foreach ($small in $false, $true) {
+      $w = if ($small) { $slim } else { $wide }
+      $x = if ($side -eq 'left') { $from + $gap } else { $to - $w - $gap }
+      if ($(if ($side -eq 'left') { $x + $w -le $room.first } else { $x -ge $room.last })) { return @{ x = $x; small = $small; above = $false } }
+    }
+  }
+  # no room at all: just above the taskbar, never over its icons
+  @{ x = $(if ($place -eq 'right') { $clockLeft - $slim - $gap } else { $barLeft + $gap }); small = $true; above = $true }
+}
+
+# Windows' scaling as the taskbar has it now; ours is fixed when we start
+function Get-Scaling { try { [LimitRelayWin]::GetDpiForWindow([LimitRelayWin]::FindWindow('Shell_TrayWnd', $null)) } catch { 0 } }
+
+# after a change of scaling we would be blurred and measure wrongly, so a fresh widget takes over
+function Test-Scaling {
+  $now = Get-Scaling
+  if (-not $now -or -not $script:scaling -or $now -eq $script:scaling) { return $true }
+  $script:pill.Visibility = 'Hidden'
+  Hide-Panel
+  if (([DateTime]::Now - $script:renewedAt).TotalSeconds -gt 40) { $script:renewedAt = [DateTime]::Now; [void](Start-Node 'widget restart') }
+  $false
+}
+
+# over the taskbar; out of the way of anything filling the screen
 function Move-Pill {
   if (-not $script:pillHandle) { return }
   $screenW = [LimitRelayWin]::GetSystemMetrics(0); $screenH = [LimitRelayWin]::GetSystemMetrics(1)
   $front = [LimitRelayWin]::GetForegroundWindow()
-  if ($front -ne [IntPtr]::Zero) {
+  if ($front -ne [IntPtr]::Zero -and -not [LimitRelayWin]::IsZoomed($front)) {
     $name = New-Object Text.StringBuilder 64
     [void][LimitRelayWin]::GetClassName($front, $name, 64)
     $r = New-Object 'LimitRelayWin+RECT'
     [void][LimitRelayWin]::GetWindowRect($front, [ref]$r)
-    if ($name.ToString() -notin 'Progman', 'WorkerW', 'Shell_TrayWnd' -and $r.Left -le 0 -and $r.Top -le 0 -and $r.Right -ge $screenW -and $r.Bottom -ge $screenH) { $script:pill.Visibility = 'Hidden'; return }
+    # the desktop, the taskbar and Windows' own overlays cover the screen without being "full screen"
+    $windows = 'Progman', 'WorkerW', 'Shell_TrayWnd', 'Windows.UI.Core.CoreWindow', 'XamlExplorerHostIslandWindow'
+    if ($name.ToString() -notin $windows -and $r.Left -le 0 -and $r.Top -le 0 -and $r.Right -ge $screenW -and $r.Bottom -ge $screenH) { $script:pill.Visibility = 'Hidden'; return }
   }
   $script:pill.Visibility = 'Visible'
   $mine = New-Object 'LimitRelayWin+RECT'
@@ -465,8 +1041,11 @@ function Move-Pill {
   $across = ($b.Right - $b.Left) -gt ($b.Bottom - $b.Top)
   $onScreen = $b.Top -lt ($screenH - 8) -and $b.Bottom -gt 8
   if ($bar -ne [IntPtr]::Zero -and $across -and $onScreen -and $clock -ne [IntPtr]::Zero -and [LimitRelayWin]::GetWindowRect($clock, [ref]$c)) {
-    $x = $c.Left - $w - 6
-    $y = $b.Top + [int](($b.Bottom - $b.Top - $h) / 2)
+    $scale = $screenW / [Windows.SystemParameters]::PrimaryScreenWidth
+    $spot = Get-Spot (Get-Room $bar $c.Left) $b.Left $c.Left ([Math]::Ceiling($script:forms[$false].wide * $scale)) ([Math]::Ceiling($script:forms[$true].wide * $scale)) $(if ($script:v) { [string]$script:v.look.place })
+    if ($spot.small -ne $script:small) { Set-Form $spot.small; $script:pill.UpdateLayout() }
+    $x = [int]$spot.x
+    $y = if ($spot.above) { $b.Top - $h } else { $b.Top + [int](($b.Bottom - $b.Top - $h) / 2) }
   } else {
     # a taskbar at the side or hidden away: sit in the corner of the desktop
     $area = [Windows.SystemParameters]::WorkArea
@@ -480,46 +1059,132 @@ function Move-Pill {
 
 # ---- showing it ----
 
+# over the figures on the taskbar, and never off the screen
 function Set-Place {
   $script:panel.UpdateLayout()
   $area = [Windows.SystemParameters]::WorkArea
-  $script:panel.Left = $area.Right - $script:panel.ActualWidth - 4
-  $script:panel.Top = if ($area.Top -gt 0) { $area.Top + 4 } else { $area.Bottom - $script:panel.ActualHeight - 4 }
+  $wide = $script:panel.ActualWidth; $high = $script:panel.ActualHeight
+  $scale = [LimitRelayWin]::GetSystemMetrics(0) / [Windows.SystemParameters]::PrimaryScreenWidth
+  $mine = New-Object 'LimitRelayWin+RECT'
+  [void][LimitRelayWin]::GetWindowRect($script:pillHandle, [ref]$mine)
+  $middle = ($mine.Left + $mine.Right) / 2 / $scale
+  $gap = $MARGIN - 6
+  $script:panel.Left = [Math]::Max($area.Left - $gap, [Math]::Min($middle - $wide / 2, $area.Right - $wide + $gap))
+  $script:panel.Top = if ($area.Top -gt 0) { $area.Top - $gap } else { [Math]::Max($area.Top - $gap, $area.Bottom - $high + $gap) }
 }
 
 function Show-Content {
-  $script:panel.Content = New-Content
-  if ($script:panel.IsVisible) { Set-Place }
+  # the row under the pointer stays lit
+  $at = $script:current
+  $content = New-Content
+  $script:panel.Content = $content
+  if ($script:panel.IsVisible) {
+    Set-Place
+    Add-Edge $content
+    if ($at -ge 0) { Set-Light $at }
+  }
+}
+
+# -Peek is for a resting pointer: the same drop-down, but what one is typing in keeps the keyboard
+function Open-Panel([switch]$Peek) {
+  $script:pages = @()
+  $script:peek = [bool]$Peek
+  $script:awaySince = $null
+  $script:scrolled = 0
+  $content = New-Content
+  $script:panel.Content = $content
+  $script:panel.ShowActivated = -not $Peek
+  $script:panel.Show()
+  Set-Place
+  Add-Edge $content
+  if ($Peek) { $script:away.Start() } else { Set-Front }
+  if (([DateTime]::Now - $script:whoAt).TotalSeconds -gt 60) { Request-Who }
+  Request-View -Again
+}
+
+function Set-Front {
+  [void]$script:panel.Activate()
+  [void][LimitRelayWin]::SetForegroundWindow((New-Object Windows.Interop.WindowInteropHelper $script:panel).Handle)
 }
 
 function Switch-Panel {
-  if ($script:panel.IsVisible) { $script:panel.Hide(); return }
-  Show-Content
-  $script:panel.Show()
-  Set-Place
-  [void]$script:panel.Activate()
-  [void][LimitRelayWin]::SetForegroundWindow((New-Object Windows.Interop.WindowInteropHelper $script:panel).Handle)
-  Request-View
+  $script:rest.Stop()
+  # a click on the figures keeps open what the pointer had opened
+  if ($script:panel.IsVisible -and $script:peek) { $script:peek = $false; Set-Front; return }
+  if ($script:panel.IsVisible) { Hide-Panel; return }
+  # the click that has just closed it, by taking the focus, must not open it again
+  if (([DateTime]::Now - $script:closedAt).TotalMilliseconds -lt 300) { return }
+  Open-Panel
+}
+
+# closes what the pointer opened once it has left; the moment's grace is for crossing the gap between the two
+function Test-Away {
+  if (-not $script:peek -or -not $script:panel.IsVisible) { $script:away.Stop(); return }
+  if ($script:face.IsMouseOver -or $script:panel.IsMouseOver) { $script:awaySince = $null; return }
+  if (-not $script:awaySince) { $script:awaySince = [DateTime]::Now }
+  elseif (([DateTime]::Now - $script:awaySince).TotalMilliseconds -gt 400) { $script:away.Stop(); Hide-Panel }
+}
+
+function Invoke-Key($e) {
+  $key = [string]$e.Key
+  $shift = [bool]([Windows.Input.Keyboard]::Modifiers -band [Windows.Input.ModifierKeys]::Shift)
+  $letter = if ($key -match '^[A-Z]$') { $key.ToLower() } elseif ($key -match '^(D|NumPad)(\d)$') { $Matches[2] } elseif ($key -eq 'OemComma') { ',' } else { '' }
+  $e.Handled = $true
+  if (($key -in 'Escape', 'Back', 'Left') -and $script:pages.Count) { Invoke-Choice @('back') }
+  elseif ($key -eq 'Escape') { Hide-Panel }
+  elseif ($key -in 'Up', 'Left' -or ($key -eq 'Tab' -and $shift)) { Set-Light $(if ($script:current -le 0) { $script:targets.Count - 1 } else { $script:current - 1 }) }
+  elseif ($key -in 'Down', 'Right', 'Tab') { Set-Light ($script:current + 1) }
+  elseif ($key -in 'Return', 'Space') { if ($script:current -ge 0) { Invoke-Choice $script:targets[$script:current].run } }
+  elseif ($letter -eq 'q') { Invoke-Choice @('quit') }
+  elseif ($letter -eq 'r') { Invoke-Choice @('refresh') }
+  elseif ($letter -eq 'w') { Hide-Panel }
+  else {
+    $found = @($script:targets | Where-Object { $letter -and $_.key -eq $letter })[0]
+    if ($found) { Invoke-Choice $found.run } else { $e.Handled = $false }
+  }
 }
 
 function New-Window {
   $w = New-Object Windows.Window
-  $w.WindowStyle = 'None'; $w.AllowsTransparency = $true; $w.Background = Paint 0 0 0 0
+  $w.WindowStyle = 'None'; $w.AllowsTransparency = $true; $w.Background = $CLEAR
   $w.ShowInTaskbar = $false; $w.Topmost = $true; $w.SizeToContent = 'WidthAndHeight'; $w.ResizeMode = 'NoResize'
   $w.FontFamily = New-Object Windows.Media.FontFamily 'Segoe UI'
+  $w.UseLayoutRounding = $true
+  [Windows.Media.TextOptions]::SetTextFormattingMode($w, 'Display')
   $w.Title = 'LimitRelay'
   $w
 }
 
-# figures are asked for beside the window, so that it never stands still while Node starts
-function Request-View {
-  if ($script:asked) { return }
-  $start = New-Object Diagnostics.ProcessStartInfo $Node, "`"$Cli`" widget data"
-  $start.UseShellExecute = $false; $start.CreateNoWindow = $true; $start.RedirectStandardOutput = $true
-  $start.StandardOutputEncoding = [Text.Encoding]::UTF8
-  $p = [Diagnostics.Process]::Start($start)
+# ---- figures, asked for beside the window so that it never stands still while Node starts ----
+
+# -Again: something was just changed, so an answer already on its way is out of date
+function Request-View([switch]$Again) {
+  if ($script:asked) {
+    if (-not $Again) { return }
+    try { $script:asked.process.Kill() } catch { }
+  }
+  # an open drop-down asks for newer figures than the taskbar needs
+  $p = Start-Node "widget data$(if ($script:panel.IsVisible) { ' --fresh' })" -Read
   $script:asked = @{ process = $p; words = $p.StandardOutput.ReadToEndAsync(); at = [DateTime]::Now }
   $script:wait.Start()
+}
+
+# asked apart from the figures, because it takes a second; looked at by the clock below
+function Request-Who {
+  if ($script:whoAsked) { return }
+  $script:whoAt = [DateTime]::Now
+  $p = Start-Node 'widget who' -Read
+  $script:whoAsked = @{ process = $p; words = $p.StandardOutput.ReadToEndAsync() }
+}
+
+function Receive-Who {
+  if (-not $script:whoAsked -or -not $script:whoAsked.words.IsCompleted) { return }
+  $words = $script:whoAsked.words.Result
+  $script:whoAsked = $null
+  if (-not $words -or $words -eq $script:whoText) { return }
+  try { $script:who = $words | ConvertFrom-Json } catch { return }
+  $script:whoText = $words
+  if ($script:panel.IsVisible) { Show-Content }
 }
 
 function Receive-View {
@@ -531,8 +1196,11 @@ function Receive-View {
   $words = $script:asked.words.Result
   $script:asked = $null
   $script:wait.Stop()
-  if (-not $words) { return }
+  $script:seen = Get-Figures
+  # drawn again only when something differs
+  if (-not $words -or $words -eq $script:shown) { return }
   try { $script:v = $words | ConvertFrom-Json } catch { return }
+  $script:shown = $words
   Show-Pill
   if ($script:panel.IsVisible) { Show-Content }
 }
@@ -543,36 +1211,71 @@ function Save-Png($element, $file) {
   $element.Measure((New-Object Windows.Size ([double]::PositiveInfinity), ([double]::PositiveInfinity)))
   $element.Arrange((New-Object Windows.Rect $element.DesiredSize))
   $element.UpdateLayout()
-  $bmp = New-Object Windows.Media.Imaging.RenderTargetBitmap ([int]($element.ActualWidth * 2)), ([int]($element.ActualHeight * 2)), 192, 192, ([Windows.Media.PixelFormats]::Pbgra32)
+  $size = $element.DesiredSize
+  $bmp = New-Object Windows.Media.Imaging.RenderTargetBitmap ([int]($size.Width * 2)), ([int]($size.Height * 2)), 192, 192, ([Windows.Media.PixelFormats]::Pbgra32)
   $bmp.Render($element)
-  $png = New-Object Windows.Media.Imaging.PngBitmapEncoder
-  $png.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($bmp))
+  $encoder = New-Object Windows.Media.Imaging.PngBitmapEncoder
+  $encoder.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($bmp))
   $out = [IO.File]::Create($file)
-  $png.Save($out)
+  $encoder.Save($out)
   $out.Close()
+}
+
+# -Fit "weatherLeft,weatherRight,first,last,clock,wide,slim,side" answers where the figures would sit
+if ($Fit) {
+  $f = $Fit.Split(',')
+  $n = @($f[0..6] | ForEach-Object { [int]$_ })
+  $spot = Get-Spot @{ weather = $(if ($n[1]) { @($n[0], $n[1]) }); first = $n[2]; last = $n[3] } 0 $n[4] $n[5] $n[6] $f[7]
+  Write-Output "x=$($spot.x) small=$($spot.small) above=$($spot.above)"
+  exit 0
 }
 
 if ($Once) {
   $script:v = if ($View) { Get-Content $View -Raw -Encoding UTF8 | ConvertFrom-Json } else { (& $Node $Cli widget data) -join '' | ConvertFrom-Json }
+  if (-not $View) { $script:who = (& $Node $Cli widget who) -join '' | ConvertFrom-Json }
+  # -Show customize, or choice:accent:Colour, or account:claude:work
+  if ($Show) { $script:pages = @(, @($Show.Split(':'))) }
+  # -Half terminal, -Layout wide, -Tall 600: as on a screen that high
+  if ($Half) { $script:tab = $Half }
+  if ($Layout) { $script:v.look.layout = $Layout }
   $content = New-Content
+  $drawn = "$([int](Get-Wide $script:cards))x$([int](Get-Height $script:cards))"
   $pill = New-Pill
   if ($Png) {
-    Save-Png $content $Png
+    $holder = New-Object Windows.Controls.Border
+    $holder.Child = $content
+    [Windows.Media.TextOptions]::SetTextFormattingMode($holder, 'Display')
+    Save-Png $holder $Png
     $strip = Box $pill $(if ((Get-Mode 'SystemUsesLightTheme') -eq 1) { Paint 238 238 238 } else { Paint 32 32 32 }) 0 4
     Save-Png $strip ($Png -replace '\.png$', '-taskbar.png')
+    Save-Png (Box (New-Pill -Slim) $strip.Background 0 4) ($Png -replace '\.png$', '-icon.png')
   }
-  Write-Output "cards=$script:count"
+  $cards = @($script:v.items | Where-Object { $_ })
+  $apps = @($script:v.desktop | Where-Object { $_ } | ForEach-Object { $_.id })
+  if ($apps.Count) { $cards = @($cards | Where-Object { $_.id.Split('|')[0] -in $apps }) }
+  Write-Output "cards=$($cards.Count) choices=$($script:targets.Count) size=$([int](Get-Wide $content))x$([int](Get-Height $content)) drawn=$drawn"
   exit 0
 }
 
+$script:scaling = Get-Scaling
+$script:renewedAt = [DateTime]::MinValue
 $script:app = New-Object Windows.Application
 $script:app.ShutdownMode = 'OnExplicitShutdown'
+# one choice that goes wrong is written down, not a reason to leave the taskbar
+$script:app.Add_DispatcherUnhandledException({ param($s, $e) $e.Handled = $true; if ($Log) { "$($e.Exception.Message)" | Add-Content $Log } })
 $script:panel = New-Window
-$script:panel.Add_Deactivated({ if (-not ($script:menu -and $script:menu.IsOpen)) { $script:panel.Hide() } })
-$script:panel.Add_PreviewKeyDown({ param($s, $e) if ($e.Key -eq 'Escape') { $script:panel.Hide() } })
+# a click inside it, too, keeps it open
+$script:panel.Add_Activated({ $script:peek = $false })
+$script:rest = New-Object Windows.Threading.DispatcherTimer
+$script:rest.Interval = [TimeSpan]::FromMilliseconds(350)
+$script:rest.Add_Tick({ $script:rest.Stop(); if (-not $script:panel.IsVisible -and -not ($script:menu -and $script:menu.IsOpen)) { Open-Panel -Peek } })
+$script:away = New-Object Windows.Threading.DispatcherTimer
+$script:away.Interval = [TimeSpan]::FromMilliseconds(100)
+$script:away.Add_Tick({ Test-Away })
+$script:panel.Add_Deactivated({ if (-not ($script:menu -and $script:menu.IsOpen)) { Hide-Panel } })
+$script:panel.Add_PreviewKeyDown({ param($s, $e) Invoke-Key $e })
 $script:pill = New-Window
 $script:pill.ShowActivated = $false
-Set-Menu
 Show-Pill
 $script:pill.Left = -2000; $script:pill.Top = -2000
 $script:pill.Show()
@@ -582,26 +1285,41 @@ $style = [LimitRelayWin]::GetWindowLong($script:pillHandle, -20)
 [void][LimitRelayWin]::SetWindowLong($script:pillHandle, -20, ($style -bor 0x80 -bor 0x08000000))
 Move-Pill
 
+$folder = if ($env:LIMITRELAY_HOME) { $env:LIMITRELAY_HOME } else { Join-Path $HOME '.limitrelay' }
+# what was chosen, and Windows' own mode: either one changing redraws at once
+function Get-Stamp {
+  $file = Join-Path $folder 'look.json'
+  "$(Get-Mode 'AppsUseLightTheme') $(Get-Mode 'SystemUsesLightTheme') $(if (Test-Path $file) { (Get-Item $file).LastWriteTimeUtc.Ticks })"
+}
+# the files readings are written to: a new reply in a chat shows within a second
+function Get-Figures {
+  -join @(Get-ChildItem $folder -Filter *.json -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^(claude.*|rows|antigravity|copilot|accounts)\.json$' } | ForEach-Object { "$($_.Name)$($_.LastWriteTimeUtc.Ticks)" })
+}
+
 $script:wait = New-Object Windows.Threading.DispatcherTimer
 $script:wait.Interval = [TimeSpan]::FromMilliseconds(100)
 $script:wait.Add_Tick({ Receive-View })
 $keep = New-Object Windows.Threading.DispatcherTimer
 $keep.Interval = [TimeSpan]::FromMilliseconds(500)
-$keep.Add_Tick({ Move-Pill })
+$keep.Add_Tick({ if (Test-Scaling) { Move-Pill } })
 $keep.Start()
-# new figures every half minute; a choice made in Customize or a change of Windows mode at once
-$lookFile = Join-Path $(if ($env:LIMITRELAY_HOME) { $env:LIMITRELAY_HOME } else { Join-Path $HOME '.limitrelay' }) 'look.json'
-function Stamp { "$(Get-Mode 'AppsUseLightTheme') $(Get-Mode 'SystemUsesLightTheme') $(if (Test-Path $lookFile) { (Get-Item $lookFile).LastWriteTimeUtc.Ticks })" }
-$script:stamp = Stamp
+$script:stamp = Get-Stamp
+$script:seen = Get-Figures
 $script:ticks = 0
 $watch = New-Object Windows.Threading.DispatcherTimer
 $watch.Interval = [TimeSpan]::FromSeconds(1)
 $watch.Add_Tick({
   $script:ticks++
-  $now = Stamp
-  if ($now -ne $script:stamp -or $script:ticks % 30 -eq 0) { $script:stamp = $now; Request-View }
+  Receive-Who
+  $now = Get-Stamp
+  # at once when a choice or a reading changes; every few seconds while open, and every half minute
+  if ($now -ne $script:stamp -or (Get-Figures) -ne $script:seen -or ($script:panel.IsVisible -and $script:ticks % 5 -eq 0) -or $script:ticks % 30 -eq 0) {
+    if ($now -ne $script:stamp) { $script:stamp = $now; $script:shown = '' }
+    Request-View
+  }
 })
 $watch.Start()
 Request-View
+Request-Who
 if ($Ready) { Set-Content $Ready $PID }
 [void]$script:app.Run()

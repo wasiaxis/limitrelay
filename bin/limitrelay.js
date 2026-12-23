@@ -22,7 +22,7 @@ import { prompt, transcript, writeHandoff } from '../src/handoff.js';
 import { providers, readAll, readNow } from '../src/index.js';
 import { perModel } from '../src/models.js';
 import * as manage from '../src/manage.js';
-import { bar, box, modelTable, name, statusText, table, until, when } from '../src/render.js';
+import { bar, box, modelTable, name, statusText, table, thin, until, when } from '../src/render.js';
 import { available, check, checkBehind } from '../src/updates.js';
 import { about, checklist, goodbye, header, help, nextSteps, support, VERSION, welcome } from '../src/ui.js';
 import { installed, next, preferred, request, spare, supervise, TOOLS, toolFor } from '../src/run.js';
@@ -263,7 +263,7 @@ async function main(args) {
   if (command === 'panel-info') {
     const { warn, crit } = config();
     checkBehind();
-    return console.log(JSON.stringify({ warn, crit, update: available(), targets: installed().map((t) => ({ id: t, name: TOOLS[t].name })) }));
+    return console.log(JSON.stringify({ warn, crit, thin: thin(), update: available(), targets: installed().map((t) => ({ id: t, name: TOOLS[t].name })) }));
   }
 
   if (command === 'settings') {
@@ -334,7 +334,7 @@ async function main(args) {
     if (target === 'manage') return void (await widget.manageAccounts());
     if (target === 'apps') return void (await widget.manageDesktop());
     if (target === 'profile') return void (await widget.profile(tool, account, args.filter((a) => !a.startsWith('--'))[4]));
-    if (target === 'app') return void (await widget.openDesktop(tool, account));
+    if (target === 'app') return void (await widget.desktopAccount(tool, account, args.filter((a) => !a.startsWith('--'))[4]));
     if (target === 'customize') return void (await widget.customize(readNow(60)));
     if (target === 'color') return void (await widget.customColour());
     if (target === 'card') return looks.toggleCard(tool);
@@ -345,11 +345,12 @@ async function main(args) {
       if (tool) looks.setLook(target, args.slice(args.indexOf(target) + 1).join(' '));
       return console.log(`${target}: ${looks.look()[target]}   (${looks.CHOICES[target].join(' · ')})`);
     }
-    if (target === 'change') return void (await (accounts.TOOLS[tool] && accounts.names(tool).includes(account) ? widget.changeAccount({ tool, name: account }) : widget.manageAccounts()));
+    if (target === 'change') return void (await (accounts.TOOLS[tool] && accounts.names(tool).includes(account) ? widget.changeAccount({ tool, name: account }, undefined, undefined, false, args.filter((a) => !a.startsWith('--'))[4]) : widget.manageAccounts()));
     if (target === 'add') return void (await widget.addAccount(tool));
     if (target === 'pin') return void (await widget.pinAccount(tool, account));
     if (target === 'open') return void (await widget.openAccount(tool, account));
     if (target === 'remove') return void (await widget.removeAccount(tool, account));
+    if (target === 'who') return console.log(JSON.stringify(profiles.who()));
     if (target === 'data') {
       checkBehind(); // every few hours, so the widget hears of new versions even if no terminal is opened
       status.checkStatusBehind();
@@ -372,8 +373,8 @@ async function main(args) {
     const [, tool, name, what] = args.filter((a) => !a.startsWith('--'));
     if (tool === 'add') return console.log(`Added "${profiles.add(name, what)}". Sign it in: limitrelay profile ${name} ${what} login`);
     if (tool === 'remove') return void profiles.remove(name, what);
-    if (!tool) return console.log(profiles.installed().map((p) => `${p.title}: ${p.names.join(', ')}`).join('\n') || 'Needs OpenCode or Copilot.');
-    process.exitCode = await profiles.run(tool, name ?? 'main', what === 'login');
+    if (!tool) return console.log(profiles.installed().map((p) => `${p.title}: ${p.names.join(', ')}`).join('\n') || 'Needs OpenCode, Copilot or Antigravity.');
+    process.exitCode = what === 'switch' ? await profiles.change(tool) : await profiles.run(tool, name ?? 'main', what === 'login');
     return;
   }
   if (command === 'app') {
@@ -448,7 +449,7 @@ async function main(args) {
   }
   const saved = !flags.has('--fresh') && !flags.has('--probe') && readJson(path.join(stateDir(), 'rows.json'), null);
   const rows = saved && Date.now() / 1000 - saved.t < 180 ? readNow(20) : await readAll();
-  console.log(flags.has('--json') ? JSON.stringify(rows, null, 2) : [table(rows), ...paces(rows)].join('\n'));
+  console.log(flags.has('--json') ? JSON.stringify(rows, null, 2) : [table(rows), ...paces(rows).map((p) => (thin() ? `  ${p}` : p))].join('\n'));
 }
 
 /** Internal: the two panel lines and the menu, asked for by src/bridge.py. */

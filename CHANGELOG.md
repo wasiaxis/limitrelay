@@ -2,7 +2,16 @@
 
 ## 0.8.2
 
-- Windows: the figures now sit on the taskbar beside the clock, and a click opens a panel like the one on macOS (the tray icon remains as a fallback)
+- Windows: the figures now sit on the taskbar, and a click opens a panel like the one on macOS (the tray icon remains as a fallback)
+- Windows: Accounts, Style and Settings are pages inside the panel, with the moving border, keyboard control and the taskbar icon and text choices
+- Windows: the figures stay at the left of the taskbar (`widget place right` puts them by the clock). With little room (large scaling, many apps) they shrink to a small ring instead of covering icons
+- Windows: resting the pointer on them opens the same panel, and it closes when the pointer leaves; a click keeps it open
+- Windows: the dashboard, the panel under a CLI and the status line have a cleaner look made for Windows Terminal: fine bars, aligned columns and the time left until each reset
+- Windows: the chosen layout is kept on a small or enlarged screen; cards that do not fit scroll
+- Windows: a change of display scaling is followed at once, sharp and in the right place
+- Every account, in the terminal and in a desktop app, opens a menu of what can be done with it: rename, sign in, sign out or remove are one click, not a second list
+- Two LimitRelay processes saving at the same moment on Windows no longer fail with EPERM
+- The terminal accounts list now includes Antigravity: open it or sign in from there, and on Windows see which account it is
 - New versions are noticed within a few hours instead of a day, and a check that fails is tried again after 15 minutes
 - The widget restarts itself after an update, however LimitRelay was updated
 

@@ -28,7 +28,7 @@ function sandbox(tools) {
   const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'lr-')));
   const env = { PATH: path.join(dir, 'bin'), HOME: dir, USERPROFILE: dir, NO_COLOR: '1', LIMITRELAY_NO_NOTIFY: '1', LIMITRELAY_NO_UPDATE_CHECK: '1', TERM: 'xterm' };
   mkdirSync(env.PATH);
-  if (python) symlinkSync(python, path.join(env.PATH, 'python3'));
+  if (!skip) symlinkSync(python, path.join(env.PATH, 'python3'));
   for (const t of tools) {
     writeFileSync(path.join(env.PATH, t), fake(t));
     chmodSync(path.join(env.PATH, t), 0o755);
