@@ -30,6 +30,15 @@ export function notify(text) {
 
 const TAGS = { five_hour: '5-hour', seven_day: 'weekly' };
 
+/** Keeps the highest reading of each of the last 24 hours, for the dashboard's chart. */
+export function hourly(hours, pct, t) {
+  const slot = Math.floor(t / 3600);
+  const kept = Object.fromEntries(Object.entries(hours ?? {}).filter(([h]) => slot - h < 24));
+  kept[slot] = Math.max(kept[slot] ?? 0, pct);
+  return kept;
+}
+const day = (hours, t) => Array.from({ length: 24 }, (_, i) => hours?.[Math.floor(t / 3600) - 23 + i] ?? null);
+
 /** Adds `full` (forecast) to each window, and tells the user once when one crosses warn/crit or empties again. */
 export function track(rows) {
   const file = path.join(stateDir(), 'history.json');
@@ -38,6 +47,7 @@ export function track(rows) {
   let changed = false;
   const out = rows.map((r) => {
     const windows = {};
+    let chart = null;
     for (const [k, w] of Object.entries(r.windows ?? {})) {
       const c = current(w);
       const key = `${r.provider}|${r.account ?? r.label}|${k}`;
@@ -46,6 +56,7 @@ export function track(rows) {
       if (r.t && (!last || r.t - last[0] >= 60)) {
         if (last && c.pct < last[1]) h.samples = []; // the window reset
         h.samples = [...h.samples, [r.t, c.pct]].filter(([at]) => r.t - at <= 7200);
+        h.hours = hourly(h.hours, c.pct, r.t);
         changed = true;
       }
       const level = c.pct >= crit ? 2 : c.pct >= warn ? 1 : 0;
@@ -57,8 +68,9 @@ export function track(rows) {
         changed = true;
       }
       windows[k] = { ...w, full: forecast(h.samples, c.resets) };
+      if (k === 'five_hour') chart = day(h.hours, now());
     }
-    return { ...r, windows };
+    return { ...r, windows, ...(chart ? { day: chart } : {}) };
   });
   if (changed) writeJson(file, history);
   return out;

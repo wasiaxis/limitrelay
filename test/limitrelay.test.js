@@ -13,7 +13,7 @@ const bin = fileURLToPath(new URL('../bin/limitrelay.js', import.meta.url));
 
 function sandbox() {
   const dir = mkdtempSync(path.join(tmpdir(), 'lr-'));
-  const env = { PATH: path.join(dir, 'bin'), HOME: dir, USERPROFILE: dir, NO_COLOR: '1' };
+  const env = { PATH: path.join(dir, 'bin'), HOME: dir, USERPROFILE: dir, NO_COLOR: '1', LIMITRELAY_NO_UPDATE_CHECK: '1' };
   mkdirSync(env.PATH);
   const cli = (args, input) => execFileSync(process.execPath, [bin, ...args], { env, input, encoding: 'utf8' });
   return { dir, env, cli };

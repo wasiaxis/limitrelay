@@ -1,6 +1,6 @@
 export type Win = { pct: number; resets: number | null; full?: number | null }
 export type Row = { provider: string; label: string; windows: { five_hour?: Win; seven_day?: Win }; t: number | null; note: string; account?: string; active?: boolean; selected?: boolean }
-export type Info = { warn: number; crit: number; targets: { id: string; name: string }[] }
+export type Info = { warn: number; crit: number; update?: string | null; targets: { id: string; name: string }[] }
 export type Open = { [id: string]: string[] }
 
 declare module 'claude-code' {

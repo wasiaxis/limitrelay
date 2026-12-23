@@ -20,6 +20,19 @@ const when = (ts: number, withDate: boolean) => {
   return withDate ? `${d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '')} ${time}` : time
 }
 
+// the same two facts the terminal dashboard ends with
+const until = (ts: number) => {
+  const m = Math.max(0, Math.round((ts - Date.now() / 1000) / 60))
+  return m >= 1440 ? `${Math.floor(m / 1440)}d ${Math.floor((m % 1440) / 60)}h` : m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`
+}
+const summary = (list: Row[]) => {
+  const open = list.filter(r => r.active !== false).map(r => ({ r, each: Object.entries(r.windows).map(([k, w]) => ({ tag: k === 'five_hour' ? '5-hour' : 'weekly', ...current(w!) })) })).filter(x => x.each.length)
+  if (!open.length) return []
+  const room = open.map(({ r, each }) => [title(r), 100 - Math.max(...each.map(w => w.pct))] as const).sort((a, b) => b[1] - a[1])[0]!
+  const reset = open.flatMap(({ r, each }) => each.filter(w => w.resets && w.pct > 0).map(w => [`${title(r)} ${w.tag}`, w.resets!] as const)).sort((a, b) => a[1] - b[1])[0]
+  return [`Most room now: ${room[0]} (${Math.round(room[1])}% left)`, ...(reset ? [`Next reset: ${reset[0]} in ${until(reset[1])}`] : [])]
+}
+
 async function cli($: any, args: string[]) {
   try {
     const ran = await $.process.run(['node', `${$.plugin.root}/bin/limitrelay.js`, ...args], { timeoutMs: 90000 })
@@ -176,6 +189,7 @@ export const register: Register = on => {
             </Box>
           )
         })}
+        {summary(list).length > 0 && <Text color="claude">{summary(list).join('   ·   ')}</Text>}
         {list.filter(r => r.active !== false).flatMap(r =>
           Object.entries(r.windows)
             .filter(([, w]) => w!.full && w!.full * 1000 > Date.now())
@@ -193,6 +207,7 @@ export const register: Register = on => {
             ))}
           </Box>
         )}
+        {about.update && <Text color="success">{`⬆ LimitRelay ${about.update} is out · run: limitrelay update`}</Text>}
         {message && <Text dimColor>{message}</Text>}
       </Box>
     )
