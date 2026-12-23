@@ -25,7 +25,7 @@ TTY_RESET = (b"\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1004l\x1b[?1006l\x1b[?1015
 def main():
     opts, cmd = json.loads(sys.argv[1]), sys.argv[2:]
     bar = {"lines": [], "keys": []}
-    state = {"dirty": True, "resized": False, "stop": False, "armed": 0.0, "fetch": threading.Event()}
+    state = {"overlay": False, "dirty": True, "resized": False, "stop": False, "armed": 0.0, "fetch": threading.Event()}
 
     def size():
         s = os.get_terminal_size(1)
@@ -89,11 +89,24 @@ def main():
     def disarm():
         state["armed"] = 0.0
         state["dirty"] = True
-        if not layout()[3]:  # the menu covered a line of the CLI: a size change makes it repaint
-            set_size(master, height - 1, cols)
-            os.kill(pid, signal.SIGWINCH)
-            time.sleep(0.05)
-            set_size(master, height, cols)
+        if not layout()[3]:  # the menu covered a line of the CLI
+            repaint()
+
+    def repaint():  # a size change makes the CLI paint its screen again
+        _, cols, height, _ = layout()
+        set_size(master, height - 1, cols)
+        os.kill(pid, signal.SIGWINCH)
+        time.sleep(0.05)
+        set_size(master, height, cols)
+        state["dirty"] = True
+
+    def details():
+        _, _, height, _ = layout()
+        lines = bar.get("details", [])
+        buf = b"\x1b7"
+        for i in range(height):
+            buf += b"\x1b[%d;1H\x1b[0m\x1b[2K %s" % (i + 1, (lines[i] if i < len(lines) else "").encode())
+        out(buf + b"\x1b[%d;1H\x1b[7m press any key to go back \x1b[0m\x1b8" % height)
 
     def stop(*_):
         state["stop"] = True
@@ -133,6 +146,10 @@ def main():
                 data = os.read(0, 65536)
                 if not data:
                     state["stop"] = True
+                elif state["overlay"]:  # any key goes back
+                    state["overlay"] = False
+                    out(b"\x1b[2J")
+                    repaint()
                 elif state["armed"]:
                     if data in PREFIXES:
                         pending += b"\x1d"
@@ -140,6 +157,10 @@ def main():
                         u = re.match(rb"\x1b\[(\d+)(?:;1)?u", data)
                         key = chr(int(u.group(1))) if u else data[:1].decode("latin1")
                         hit = next((k for k in bar["keys"] if k["key"] == key), None)
+                        if hit and hit["key"] == "d":
+                            state.update(overlay=True, armed=0.0)
+                            details()
+                            continue
                         if hit:
                             with open(opts["request"], "w", encoding="utf-8") as fh:
                                 json.dump(hit["request"], fh)
@@ -174,7 +195,7 @@ def main():
                 carry = b""
             if state["armed"] and time.time() - state["armed"] > 8:
                 disarm()
-            if state["dirty"] and quiet > 0.04 and not carry:
+            if state["dirty"] and not state["overlay"] and quiet > 0.04 and not carry:
                 state["dirty"] = False
                 draw()
     finally:

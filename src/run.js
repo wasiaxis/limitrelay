@@ -1,6 +1,6 @@
 // Runs an AI CLI with the panel under it, and moves the work to another account or AI when asked or at the cap.
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, rmSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as accounts from './accounts.js';
@@ -10,6 +10,7 @@ import { readAll, readNow } from './index.js';
 import { notify } from './insights.js';
 import { table } from './render.js';
 import { farewell } from './ui.js';
+import { bridgeArgs, powershellExe } from './winbridge.js';
 import { available, checkBehind } from './updates.js';
 import { update } from './manage.js';
 
@@ -70,14 +71,17 @@ const panelInClaude = () => Object.entries(readJson(path.join(mainDir('claude'),
   .some(([k, on]) => on && k.startsWith('limitrelay@'));
 
 function launch(cmd, args, tool, env, requestFile) {
-  const py = process.stdout.isTTY && config().bar ? python() : null;
+  const wanted = process.stdout.isTTY && config().bar;
+  const py = wanted ? python() : null;
+  const ps = wanted ? powershellExe() : null;
+  const rows = tool === 'claude' && panelInClaude() ? 0 : 2;
+  const opts = { rows, request: requestFile, bar: [process.execPath, bin, 'bar', `--tool=${tool ?? ''}`] };
+  if (ps) return spawn(ps, bridgeArgs(opts, cmd, args), { stdio: 'inherit', env });
   if (!py) {
     // no panel here (Windows, or no python3): show where the limits stand before the CLI takes the screen
     if (tool && process.stdout.isTTY && config().bar) console.log(`${table(readNow())}\n\nThe live panel is not available here. Keep \`limitrelay watch\` open in a second window for live figures.\n`);
     return start(cmd, args, { stdio: 'inherit', env, windowsHide: false });
   }
-  const rows = tool === 'claude' && panelInClaude() ? 0 : 2;
-  const opts = { rows, request: requestFile, bar: [process.execPath, bin, 'bar', `--tool=${tool ?? ''}`] };
   return spawn(py, ['-I', bridge, JSON.stringify(opts), cmd, ...args], { stdio: 'inherit', env });
 }
 
@@ -115,6 +119,7 @@ export async function supervise(word, args = [], first = null) {
   let account = tool && accounts.TOOLS[tool] ? accounts.current(tool) : 'main';
   for (;;) {
     rmSync(requestFile, { force: true });
+    rmSync(`${requestFile}.stop`, { force: true });
     const started = now();
     if (account !== 'main') accounts.share(tool, account);
     const env = { ...(tool ? accounts.env(tool, account) : process.env), LIMITRELAY_SUPERVISOR: requestFile, LIMITRELAY_TOOL: tool ?? '', LIMITRELAY_BAR: process.platform === 'win32' ? '' : '1' };
@@ -122,7 +127,13 @@ export async function supervise(word, args = [], first = null) {
     let asked = null;
     let checking = false;
     let told = false;
-    const stop = () => (process.platform === 'win32' ? spawnSync('taskkill', ['/T', '/F', '/PID', String(child.pid)]) : child.kill('SIGTERM'));
+    const stop = () => {
+      if (process.platform !== 'win32') return child.kill('SIGTERM');
+      // ask the panel to close the CLI, so that it can put the console back; force it only if it does not
+      writeFileSync(`${requestFile}.stop`, '');
+      const running = child;
+      setTimeout(() => { if (running.exitCode === null) spawnSync('taskkill', ['/T', '/F', '/PID', String(running.pid)]); }, powershellExe() ? 4000 : 0).unref();
+    };
     const poll = setInterval(() => {
       const r = readJson(requestFile, null);
       if (!r || asked) return;

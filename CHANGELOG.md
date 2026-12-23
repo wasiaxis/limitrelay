@@ -2,9 +2,11 @@
 
 ## 0.5.0
 
+- The live panel now works on Windows too (Windows 10 1809 or newer), with nothing extra to install
+- Ctrl+] then d: full details over your session
 - New dashboard: larger meters, percentage left, time until reset, a 24-hour chart, and where there is most room
 - The same meters in the terminal panel, status line and Claude Code panel
-- Windows: setup no longer claims a panel it cannot show, finds the real PowerShell profile, says when scripts are blocked, and shows your limits as each CLI starts
+- Windows: setup finds the real PowerShell profile, says when scripts are blocked
 - Told when a new version is out, or `updates auto` to install it after a session
 - A test that runs every command
 

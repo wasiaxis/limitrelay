@@ -8,6 +8,7 @@ import { THEMES } from './render.js';
 import { profileBlocked, profiles } from './setup.js';
 import { TOOLS } from './run.js';
 import { VERSION } from './ui.js';
+import { powershellExe } from './winbridge.js';
 import { latest } from './updates.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url)).replace(/[\\/]$/, '');
@@ -110,9 +111,9 @@ export function doctor() {
   const check = (ok, what, fix = '') => rows.push(`${ok ? '✓' : '✗'} ${what}${ok || !fix ? '' : `  → ${fix}`}`);
   check(Number(process.versions.node.split('.')[0]) >= 18, `Node ${process.versions.node}`, 'install Node 18 or newer');
   if (process.platform === 'win32') {
-    rows.push('• live panel under the CLI: not on Windows yet (status line and `limitrelay watch` work)');
+    check(Boolean(powershellExe()), 'Windows can show the panel under a CLI', 'needs Windows 10 (1809) or newer');
     check(!profileBlocked(), 'PowerShell loads your profile', profileBlocked());
-    check(profiles().some(({ file }) => existsSync(file) && readFileSync(file, 'utf8').includes('# >>> limitrelay >>>')), 'CLIs show your limits as they start', 'limitrelay setup shell');
+    check(profiles().some(({ file }) => existsSync(file) && readFileSync(file, 'utf8').includes('# >>> limitrelay >>>')), 'panel opens by itself in new terminals', 'limitrelay setup shell');
   }
   else check(Boolean(which('python3')), 'python3 for the terminal panel', 'install Python 3');
   const found = Object.values(TOOLS).filter((t) => which(t.exe));

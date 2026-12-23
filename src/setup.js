@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { home, mainDir, readJson, stateDir, which, writeJson } from './core.js';
 import { TOOLS } from './run.js';
+import { powershellExe } from './winbridge.js';
 
 /** Homebrew and Scoop keep each version in its own folder and remove old ones: write down the path that stays. */
 export const stable = (p) => p.replace(/\/Cellar\/([^/]+)\/[^/]+\//, '/opt/$1/')
@@ -120,8 +121,8 @@ export function setupShell() {
   if (!done.length) return 'Terminal panel: no shell profile found; use `limitrelay run <tool>`.';
   if (process.platform !== 'win32') return `Terminal panel: on for ${found.join(', ')} (${done.join(', ')}). Open a new terminal tab.`;
   const blocked = profileBlocked();
-  return [`Terminal: ${found.join(', ')} now show your limits as they start (${done.join(', ')}).`,
-    'On Windows there is no live panel under the CLI yet. Claude Code shows your limits in its status line; for the others keep `limitrelay watch` open.',
+  return [`Terminal panel: on for ${found.join(', ')} (${done.join(', ')}).`,
+    ...(powershellExe() ? [] : ['The panel needs Windows 10 (1809) or newer; on this one, keep `limitrelay watch` open.']),
     blocked ? `ONE STEP LEFT: PowerShell is blocking profile scripts. Run:  ${blocked}` : 'Open a new PowerShell window.'].join('\n');
 }
 
