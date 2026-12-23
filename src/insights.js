@@ -5,13 +5,16 @@ import { config, current, now, readJson, stateDir, writeJson } from './core.js';
 
 /** When the window reaches 100% at the pace of the last hour, if that is before it resets. */
 export function forecast(samples, resets, t = now()) {
-  const recent = samples.filter(([at]) => t - at <= 3600);
+  const hour = samples.filter(([at]) => t - at <= 3600);
+  // a leap between two readings is an old figure catching up, not a pace: count from after it
+  const recent = hour.slice(Math.max(0, hour.findLastIndex((s, i) => i && s[1] - hour[i - 1][1] >= 10 && s[0] - hour[i - 1][0] <= 120)));
   if (recent.length < 2) return null;
   const [t0, p0] = recent[0];
   const [t1, p1] = recent[recent.length - 1];
   if (t1 - t0 < 300 || p1 - p0 < 2 || p1 >= 100) return null;
   const full = t1 + ((100 - p1) * (t1 - t0)) / (p1 - p0);
-  return !resets || full < resets ? Math.round(full) : null;
+  // an hour of work says nothing about days from now
+  return (!resets || full < resets) && full - t <= 5 * 3600 ? Math.round(full) : null;
 }
 
 export function notify(text) {

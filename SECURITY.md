@@ -19,6 +19,8 @@ LimitRelay has no server and sends no telemetry. Data leaves only when:
 - once a day LimitRelay asks GitHub whether there is a newer release (turn off: `limitrelay config set updates off`), and when you run `limitrelay update`
 - you run `limitrelay trending --fresh`, `tools install` or `tools update`, which talk to npm, GitHub or that tool's own updater
 - Copilot CLI is installed: `gh` asks GitHub for your Copilot allowance (`limitrelay tools hide copilot` stops this)
+- it reads the public status pages of Claude, OpenAI and Cursor, at most every ten minutes, sending nothing about you (turn off: `limitrelay config set status off`)
+- you join a team: your name and percentages are written to the folder you chose
 - you set `webhook`: the tool name, account name and window that reset are posted to your address
 - `DEEPSEEK_API_KEY` is set, and your balance is requested from DeepSeek
 - the CLIs themselves talk to their providers, as they normally do

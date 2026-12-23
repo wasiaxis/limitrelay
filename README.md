@@ -155,19 +155,21 @@ If it saves you a stalled afternoon:
 - [Star the repository](https://github.com/wasiaxis/limitrelay)
 - [Suggest a feature](https://github.com/wasiaxis/limitrelay/issues/new?template=feature_request.md)
 - [Report a bug](https://github.com/wasiaxis/limitrelay/issues)
-- Work with us: [info@wasiaxis.com](mailto:info@wasiaxis.com) · [wasiaxis.com](https://www.wasiaxis.com/)
+- Work with us: [info@wasiaxis.com](mailto:info@wasiaxis.com) · [wasiaxis.com](https://www.wasiaxis.com/) · [WhatsApp](https://wa.me/923156877105)
 
 Gemini CLI is no longer listed: Google moved individual accounts to Antigravity in June 2026. With a paid Gemini key it still works through `limitrelay run gemini`.
 
 Which coding agents, MCP servers and developer tools are people using? See the [leaderboard](LEADERBOARD.md).
 
-[**Sponsor LimitRelay**](SPONSORS.md) to keep it free and working on every system.
+[**Sponsor LimitRelay**](SPONSORS.md) to keep it free and working on every system, or [ask us on WhatsApp](https://wa.me/923156877105?text=I%20would%20like%20to%20sponsor%20LimitRelay).
 
 ## Why LimitRelay
 
 - **One view** of your limits, under the CLI you are working in, on macOS, Linux and Windows.
 - **Your work continues.** Move a chat to another account, or hand it to a different AI, with one key.
 - **Or wait it out:** `limitrelay wait codex` reopens the chat when the limit starts again.
+- **Always the freshest AI:** `limitrelay go "fix the tests"` starts the one with the most room.
+- **Your agents know too:** `limitrelay mcp` lets them check what is left before a big job.
 - **Know before you hit it:** run-out forecast, weekly pace and the best AI to use now.
 - **Yours:** open source, no dependencies, no account with us, no telemetry.
 

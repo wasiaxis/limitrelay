@@ -6,7 +6,7 @@
 
 Free and open source, by [WasiAxis](https://www.wasiaxis.com/).
 
-[**Become a sponsor →**](mailto:info@wasiaxis.com?subject=Sponsoring%20LimitRelay)
+[**Become a sponsor →**](mailto:info@wasiaxis.com?subject=Sponsoring%20LimitRelay) · [**WhatsApp us**](https://wa.me/923156877105?text=I%20would%20like%20to%20sponsor%20LimitRelay)
 
 </div>
 
@@ -30,7 +30,7 @@ There is no minimum and no maximum, once or regularly.
 
 ## How to sponsor
 
-1. Email **info@wasiaxis.com** with the amount you have in mind, your name or company, and the link you want shown.
+1. Email **info@wasiaxis.com** or message us on [WhatsApp](https://wa.me/923156877105?text=I%20would%20like%20to%20sponsor%20LimitRelay) with the amount you have in mind, your name or company, and the link you want shown.
 2. We reply with an invoice and how to pay.
 3. You appear here once it arrives.
 

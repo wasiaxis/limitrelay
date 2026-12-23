@@ -28,6 +28,8 @@ const CHECKS = {
   theme: (v) => { if (!THEMES[v]) throw new Error(`themes: ${Object.keys(THEMES).join(', ')}`); return v; },
   warn: percent, crit: percent, cap5h: percent, capweek: percent,
   auto: (v) => (bool(v) ? 'on' : 'off'),
+  checkpoint: bool,
+  status: bool,
   notify: bool, bar: bool, tips: bool, goodbye: bool,
   updates: (v) => { if (!['notify', 'auto', 'off'].includes(v)) throw new Error('say notify, auto or off'); return v; },
   webhook: (v) => {
@@ -71,6 +73,7 @@ const MENU = [
   ['tips', 'Tips on the panel (on/off)'],
   ['goodbye', 'Goodbye line after a session (on/off)'],
   ['updates', 'New versions (notify/auto/off)'],
+  ['status', 'Provider outage warnings'],
   ['webhook', 'Tell a web address when a limit resets'],
 ];
 
@@ -94,7 +97,7 @@ export async function settingsMenu(ask) {
 export function configCommand([action = 'list', key, value]) {
   const all = config();
   const known = () => { if (!(key in DEFAULTS)) throw new Error(`unknown setting: ${key ?? ''} (have: ${Object.keys(DEFAULTS).join(', ')})`); };
-  if (action === 'list') return Object.keys(DEFAULTS).filter((k) => k !== 'custom').map((k) => `${k.padEnd(9)}${String(all[k]).padEnd(46)}${String(all[k]) === String(DEFAULTS[k]) ? 'default' : 'changed'}`).join('\n');
+  if (action === 'list') return Object.keys(DEFAULTS).filter((k) => !['custom', 'teamDir', 'teamName'].includes(k)).map((k) => `${k.padEnd(9)}${String(all[k]).padEnd(46)}${String(all[k]) === String(DEFAULTS[k]) ? 'default' : 'changed'}`).join('\n');
   if (action === 'get') { known(); return String(all[key]); }
   if (action === 'set') return `${key}: ${set(key, value)}`;
   if (action === 'unset') { known(); unsetConfig(key); return `${key}: back to ${DEFAULTS[key]}`; }
@@ -355,7 +358,7 @@ export async function update(run = true) {
 }
 
 export function completion(shell) {
-  const words = 'watch accounts wait best report tools trending models card run account use switch relay handoffs config settings auto theme warn crit cap notify bar setup uninstall doctor update support about completion version help';
+  const words = 'watch accounts wait queue checkpoint team demo widget go line check mcp best report tools trending models card run account use switch relay handoffs config settings auto theme warn crit cap notify bar setup uninstall doctor update support about completion version help';
   if (shell === 'bash') return `complete -W "${words}" limitrelay`;
   if (shell === 'zsh') return `compdef '_arguments "1:command:(${words})"' limitrelay`;
   if (shell === 'powershell') return `Register-ArgumentCompleter -Native -CommandName limitrelay -ScriptBlock { param($w) '${words}'.Split(' ') | Where-Object { $_ -like "$w*" } }`;

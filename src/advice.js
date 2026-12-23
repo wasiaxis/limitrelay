@@ -37,6 +37,30 @@ export function blockedUntil(rows, tool, account, t = now()) {
   return full.every(([, w]) => w.resets) ? Math.max(...full.map(([, w]) => w.resets)) : null;
 }
 
+/** One short line for a tmux bar, a shell prompt or an agent: what is left of each AI's tightest limit. */
+export function line(rows, { resets = false } = {}, t = now()) {
+  return rank(rows, t).sort((a, b) => a.row.provider.localeCompare(b.row.provider))
+    .map((x) => `${name(x.row)} ${x.left}%${resets && x.tight.resets ? ` (${TAGS[x.tight.k]} resets in ${until(x.tight.resets)})` : ''}`).join(resets ? '\n' : ' · ');
+}
+
+/** The installed AI to start now: most room first, then the user's order for those that report no limit. */
+export function pick(rows, installed, order) {
+  const best = rank(rows).find((x) => x.left > 0 && installed.includes(x.row.provider));
+  return best?.row.provider ?? order.find((t) => installed.includes(t) && !rows.some((r) => r.provider === t && Object.keys(r.windows).length)) ?? null;
+}
+
+/** For scripts: is this tool still under `max` percent used? 0 yes, 1 no, 2 it has not said. */
+export function check(rows, tool, max) {
+  const limit = max === undefined || max === '' ? null : Number(max);
+  if (limit !== null && !(limit > 0 && limit <= 100)) throw new Error('give a number from 1 to 100');
+  const row = rows.find((r) => r.provider === tool && r.active !== false);
+  const each = Object.entries(row?.windows ?? {}).map(([k, w]) => ({ k, pct: current(w)?.pct, cap: limit ?? (k === 'five_hour' ? config().cap5h : config().capweek) })).filter((w) => w.pct != null);
+  if (!each.length) return { code: 2, text: `${tool || 'that tool'} has not reported a limit` };
+  const over = each.find((w) => w.pct >= w.cap);
+  const worst = over ?? each.reduce((a, b) => (b.cap - b.pct < a.cap - a.pct ? b : a));
+  return { code: over ? 1 : 0, text: `${name(row)} ${TAGS[worst.k]} limit ${Math.round(worst.pct)}% used, ${over ? 'at or over' : 'under'} ${worst.cap}%` };
+}
+
 /** A weekly limit being spent faster than the week passes. */
 export function paces(rows, t = now()) {
   return rows.filter((r) => r.active !== false).flatMap((r) => {

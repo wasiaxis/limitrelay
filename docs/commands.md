@@ -75,6 +75,20 @@ Press **Ctrl+]**, then:
 | `limitrelay accounts` | Room left on each account; pick, add or remove |
 | `limitrelay use <name>` | Use that account (name the tool too if both have it) |
 | `limitrelay wait [claude or codex] [--then="..."]` | Continue the last chat when the limit starts again |
+| `limitrelay go ["task"]` | Start the AI with the most room, with your task as its first message |
+| `limitrelay queue add "task" [--tool=codex]` | Line up a task for this folder |
+| `limitrelay queue run [-- flags]` | Run the queue, waiting for limits to reset. CLIs keep their normal permissions; to let one edit files, pass its own flag after `--` |
+| `limitrelay queue`, `queue remove <n or done>` | See or tidy the queue |
+| `limitrelay checkpoint`, `save`, `restore <id>` | Snapshots of a git folder; one is made before each move (setting `checkpoint`) |
+| `limitrelay team join <folder> <name>`, `team`, `team leave` | Percentages shared through a folder your team already syncs |
+| `limitrelay demo` | A tour with made-up figures |
+| `limitrelay widget` | Your tightest figure in the macOS menu bar, the Windows notification area or the Linux tray; click for all of them |
+| `limitrelay widget login`, `logout`, `stop` | Start it at every login, stop doing so, or close it (`stop` does both) |
+| `limitrelay widget print` | The same for SwiftBar, xbar or Argos |
+| `limitrelay line` | One line for tmux (`set -g status-right '#(limitrelay line)'`), Starship or a prompt |
+| `limitrelay check <tool> [--max=80]` | Exit code 0 while under, 1 when over, 2 if unknown |
+| `limitrelay mcp` | MCP server: agents ask for limits and the best AI (`claude mcp add limitrelay -- limitrelay mcp`) |
+| `limitrelay --fresh` | Ask every tool now instead of using the reading of the last 3 minutes |
 | `limitrelay tools` | Supported and popular CLIs, with what you have installed |
 | `limitrelay tools install <name>` | Install a CLI with npm, or see where to get it |
 | `limitrelay tools update [name or all]` | Update the AI tools you have |
