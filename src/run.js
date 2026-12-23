@@ -8,7 +8,8 @@ import { config, current as window, mainDir, now, openUrl, readJson, start, stat
 import { prompt, transcript, writeHandoff } from './handoff.js';
 import { readAll, readNow } from './index.js';
 import { notify } from './insights.js';
-import { table } from './render.js';
+import { name, table } from './render.js';
+import { rank } from './advice.js';
 import { farewell } from './ui.js';
 import { bridgeArgs, powershellExe } from './winbridge.js';
 import { available, checkBehind } from './updates.js';
@@ -46,6 +47,12 @@ export function hasRoom(rows, tool, account) {
   const { cap5h, capweek } = config();
   const groups = rows.filter((r) => r.provider === tool && (!account || !r.account || r.account === account) && Object.keys(r.windows).length);
   return !groups.length || groups.some((r) => Object.entries(r.windows).every(([k, w]) => window(w).pct < (k === 'five_hour' ? cap5h : capweek)));
+}
+export function warnLow(rows, tool) {
+  const mine = rank(rows.filter((r) => r.provider === tool))[0];
+  if (!mine || 100 - mine.left < config().crit) return '';
+  const other = rank(rows.filter((r) => r.provider !== tool))[0];
+  return `LimitRelay: only ${mine.left}% left on ${TOOLS[tool].name}.${other && other.left > mine.left ? ` ${name(other.row)} has ${other.left}% (Ctrl+] then r to move).` : ''}`;
 }
 export const spare = (rows, tool, now_) => (accounts.TOOLS[tool] ? accounts.names(tool).find((n) => n !== now_ && hasRoom(rows, tool, n)) : undefined);
 export const next = (rows, tool) => {
@@ -108,6 +115,9 @@ export async function supervise(word, args = [], first = null) {
     return new Promise((resolve) => child.on('close', (code) => resolve(code ?? 1)));
   }
   checkBehind();
+  // a word before a long task, when this AI is nearly used up
+  const low = tool && warnLow(readNow(), tool);
+  if (low && process.stdout.isTTY) console.log(low);
   const requestFile = path.join(stateDir(), 'requests', `${process.pid}.json`);
   mkdirSync(path.dirname(requestFile), { recursive: true });
   process.on('SIGINT', () => {}); // Ctrl+C belongs to the AI

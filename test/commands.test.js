@@ -33,6 +33,8 @@ test('every command answers', () => {
     [['settings'], /cap5h/], [['cap', '5h', '96'], /96%/], [['warn', '60'], /60%/], [['crit', '85'], /85%/], [['theme', 'mono'], /mono/],
     [['auto', 'on'], /Auto switch on/], [['auto', 'off'], /off/], [['notify', 'off'], /off/], [['bar', 'on'], /on/],
     [['handoffs'], /No handoffs/], [['handoffs', 'clear'], /Deleted 0/], [['panel-info'], /"targets"/], [['models', 'claude'], /Claude|figures|^$/],
+    [['completion', 'fish'], /complete -c limitrelay/], [['best'], /Use Claude|used up/], [['report'], /last 7 days/],
+    [['config', 'set', 'webhook', 'https://example.invalid/x'], /example/], [['config', 'set', 'webhook', 'off'], /webhook: /],
     [['completion', 'zsh'], /compdef/], [['completion', 'bash'], /complete/], [['completion', 'powershell'], /Register-ArgumentCompleter/],
     [['setup'], /status line/], [['uninstall'], /switched off/],
   ]) assert.match(cli(args), expected, args.join(' '));
@@ -57,4 +59,25 @@ test('meters, charts and countdowns', () => {
   assert.deepEqual(hourly({ 0: 5, 30: 10 }, 40, 30 * 3600), { 30: 40 });
   const narrow = table([{ provider: 'codex', label: '', windows: { five_hour: { pct: 50, resets: null } } }], 60);
   assert.ok(narrow.split('\n').every((l) => l.replace(/\x1b\[[0-9;]*m/g, '').length <= 60), narrow);
+});
+
+test('the panel is two lines that fit, with the keys always on show', async () => {
+  const { bar } = await import('../src/render.js');
+  const rows = [{ provider: 'codex', label: '', active: true, windows: { five_hour: { pct: 40, resets: null }, seven_day: { pct: 95, resets: null } } },
+    { provider: 'claude', label: '', active: true, windows: { five_hour: { pct: 10, resets: null } } }];
+  const keys = [{ key: 'r', label: 'move to Claude' }, { key: 'd', label: 'details' }];
+  for (const cols of [60, 80, 120, 200]) {
+    const lines = bar(rows, 'codex', cols, keys).map((l) => l.replace(/\x1b\]8;;[^\x07]*\x07/g, '').replace(/\x1b\[[0-9;]*m/g, ''));
+    assert.equal(lines.length, 2);
+    for (const l of lines) assert.ok(l.length < cols, `${cols}: ${l.length} ${l}`);
+    assert.match(lines[0], /LimitRelay.*Codex/);
+    assert.match(lines[1], /only 5% of your week left|Ctrl\+\]/);
+  }
+});
+
+test('best picks the most room, then the week that lapses soonest', async () => {
+  const { rank } = await import('../src/advice.js');
+  const row = (provider, pct, resets) => ({ provider, label: '', windows: { seven_day: { pct, resets } } });
+  const later = Date.now() / 1000;
+  assert.deepEqual(rank([row('a', 50, later + 900), row('b', 20, later + 9000), row('c', 20, later + 900)]).map((x) => x.row.provider), ['c', 'b', 'a']);
 });

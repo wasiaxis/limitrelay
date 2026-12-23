@@ -208,6 +208,7 @@ export const register: Register = on => {
           </Box>
         )}
         {about.update && <Text color="success">{`⬆ LimitRelay ${about.update} is out · run: limitrelay update`}</Text>}
+        <Text dimColor>Ctrl+] opens the menu in windows opened through LimitRelay · d for details</Text>
         {message && <Text dimColor>{message}</Text>}
       </Box>
     )

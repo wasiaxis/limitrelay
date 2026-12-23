@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0
+
+- Redesigned panel: bars for the AI you are using, the others in short, and the shortcuts always on show
+- `limitrelay best`: which AI to use now
+- `limitrelay report`: your last seven days
+- A word of warning when you start an AI that is nearly used up
+- `webhook` setting: be told on your phone or chat when a limit resets (off by default)
+- Fish shell completion
+
 ## 0.5.0
 
 - The live panel now works on Windows too (Windows 10 1809 or newer), with nothing extra to install

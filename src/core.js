@@ -78,7 +78,7 @@ export function mainDir(tool) {
 }
 
 export const DEFAULTS = {
-  theme: 'default', warn: 70, crit: 90, cap5h: 97, capweek: 98, auto: 'off', notify: true, bar: true, tips: true, goodbye: true, updates: 'notify',
+  theme: 'default', warn: 70, crit: 90, cap5h: 97, capweek: 98, auto: 'off', notify: true, bar: true, tips: true, goodbye: true, updates: 'notify', webhook: '',
   order: ['claude', 'codex', 'antigravity', 'opencode', 'gemini'],
 };
 const configFile = () => path.join(stateDir(), 'config.json');

@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 import path from 'node:path';
 import * as accounts from '../src/accounts.js';
+import { best, report } from '../src/advice.js';
 import { card } from '../src/card.js';
 import { config, openUrl, readJson, stateDir, SUPPORT, writeJson } from '../src/core.js';
 import { prompt, transcript, writeHandoff } from '../src/handoff.js';
@@ -20,6 +21,8 @@ const HELP = `limitrelay: your AI coding limits in one place, and your work move
 
   limitrelay                     usage and reset times
   limitrelay watch               keep refreshing
+  limitrelay best                which AI to use now
+  limitrelay report              your last 7 days
   limitrelay models [tool]       per-model figures from this computer (claude, codex)
   limitrelay --json              the same data for scripts
   limitrelay card [file.svg]     a shareable picture of your usage
@@ -43,7 +46,7 @@ const HELP = `limitrelay: your AI coding limits in one place, and your work move
   limitrelay doctor              check your setup            limitrelay update [--check]
   limitrelay config set updates notify|auto|off                how you hear about new versions
   limitrelay support | suggest   help us, ask for a feature  limitrelay about | version
-  limitrelay completion zsh|bash|powershell
+  limitrelay completion zsh|bash|fish|powershell
   limitrelay --probe             read Claude now (sends one tiny Haiku request)`;
 
 async function stdinJson() {
@@ -194,6 +197,11 @@ async function main(args) {
       else if (row.active) console.log(`${name(row)}\n${modelTable(await perModel(row.provider, row.windows))}\n`);
     }
     return;
+  }
+  if (command === 'best') return console.log(best(await readAll(undefined, 30)));
+  if (command === 'report') {
+    await readAll(undefined, 30);
+    return console.log(report());
   }
   if (command === 'watch') {
     for (;;) {

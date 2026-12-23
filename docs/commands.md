@@ -71,6 +71,8 @@ Press **Ctrl+]**, then:
 |---------|------|
 | `limitrelay auto on\|off` | Automatic switching (off by default) |
 | `limitrelay settings` | A menu for every setting |
+| `limitrelay best` | Which AI to use now |
+| `limitrelay report` | Your last seven days |
 | `limitrelay cap 97` | Set the cap for both windows |
 | `limitrelay cap 5h 97`, `cap week 98` | Set one of them |
 | `limitrelay warn 70`, `limitrelay crit 90` | Warning and critical colours and alerts |

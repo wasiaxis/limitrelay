@@ -1,5 +1,4 @@
 import { config, current, now, SUPPORT } from './core.js';
-import { tip } from './ui.js';
 import { available } from './updates.js';
 
 const NAMES = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', deepseek: 'DeepSeek' };
@@ -81,54 +80,76 @@ export function warnings(rows) {
     .map(([k, w]) => `⚠ ${name(r)} ${k === 'five_hour' ? '5-hour' : 'weekly'} limit full around ${when(w.full, w.full - now() > 86400)} at this pace`));
 }
 
-// joins coloured pieces while they fit the width
-function fit(parts, cols, gap) {
-  let out = '';
-  let width = 0;
-  for (const [plain, painted] of parts) {
-    const add = (width ? gap.length : 0) + plain.length;
-    if (width + add > cols - 1) break;
-    out += (width ? `\x1b[2m${gap}\x1b[0m` : '') + painted;
-    width += add;
-  }
-  return out;
-}
-
 const ansi = (code, text) => `\x1b[${code}m${text}\x1b[0m`;
 const link = (url, text) => `\x1b]8;;${url}\x07${text}\x1b]8;;\x07`; // terminals without links just show the text
 
+// a piece of the panel carries its plain text, so that widths are right whatever the colours
+const piece = (plain, painted = plain) => ({ plain, painted });
+const join = (pieces, gap = '') => piece(pieces.map((p) => p.plain).join(gap), pieces.map((p) => p.painted).join(gap));
+/** The pieces that fit, in order of importance. */
+function fit(pieces, cols, gap) {
+  const kept = [];
+  for (const p of pieces) {
+    if (join([...kept, p], gap.plain).plain.length > cols - 1) break;
+    kept.push(p);
+  }
+  return join(kept.map((p) => p), '').plain ? piece(kept.map((p) => p.plain).join(gap.plain), kept.map((p) => p.painted).join(gap.painted)) : piece('');
+}
+
+const SHORT = [['five_hour', '5h'], ['seven_day', 'week']];
+
+/** The running AI, in full: a bar for each window, the figure and when it starts again. */
+function mine(r, cols) {
+  const width = cols >= 120 ? 12 : cols >= 96 ? 8 : 0;
+  const parts = [piece(name(r), ansi('1;97', name(r)))];
+  for (const [k, tag] of SHORT) {
+    const c = current(r.windows?.[k]);
+    if (!c) continue;
+    const [full, rest] = width ? meter(c.pct, width) : ['', ''];
+    const pct = `${Math.round(c.pct)}%`;
+    const reset = c.resets && cols >= 80 ? ` ↻ ${k === 'seven_day' ? `${new Date(c.resets * 1000).toLocaleDateString('en-US', { weekday: 'short' })} ` : ''}${when(c.resets)}` : '';
+    parts.push(piece(`${tag} ${width ? `${full}${rest} ` : ''}${pct}${reset}`,
+      `${ansi(2, tag)} ${width ? `${ansi(shade(c.pct), full)}${ansi(2, rest)} ` : ''}${ansi(`1;${shade(c.pct)}`, pct)}${ansi(2, reset)}`));
+  }
+  if (parts.length === 1) parts.push(piece(r.note || 'no reading yet', ansi(2, r.note || 'no reading yet')));
+  return join(parts, '  ');
+}
+
+/** Every other AI, short: its fullest window decides the colour. */
+function other(r) {
+  const each = SHORT.map(([k]) => current(r.windows?.[k])).filter(Boolean);
+  if (!each.length) return r.provider === 'deepseek' && r.note ? piece(`${name(r)} ${r.note}`, ansi(2, `${name(r)} ${r.note}`)) : null;
+  const worst = Math.max(...each.map((c) => c.pct));
+  const figures = each.map((c) => `${Math.round(c.pct)}%`).join(' ');
+  return piece(`● ${name(r)} ${figures}`, `${ansi(shade(worst), '●')} ${ansi(2, name(r))} ${ansi(shade(worst), figures)}`);
+}
+
+const chip = (key, label) => piece(` ${key}  ${label}`, `${ansi('7;1', ` ${key} `)} ${ansi(2, label)}`);
+
 /** The two panel lines shown under a running CLI. */
 export function bar(rows, tool, cols, keys = []) {
-  const ordered = [...rows].filter((r) => r.active !== false || r.provider === tool).sort((a, b) => (b.provider === tool) - (a.provider === tool) || (b.active === true) - (a.active === true));
-  const parts = [['LimitRelay', ansi('1;36', 'LimitRelay')]];
-  for (const r of ordered) {
-    const bits = [[name(r), ansi(1, name(r))]];
-    for (const [k, tag] of [['five_hour', '5h'], ['seven_day', 'wk']]) {
-      const c = current(r.windows?.[k]);
-      if (!c) continue;
-      const pct = `${Math.round(c.pct)}%`;
-      const gauge = r.provider === tool && cols >= 90 ? `${meter(c.pct, 8).join('')} ` : '';
-      const day = k === 'seven_day' && c.resets ? `${new Date(c.resets * 1000).toLocaleDateString('en-US', { weekday: 'short' })} ` : '';
-      const reset = r.provider === tool && c.resets ? ` ↻${day}${when(c.resets)}` : '';
-      bits.push([`${tag} ${gauge}${pct}${reset}`, `${ansi(2, tag)} ${ansi(shade(c.pct), gauge + pct)}${ansi(2, reset)}`]);
-    }
-    if (bits.length === 1) {
-      if (!r.note || (r.provider !== 'deepseek' && r.provider !== tool)) continue;
-      bits.push([r.note, ansi(2, r.note)]);
-    }
-    parts.push([bits.map((b) => b[0]).join(' '), bits.map((b) => b[1]).join(' ')]);
-  }
+  const shown = rows.filter((r) => r.active !== false || r.provider === tool)
+    .sort((a, b) => (b.provider === tool) - (a.provider === tool) || (b.active === true) - (a.active === true));
+  const badge = piece(' LimitRelay ', ansi('1;30;46', ' LimitRelay '));
+  const current_ = shown.find((r) => r.provider === tool);
+  const others = shown.filter((r) => r !== current_).map(other).filter(Boolean);
+  const top = fit([badge, ...(current_ ? [mine(current_, cols)] : []), ...others], cols, piece('   ', ansi(2, ' │ ')));
+
+  // the second line: what is urgent first, then the keys
   const warn = warnings(rows.filter((r) => r.active !== false))[0];
-  const hint = keys.length ? 'Ctrl+] then a key: switch account or move your work to another AI' : 'Ctrl+] opens the LimitRelay menu';
-  // every other ten seconds the hint gives way to a tip about something else LimitRelay can do
-  const showTip = config().tips && Math.floor(Date.now() / 10000) % 4 === 3;
+  const low = current_ && SHORT.map(([k, tag]) => ({ tag, c: current(current_.windows?.[k]) })).find((w) => w.c && w.c.pct >= config().crit);
+  const move = keys.find((k) => k.key === 'r');
+  const account = keys.find((k) => k.key === 'a');
   const v = available();
-  const second = warn ? `${warn} · Ctrl+] to move` : v ? `LimitRelay ${v} is out · run: limitrelay update` : showTip ? `Tip: ${tip()}` : hint;
-  const left = second.slice(0, Math.max(cols - 1, 0));
-  const brand = 'by WasiAxis · Ctrl+] ? support';
-  const space = cols - 1 - left.length - brand.length;
-  const right = space >= 3 ? `${' '.repeat(space)}${ansi(2, 'by ')}${link(SUPPORT.site, ansi('1;35', 'WasiAxis'))}${ansi(2, ' · Ctrl+] ? support')}` : '';
-  return [fit(parts, cols, '  │  '), ansi(warn ? 33 : 2, left) + right];
+  const notice = low ? `⚠ only ${Math.round(100 - low.c.pct)}% of your ${low.tag === '5h' ? '5-hour limit' : 'week'} left` : warn || (v ? `⬆ ${v} is out: limitrelay update` : '');
+  const first = notice ? [piece(notice, ansi(low || warn ? '1;33' : '1;32', notice))] : [];
+  const chips = [piece('Ctrl+]', ansi('1;36', 'Ctrl+]')), ...(move ? [chip('r', move.label)] : []), ...(account ? [chip('a', account.label)] : []),
+    ...(keys.length ? [chip('d', 'details'), ...(move ? [] : [chip('1', 'other AI')]), chip('?', 'support')] : [piece('menu', ansi(2, 'menu'))])];
+  const left = fit([...first, ...chips], cols, piece('  '));
+  const brand = 'by WasiAxis';
+  const space = cols - 1 - left.plain.length - brand.length;
+  const right = space >= 3 ? `${' '.repeat(space)}${ansi(2, 'by ')}${link(SUPPORT.site, ansi('1;35', 'WasiAxis'))}` : '';
+  return [top.painted, left.painted + right];
 }
 
 const short = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n));
