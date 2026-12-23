@@ -98,7 +98,7 @@ limitrelay doctor      # check everything is in order
 limitrelay settings    # change limits, colours and alerts from a menu
 ```
 
-Open a new terminal tab and start `claude`, `codex`, `agy`, `opencode` or `gemini` as usual. `limitrelay update` keeps LimitRelay current and `limitrelay uninstall` undoes the setup. On Windows the panel under terminal CLIs is not available yet.
+Open a new terminal tab and start `claude`, `codex`, `agy`, `opencode` or `gemini` as usual. `limitrelay update` keeps LimitRelay current and `limitrelay uninstall` undoes the setup. In any of those windows, `Ctrl+]` then `d` shows the full details. The panel needs `python3` on macOS and Linux, and Windows 10 (1809) or newer on Windows.
 
 The [getting started guide](docs/getting-started.md) walks through it step by step.
 
@@ -132,7 +132,7 @@ The [getting started guide](docs/getting-started.md) walks through it step by st
 
 **Verified on macOS:** usage readings; the panel under the five CLIs listed above; account switching and relay in automated tests with stand-in CLIs.
 
-**Not yet verified:** a real second account, a switch or relay in the middle of a live task, Linux (beyond the automated tests) and Windows. Windows has no terminal panel yet. Desktop apps are not supported.
+**Not yet verified:** a real second account, a switch or relay in the middle of a live task, Linux (beyond the automated tests) and Windows. The Windows terminal panel is new: it passes automated tests but has had little hands-on use. Desktop apps are not supported.
 
 ## A note on multiple accounts
 

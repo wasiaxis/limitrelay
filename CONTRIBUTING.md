@@ -46,6 +46,14 @@ Open a pull request against `wasiaxis/limitrelay` `main`. Keep it to one subject
 
 Automated tests must pass and a maintainer must approve. We aim to reply within a week. A polite reminder is fine.
 
+## What we will not accept
+
+- Automated or bulk-generated pull requests that nobody has read and tried. They are closed without review.
+- New dependencies, install scripts, minified or encoded code, or downloads at run time.
+- Changes to workflows, installers or packaging without an issue that explains why.
+
+A maintainer reads every change, and workflows from outside contributors do not run until a maintainer allows them.
+
 ## Guidelines
 
 - Node.js 18+ and the standard library only. New dependencies need a strong reason.

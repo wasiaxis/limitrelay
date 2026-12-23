@@ -3,7 +3,7 @@
 | Problem | Fix |
 |---------|-----|
 | No panel after `setup` | Open a new terminal tab. Check `type codex` says it is a shell function. |
-| No panel on Windows | Not available yet. Use `limitrelay watch` in a split pane. |
+| No panel on Windows | Run `limitrelay doctor`. It needs Windows 10 (1809) or newer, and PowerShell must load your profile: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`. Then `limitrelay setup` and a new window. |
 | Still no panel | Check `python3 --version`, that the window is at least 10 lines tall, and that `limitrelay bar on` is set. |
 | Claude shows "no reading yet" | Run `limitrelay setup claude` and send one message, or `limitrelay --probe`. |
 | "Codex did not answer" | Run `codex login`. |

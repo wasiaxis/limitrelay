@@ -1,0 +1,351 @@
+// The Windows twin of bridge.py: runs one CLI in a pseudo console a few lines shorter than the window and keeps the
+// LimitRelay panel in those lines. Compiled on the spot by Windows PowerShell (C# 5), so users install nothing.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using Microsoft.Win32.SafeHandles;
+
+namespace LimitRelay
+{
+    public static class Bridge
+    {
+        [StructLayout(LayoutKind.Sequential)] struct COORD { public short X; public short Y; }
+        [StructLayout(LayoutKind.Sequential)] struct RECT { public short Left, Top, Right, Bottom; }
+        [StructLayout(LayoutKind.Sequential)] struct SCREEN { public COORD Size; public COORD Cursor; public short Attributes; public RECT Window; public COORD Max; }
+        [StructLayout(LayoutKind.Sequential)] struct STARTUPINFO
+        {
+            public int cb; public IntPtr reserved, desktop, title; public int x, y, xSize, ySize, xChars, yChars, fill, flags;
+            public short show, reserved2; public IntPtr reserved3, stdIn, stdOut, stdErr;
+        }
+        [StructLayout(LayoutKind.Sequential)] struct STARTUPINFOEX { public STARTUPINFO Info; public IntPtr Attributes; }
+        [StructLayout(LayoutKind.Sequential)] struct PROCESS_INFORMATION { public IntPtr Process, Thread; public int ProcessId, ThreadId; }
+
+        [DllImport("kernel32.dll", SetLastError = true)] static extern bool CreatePipe(out IntPtr read, out IntPtr write, IntPtr attributes, int size);
+        [DllImport("kernel32.dll")] static extern int CreatePseudoConsole(COORD size, IntPtr input, IntPtr output, uint flags, out IntPtr console);
+        [DllImport("kernel32.dll")] static extern int ResizePseudoConsole(IntPtr console, COORD size);
+        [DllImport("kernel32.dll")] static extern void ClosePseudoConsole(IntPtr console);
+        [DllImport("kernel32.dll", SetLastError = true)] static extern bool InitializeProcThreadAttributeList(IntPtr list, int count, int flags, ref IntPtr size);
+        [DllImport("kernel32.dll", SetLastError = true)] static extern bool UpdateProcThreadAttribute(IntPtr list, uint flags, IntPtr attribute, IntPtr value, IntPtr size, IntPtr previous, IntPtr returned);
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool CreateProcessW(string application, StringBuilder commandLine, IntPtr process, IntPtr thread, bool inherit, uint flags, IntPtr environment, string directory, ref STARTUPINFOEX startup, out PROCESS_INFORMATION information);
+        [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+        [DllImport("kernel32.dll")] static extern uint WaitForSingleObject(IntPtr handle, uint ms);
+        [DllImport("kernel32.dll")] static extern bool GetExitCodeProcess(IntPtr process, out uint code);
+        [DllImport("kernel32.dll")] static extern bool TerminateProcess(IntPtr process, uint code);
+        [DllImport("kernel32.dll")] static extern IntPtr GetStdHandle(int which);
+        [DllImport("kernel32.dll")] static extern bool GetConsoleMode(IntPtr handle, out uint mode);
+        [DllImport("kernel32.dll")] static extern bool SetConsoleMode(IntPtr handle, uint mode);
+        [DllImport("kernel32.dll")] static extern uint GetConsoleCP();
+        [DllImport("kernel32.dll")] static extern uint GetConsoleOutputCP();
+        [DllImport("kernel32.dll")] static extern bool SetConsoleCP(uint page);
+        [DllImport("kernel32.dll")] static extern bool SetConsoleOutputCP(uint page);
+        [DllImport("kernel32.dll")] static extern bool GetConsoleScreenBufferInfo(IntPtr handle, out SCREEN info);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool ReadConsoleW(IntPtr handle, [Out] char[] buffer, int count, out int read, IntPtr control);
+
+        static readonly object Lock = new object();
+        static Stream Screen;
+        static Stream ToChild;
+        static IntPtr Console_;
+        static List<string> Lines = new List<string>();
+        static List<string> Details = new List<string>();
+        static List<string[]> Keys = new List<string[]>(); // key, request, label
+        static int Rows = 30, Cols = 100, Height = 28, Keep = 2, Wanted = 2;
+        static bool Dirty = true, Overlay = false, IsConsole = false;
+        static DateTime Armed = DateTime.MinValue, LastOutput = DateTime.MinValue;
+        static string Request = "";
+        static volatile bool Done = false;
+
+        static void Out(string text)
+        {
+            byte[] data = Encoding.UTF8.GetBytes(text);
+            Screen.Write(data, 0, data.Length);
+            Screen.Flush();
+        }
+
+        static void Measure()
+        {
+            SCREEN info;
+            if (IsConsole && GetConsoleScreenBufferInfo(GetStdHandle(-11), out info))
+            {
+                Cols = info.Window.Right - info.Window.Left + 1;
+                Rows = info.Window.Bottom - info.Window.Top + 1;
+            }
+            Keep = Rows >= 10 ? Wanted : 0;
+            Height = Rows - Keep;
+        }
+
+        static COORD Size(int rows) { COORD c = new COORD(); c.X = (short)Cols; c.Y = (short)rows; return c; }
+
+        static string Menu()
+        {
+            var items = new List<string>();
+            foreach (var k in Keys) items.Add(k[0] + " " + k[2]);
+            string text = " LimitRelay: " + (items.Count > 0 ? string.Join(" · ", items.ToArray()) : "nothing to switch to yet") + " · any other key cancels ";
+            return "\x1b[7m" + text.Substring(0, Math.Min(text.Length, Math.Max(Cols - 1, 20)));
+        }
+
+        static void Draw()
+        {
+            var b = new StringBuilder("\x1b\x37");
+            if (Keep > 0)
+            {
+                b.Append("\x1b[1;" + Height + "r");
+                for (int i = 0; i < Keep; i++)
+                {
+                    string line = i < Lines.Count ? Lines[i] : "";
+                    if (Armed != DateTime.MinValue && i == Keep - 1) line = Menu();
+                    b.Append("\x1b[" + (Height + 1 + i) + ";1H\x1b[0m\x1b[2K" + line + "\x1b[0m");
+                }
+            }
+            else if (Armed != DateTime.MinValue) b.Append("\x1b[" + Rows + ";1H\x1b[0m\x1b[2K" + Menu() + "\x1b[0m");
+            Out(b.Append("\x1b\x38").ToString());
+        }
+
+        static void ShowDetails()
+        {
+            var b = new StringBuilder("\x1b\x37");
+            for (int i = 0; i < Height; i++)
+                b.Append("\x1b[" + (i + 1) + ";1H\x1b[0m\x1b[2K" + (i < Details.Count ? " " + Details[i] : ""));
+            b.Append("\x1b[" + Height + ";1H\x1b[7m press any key to go back \x1b[0m\x1b\x38");
+            Out(b.ToString());
+        }
+
+        // a size change makes the CLI paint its screen again after we drew over it
+        static void Repaint()
+        {
+            ResizePseudoConsole(Console_, Size(Math.Max(Height - 1, 1)));
+            Thread.Sleep(60);
+            ResizePseudoConsole(Console_, Size(Height));
+            Dirty = true;
+        }
+
+        static void Send(string text)
+        {
+            byte[] data = Encoding.UTF8.GetBytes(text);
+            ToChild.Write(data, 0, data.Length);
+            ToChild.Flush();
+        }
+
+        static void Typed(string data)
+        {
+            lock (Lock)
+            {
+                if (Overlay) { Overlay = false; Out("\x1b[2J"); Repaint(); return; }
+                if (Armed != DateTime.MinValue)
+                {
+                    Armed = DateTime.MinValue;
+                    if (data == "\x1d") Send(data);
+                    else
+                    {
+                        foreach (var k in Keys)
+                        {
+                            if (data.Length == 0 || k[0] != data.Substring(0, 1)) continue;
+                            if (k[0] == "d") { Overlay = true; ShowDetails(); return; }
+                            File.WriteAllText(Request, k[1], new UTF8Encoding(false));
+                        }
+                    }
+                    Dirty = true;
+                    if (Keep == 0) Repaint();
+                    return;
+                }
+                int at = data.IndexOf('\x1d');
+                if (at < 0) { Send(data); return; }
+                if (at > 0) Send(data.Substring(0, at));
+                Armed = DateTime.Now;
+                Dirty = true;
+                LastOutput = DateTime.MinValue;
+            }
+        }
+
+        static void ReadKeys()
+        {
+            IntPtr input = GetStdHandle(-10);
+            var chars = new char[4096];
+            var bytes = new byte[4096];
+            Stream pipe = IsConsole ? null : System.Console.OpenStandardInput();
+            var decoder = Encoding.UTF8.GetDecoder();
+            while (!Done)
+            {
+                int count;
+                if (IsConsole) { if (!ReadConsoleW(input, chars, chars.Length, out count, IntPtr.Zero)) break; }
+                else
+                {
+                    int n = pipe.Read(bytes, 0, bytes.Length);
+                    if (n <= 0) break;
+                    count = decoder.GetChars(bytes, 0, n, chars, 0);
+                }
+                if (count > 0) try { Typed(new string(chars, 0, count)); } catch (IOException) { break; }
+            }
+        }
+
+        static void ReadOutput(Stream from)
+        {
+            var bytes = new byte[65536];
+            var chars = new char[65536];
+            var decoder = Encoding.UTF8.GetDecoder();
+            var unfinished = new Regex("\x1b(\\[[0-9;?<>=:]*)?$");
+            string carry = "";
+            while (true)
+            {
+                int n;
+                try { n = from.Read(bytes, 0, bytes.Length); } catch (IOException) { break; }
+                if (n <= 0) break;
+                string data = carry + new string(chars, 0, decoder.GetChars(bytes, 0, n, chars, 0));
+                carry = "";
+                Match part = unfinished.Match(data); // never split an escape sequence
+                if (part.Success) { carry = data.Substring(part.Index); data = data.Substring(0, part.Index); }
+                // win32-input-mode would turn Ctrl+] into a sequence we cannot see
+                data = data.Replace("\x1b[?9001h", "");
+                lock (Lock)
+                {
+                    if (Keep > 0) data = Regex.Replace(data, "\x1b\\[(0?;0?)?r", "\x1b[1;" + Height + "r");
+                    Out(data);
+                    LastOutput = DateTime.Now;
+                    Dirty = true;
+                }
+            }
+        }
+
+        static void Fetch(string file, string arguments)
+        {
+            while (!Done)
+            {
+                try
+                {
+                    var info = new ProcessStartInfo(file, arguments + " --cols=" + Cols);
+                    info.UseShellExecute = false;
+                    info.CreateNoWindow = true;
+                    info.RedirectStandardOutput = true;
+                    info.RedirectStandardInput = true;
+                    info.StandardOutputEncoding = Encoding.UTF8;
+                    using (var p = Process.Start(info))
+                    {
+                        p.StandardInput.Close();
+                        var lines = new List<string>(); var details = new List<string>(); var keys = new List<string[]>();
+                        string row;
+                        while ((row = p.StandardOutput.ReadLine()) != null)
+                        {
+                            string[] f = row.Split('\t');
+                            if (f[0] == "L" && f.Length > 1) lines.Add(f[1]);
+                            else if (f[0] == "D" && f.Length > 1) details.Add(f[1]);
+                            else if (f[0] == "K" && f.Length > 3) keys.Add(new[] { f[1], f[2], f[3] });
+                        }
+                        p.WaitForExit();
+                        if (lines.Count > 0) lock (Lock) { Lines = lines; Details = details; Keys = keys; Dirty = true; }
+                    }
+                }
+                catch (Exception) { }
+                for (int i = 0; i < 30 && !Done; i++) Thread.Sleep(100);
+            }
+        }
+
+        static string Text(string b64) { return Encoding.UTF8.GetString(Convert.FromBase64String(b64)); }
+
+        static void Start(Thread t) { t.IsBackground = true; t.Start(); }
+
+        /// options: rows, request file, bar program, bar arguments, command line to run (each base64)
+        public static int Run(string[] o)
+        {
+            Wanted = int.Parse(Text(o[0]));
+            Request = Text(o[1]);
+            string barFile = Text(o[2]), barArgs = Text(o[3]), command = Text(o[4]);
+            string stopFile = Request + ".stop";
+            Screen = System.Console.OpenStandardOutput();
+
+            IntPtr stdIn = GetStdHandle(-10), stdOut = GetStdHandle(-11);
+            uint inMode, outMode;
+            IsConsole = GetConsoleMode(stdIn, out inMode) && GetConsoleMode(stdOut, out outMode);
+            GetConsoleMode(stdOut, out outMode);
+            uint inPage = GetConsoleCP(), outPage = GetConsoleOutputCP();
+            string fixedSize = Environment.GetEnvironmentVariable("LIMITRELAY_SIZE"); // columns x rows, for tests
+            if (!string.IsNullOrEmpty(fixedSize)) { var p = fixedSize.Split('x'); Cols = int.Parse(p[0]); Rows = int.Parse(p[1]); }
+            Measure();
+
+            IntPtr childRead, ourWrite, ourRead, childWrite;
+            CreatePipe(out childRead, out ourWrite, IntPtr.Zero, 0);
+            CreatePipe(out ourRead, out childWrite, IntPtr.Zero, 0);
+            int failed = CreatePseudoConsole(Size(Height), childRead, childWrite, 0, out Console_);
+            if (failed != 0) { System.Console.Error.WriteLine("LimitRelay: Windows would not open a pseudo console (" + failed + ")."); return 127; }
+
+            var startup = new STARTUPINFOEX();
+            startup.Info.cb = Marshal.SizeOf(typeof(STARTUPINFOEX));
+            startup.Info.flags = 0x100; // empty standard handles, so the child uses the pseudo console and not ours
+            IntPtr size = IntPtr.Zero;
+            InitializeProcThreadAttributeList(IntPtr.Zero, 1, 0, ref size);
+            startup.Attributes = Marshal.AllocHGlobal(size);
+            InitializeProcThreadAttributeList(startup.Attributes, 1, 0, ref size);
+            UpdateProcThreadAttribute(startup.Attributes, 0, (IntPtr)0x00020016, Console_, (IntPtr)IntPtr.Size, IntPtr.Zero, IntPtr.Zero);
+
+            if (IsConsole)
+            {
+                SetConsoleCP(65001);
+                SetConsoleOutputCP(65001);
+                SetConsoleMode(stdIn, (inMode & ~(uint)(0x1 | 0x2 | 0x4 | 0x40)) | 0x200 | 0x80); // raw keys as escape sequences
+                SetConsoleMode(stdOut, outMode | 0x1 | 0x4 | 0x8);
+            }
+            int code = 127;
+            try
+            {
+                if (Keep > 0) Out(new string('\n', Rows) + "\x1b[H\x1b[1;" + Height + "r");
+                PROCESS_INFORMATION child;
+                if (!CreateProcessW(null, new StringBuilder(command), IntPtr.Zero, IntPtr.Zero, false, 0x00080000, IntPtr.Zero, null, ref startup, out child))
+                {
+                    System.Console.Error.WriteLine("LimitRelay could not start the program (" + Marshal.GetLastWin32Error() + ").");
+                    return 127;
+                }
+                CloseHandle(childRead);
+                CloseHandle(childWrite);
+                ToChild = new FileStream(new SafeFileHandle(ourWrite, true), FileAccess.Write, 1);
+                var fromChild = new FileStream(new SafeFileHandle(ourRead, true), FileAccess.Read, 4096);
+                var reader = new Thread(() => ReadOutput(fromChild)); Start(reader);
+                Start(new Thread(ReadKeys));
+                Start(new Thread(() => Fetch(barFile, barArgs)));
+
+                while (WaitForSingleObject(child.Process, 50) != 0)
+                {
+                    if (File.Exists(stopFile)) { TerminateProcess(child.Process, 1); continue; }
+                    lock (Lock)
+                    {
+                        int rows = Rows, cols = Cols;
+                        Measure();
+                        if (rows != Rows || cols != Cols)
+                        {
+                            Out(Keep > 0 ? "\x1b\x37\x1b[1;" + Height + "r\x1b\x38" : "\x1b\x37\x1b[r\x1b\x38");
+                            ResizePseudoConsole(Console_, Size(Height));
+                            Dirty = true;
+                        }
+                        if (Armed != DateTime.MinValue && (DateTime.Now - Armed).TotalSeconds > 8) { Armed = DateTime.MinValue; Dirty = true; }
+                        if (Dirty && !Overlay && (DateTime.Now - LastOutput).TotalMilliseconds > 40) { Dirty = false; Draw(); }
+                    }
+                }
+                uint exit;
+                GetExitCodeProcess(child.Process, out exit);
+                code = (int)exit;
+                ClosePseudoConsole(Console_);
+                reader.Join(2000);
+                CloseHandle(child.Process);
+                CloseHandle(child.Thread);
+            }
+            finally
+            {
+                Done = true;
+                var tail = new StringBuilder("\x1b\x37\x1b[r");
+                for (int i = 0; i < Keep; i++) tail.Append("\x1b[" + (Height + 1 + i) + ";1H\x1b[2K");
+                Out(tail.Append("\x1b\x38").ToString());
+                if (File.Exists(stopFile)) File.Delete(stopFile);
+                if (IsConsole)
+                {
+                    SetConsoleMode(stdIn, inMode);
+                    SetConsoleMode(stdOut, outMode);
+                    SetConsoleCP(inPage);
+                    SetConsoleOutputCP(outPage);
+                }
+            }
+            return code;
+        }
+    }
+}

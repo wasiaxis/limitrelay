@@ -6,6 +6,12 @@
 - Merge dependency updates once their tests pass.
 - Check the **Actions** tab and the **Security** tab for private reports.
 
+## Reviewing a pull request safely
+1. Read the whole diff on GitHub **before** allowing its workflows to run or running it yourself.
+2. Look hard at `.github/`, `install.sh`, `install.ps1`, `packaging/`, `src/setup.js` and anything that starts a program or opens a network connection.
+3. Never merge what you cannot explain. Bot pull requests are not merged as they stand; if an update matters, make the change yourself.
+4. Turn on two-factor authentication for every maintainer (Organization settings, Authentication security).
+
 ## Releasing
 
 1. Add a `## x.y.z` entry to `CHANGELOG.md`.

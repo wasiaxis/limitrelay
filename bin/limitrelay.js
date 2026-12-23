@@ -83,6 +83,7 @@ function menu(rows, tool) {
   if (tool && next(rows, tool)) keys.push({ key: 'r', label: `move to ${TOOLS[next(rows, tool)].name}`, request: { action: 'relay', target: next(rows, tool) } });
   other.slice(0, 3).forEach((account, i) => keys.push({ key: 'abc'[i], label: `account ${account}`, request: { action: 'switch', account } }));
   if (tool) config().order.filter((t) => t !== tool && have.includes(t)).forEach((target, i) => keys.push({ key: String(i + 1), label: TOOLS[target].name, request: { action: 'relay', target } }));
+  keys.push({ key: 'd', label: 'details', request: { action: 'details' } });
   keys.push({ key: '?', label: 'support us', request: { action: 'support' } }, { key: '!', label: 'suggest', request: { action: 'suggest' } });
   return keys;
 }
@@ -227,7 +228,14 @@ async function panel(args) {
   checkBehind();
   const rows = readNow();
   const keys = menu(rows, tool);
-  console.log(JSON.stringify({ lines: bar(rows, tool, Number(get('cols')) || 100, keys), keys }));
+  const cols = Number(get('cols')) || 100;
+  // the panel is always in colour, although it is printed into a pipe
+  if (process.env.NO_COLOR === undefined) process.env.FORCE_COLOR = '1';
+  const panelLines = bar(rows, tool, cols, keys);
+  const details = table(rows, cols - 1).split('\n');
+  if (!args.includes('--plain')) return console.log(JSON.stringify({ lines: panelLines, keys, details }));
+  // bridge.cs reads tab separated lines, so Windows needs no JSON library
+  console.log([...panelLines.map((l) => `L\t${l}`), ...details.map((l) => `D\t${l}`), ...keys.map((k) => `K\t${k.key}\t${JSON.stringify(k.request)}\t${k.label}`)].join('\n'));
 }
 
 const args = process.argv.slice(2);
