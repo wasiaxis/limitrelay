@@ -18,8 +18,10 @@ seen, mark, end = b"", 0, time.time() + 40
 while time.time() < end:
     if steps and steps[0][0].encode() in seen[mark:]:
         time.sleep(0.3)
-        mark = len(seen)
-        os.write(fd, steps.pop(0)[1].encode())
+        keys = steps.pop(0)[1]
+        if keys:  # a wait with nothing to type must not skip past what arrived before it
+            mark = len(seen)
+            os.write(fd, keys.encode())
     if select.select([fd], [], [], 0.1)[0]:
         try:
             data = os.read(fd, 65536)
