@@ -1,6 +1,6 @@
 {
   "name": "limitrelay",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "description": "See your AI coding limits under any CLI, and move your work on when one runs out",
   "license": "Apache-2.0",
   "type": "module",
