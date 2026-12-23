@@ -1,0 +1,42 @@
+# LimitRelay installer for Windows.
+#   irm https://raw.githubusercontent.com/wasiaxis/limitrelay/main/install.ps1 | iex
+# Options (environment): LIMITRELAY_VERSION, LIMITRELAY_INSTALL_DIR
+& {
+  $ErrorActionPreference = 'Stop'
+  $repo = 'wasiaxis/limitrelay'
+  $dir = if ($env:LIMITRELAY_INSTALL_DIR) { $env:LIMITRELAY_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'limitrelay' }
+  function Ok($t) { Write-Host '  ' -NoNewline; Write-Host ([char]0x2713) -ForegroundColor Green -NoNewline; Write-Host " $t" }
+
+  Write-Host "`n  LimitRelay " -ForegroundColor Cyan -NoNewline; Write-Host 'by WasiAxis' -ForegroundColor DarkGray
+  Write-Host "  AI coding limits in sight. Work that never stops at one.`n" -ForegroundColor DarkGray
+
+  if (-not (Get-Command node -ErrorAction SilentlyContinue)) { throw 'Node.js 18 or newer is needed: https://nodejs.org' }
+  if ([int](node -p "process.versions.node.split('.')[0]") -lt 18) { throw 'Node.js 18 or newer is needed' }
+  Ok "Node.js $(node -v)"
+
+  $version = $env:LIMITRELAY_VERSION
+  if (-not $version) { $version = (Invoke-RestMethod "https://api.github.com/repos/$repo/releases/latest").tag_name.TrimStart('v') }
+  $name = "limitrelay-$version.zip"
+  $base = "https://github.com/$repo/releases/download/v$version"
+  $tmp = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid())
+  New-Item -ItemType Directory $tmp | Out-Null
+  try {
+    Invoke-WebRequest "$base/$name" -OutFile "$tmp\$name" -UseBasicParsing
+    Invoke-WebRequest "$base/SHA256SUMS" -OutFile "$tmp\SHA256SUMS" -UseBasicParsing
+    Ok "downloaded $version"
+    $want = ((Get-Content "$tmp\SHA256SUMS" | Where-Object { $_ -like "* $name" }) -split ' ')[0]
+    if (-not $want -or (Get-FileHash "$tmp\$name" -Algorithm SHA256).Hash -ne $want.ToUpper()) { throw 'Checksum does not match; nothing was installed' }
+    Ok 'checksum verified'
+    Expand-Archive "$tmp\$name" -DestinationPath $tmp
+    New-Item -ItemType Directory "$dir\bin" -Force | Out-Null
+    if (Test-Path "$dir\current") { Remove-Item "$dir\current" -Recurse -Force }
+    Move-Item "$tmp\limitrelay-$version" "$dir\current"
+    Set-Content "$dir\bin\limitrelay.cmd" '@node "%~dp0..\current\bin\limitrelay.js" %*' -Encoding Ascii
+  } finally { Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue }
+
+  $path = [Environment]::GetEnvironmentVariable('Path', 'User')
+  if (($path -split ';') -notcontains "$dir\bin") { [Environment]::SetEnvironmentVariable('Path', "$path;$dir\bin", 'User') }
+  $env:Path = "$env:Path;$dir\bin"
+  Ok "installed to $dir"
+  Write-Host "`n  Next: limitrelay setup   (then open a new terminal)`n"
+}

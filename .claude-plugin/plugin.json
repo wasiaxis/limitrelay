@@ -1,1 +1,1 @@
-{ "name": "limitrelay", "version": "0.2.0", "description": "AI usage limits above the prompt: reset times and per-model figures, clickable", "author": { "name": "WasiAxis" }, "license": "MIT", "types": "./types/index.d.ts" }
+{ "name": "limitrelay", "version": "0.2.1", "description": "AI usage limits above the prompt: reset times and per-model figures, clickable", "author": { "name": "WasiAxis" }, "license": "MIT", "types": "./types/index.d.ts" }

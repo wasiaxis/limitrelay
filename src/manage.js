@@ -84,6 +84,9 @@ export function updater() {
   if (at.includes('/Cellar/')) return ['brew', ['upgrade', 'limitrelay']];
   if (/\/scoop\/apps\//i.test(at)) return ['scoop', ['update', 'limitrelay']];
   if (existsSync(path.join(root, '.git'))) return ['git', ['-C', root, 'pull', '--ff-only']];
+  const raw = 'https://raw.githubusercontent.com/wasiaxis/limitrelay/main';
+  if (at.endsWith('/.local/share/limitrelay/current')) return ['bash', ['-c', `curl -fsSL ${raw}/install.sh | bash`]];
+  if (/\/AppData\/Local\/limitrelay\/current$/i.test(at)) return ['powershell', ['-NoProfile', '-Command', `irm ${raw}/install.ps1 | iex`]];
   return null;
 }
 

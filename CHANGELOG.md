@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1
+
+- One-line installers for macOS, Linux and Windows, with checksum verification
+- `.deb`, `.rpm`, `.tar.gz` and `.zip` release files
+
 ## 0.2.0
 
 - The panel draws at once from the last reading and refreshes every 3 seconds

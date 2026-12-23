@@ -27,6 +27,20 @@ LimitRelay shows 5-hour and weekly usage for Claude Code, Codex and Antigravity 
 
 Requirements: Node.js 18+, at least one supported CLI, and Python 3 for the terminal panel (macOS and Linux).
 
+**macOS and Linux**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/wasiaxis/limitrelay/main/install.sh | bash
+```
+
+**Windows** (PowerShell)
+
+```powershell
+irm https://raw.githubusercontent.com/wasiaxis/limitrelay/main/install.ps1 | iex
+```
+
+**Or your package manager**
+
 | Manager | System | Command |
 |---------|--------|---------|
 | Homebrew | macOS, Linux | `brew tap wasiaxis/tap && brew trust wasiaxis/tap && brew install limitrelay` |
@@ -34,9 +48,11 @@ Requirements: Node.js 18+, at least one supported CLI, and Python 3 for the term
 | pnpm | all | `pnpm add -g ARCHIVE` |
 | yarn (classic) | all | `yarn global add ARCHIVE` |
 | bun | all | `bun add -g ARCHIVE` |
+| apt | Debian, Ubuntu | download the `.deb` from the [latest release](https://github.com/wasiaxis/limitrelay/releases/latest), then `sudo apt install ./limitrelay_*_all.deb` |
+| dnf | Fedora, RHEL | download the `.rpm`, then `sudo dnf install ./limitrelay-*.noarch.rpm` |
 | npm | all | `git clone https://github.com/wasiaxis/limitrelay.git && cd limitrelay && npm install -g .` |
 
-`ARCHIVE` is `https://github.com/wasiaxis/limitrelay/archive/refs/tags/v0.2.0.tar.gz`. With npm, keep the cloned folder: the command runs from it.
+`ARCHIVE` is `https://github.com/wasiaxis/limitrelay/archive/refs/tags/v0.2.1.tar.gz`. With npm, keep the cloned folder: the command runs from it.
 
 Then:
 

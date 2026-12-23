@@ -1,0 +1,31 @@
+name: release
+# A version tag builds the packages, tries them, and only then publishes the release.
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+  actions: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+        env:
+          LIMITRELAY_NO_NOTIFY: '1'
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq rpm zip
+      - run: packaging/build.sh
+      - name: the .deb installs and runs
+        run: docker run --rm -v "$PWD/dist:/dist" ubuntu:24.04 bash -c 'apt-get update -qq && apt-get install -y -qq /dist/*.deb >/dev/null && limitrelay version && limitrelay doctor'
+      - name: the .rpm installs and runs
+        run: docker run --rm -v "$PWD/dist:/dist" fedora:latest bash -c 'dnf install -y -q /dist/*.rpm >/dev/null && limitrelay version && limitrelay doctor'
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --title "LimitRelay ${GITHUB_REF_NAME#v}" --notes "See the CHANGELOG. Install instructions are in the README."
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: gh workflow run install.yml --ref "$GITHUB_REF_NAME"
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -1,8 +1,6 @@
 name: install
 # Installs the released archive with each package manager, on each system.
 on:
-  release:
-    types: [published]
   workflow_dispatch:
 permissions:
   contents: read
@@ -48,3 +46,22 @@ jobs:
           bun add -g "https://github.com/${{ github.repository }}/archive/refs/tags/v$(node -p "require('./package.json').version").tar.gz"
           export PATH="$HOME/.bun/bin:$PATH"
           limitrelay --help
+
+  script:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash install.sh && "$HOME/.local/bin/limitrelay" version && bash install.sh --uninstall && test ! -e "$HOME/.local/bin/limitrelay"
+
+  script-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: |
+          ./install.ps1
+          limitrelay version
