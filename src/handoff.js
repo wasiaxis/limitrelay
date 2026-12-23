@@ -3,7 +3,8 @@
 import { execFileSync } from 'node:child_process';
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { home, mainDir, readJson, stateDir, which } from './core.js';
+import { save as checkpoint } from './checkpoint.js';
+import { config, home, mainDir, readJson, stateDir, which } from './core.js';
 import { appServer } from './providers/codex.js';
 
 export const slug = (cwd) => cwd.replace(/[^A-Za-z0-9]/g, '-');
@@ -77,6 +78,15 @@ const readers = {
     const turns = events(file).map((e) => (e.type === 'USER_INPUT' ? ['user', clean(e.content)] : e.type === 'PLANNER_RESPONSE' && typeof e.content === 'string' ? ['assistant', clean(e.content)] : null)).filter(Boolean);
     return { id: null, mtime: statSync(file).mtimeMs / 1000, turns };
   },
+  cursor(cwd) {
+    // ~/.cursor/projects/<folder path with dashes>/agent-transcripts/<id>/<id>.jsonl
+    const files = walk(path.join(home(), '.cursor', 'projects', slug(cwd).replace(/^-+/, ''), 'agent-transcripts'));
+    const [hit] = newest(files);
+    if (!hit) return null;
+    const turns = events(hit[0]).filter((e) => e.role === 'user' || e.role === 'assistant')
+      .map((e) => [e.role, clean(textOf(e.message?.content)).replace(/<\/?user_query>/g, '').trim()]).filter(([, t]) => t);
+    return { id: path.basename(hit[0], '.jsonl'), mtime: hit[1], turns };
+  },
   async opencode(cwd) {
     const db = path.join(process.env.XDG_DATA_HOME || path.join(home(), '.local', 'share'), 'opencode', 'opencode.db');
     const sqlite = existsSync(db) ? await import('node:sqlite').catch(() => null) : null; // needs Node 22.5+
@@ -124,6 +134,8 @@ export async function writeHandoff(from, to, cwd, { note, why = 'you asked', sin
     const out = git(cwd, args);
     if (out) body.push(`## ${title}`, '```', cut(out, 3000), '```', '');
   }
+  const saved = config().checkpoint ? checkpoint(cwd, `before moving from ${from} to ${to}`) : null;
+  if (saved) body.push(`The files were saved before this move. To put them back: \`limitrelay checkpoint restore ${saved}\``, '');
   const dir = path.join(stateDir(), 'handoffs');
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const file = path.join(dir, `${new Date().toISOString().replace(/[:.]/g, '-')}-${from}-to-${to}.md`);

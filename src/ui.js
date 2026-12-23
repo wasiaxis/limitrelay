@@ -22,7 +22,7 @@ const SHADES = [51, 45, 39, 33, 63, 99, 135];
 const fade = (line, span = line.length) => (colour()
   ? [...line].map((c, i) => (c === ' ' ? c : `\x1b[38;5;${SHADES[Math.floor((i / span) * SHADES.length)]}m${c}`)).join('') + '\x1b[0m'
   : line);
-const logo = () => (width() < 48
+export const logo = () => (width() < 48
   ? `  ${paint('1;36', 'LimitRelay')}`
   : [...LOGO.map((l) => `  ${fade(l, 44)}`), `  ${fade('━'.repeat(44))}`].join('\n'));
 
@@ -110,7 +110,7 @@ export const support = () => `${paint(1, 'Support LimitRelay')}
   star it          ${SUPPORT.repo}
   suggest          ${SUPPORT.ideas}
   report a bug     ${SUPPORT.issues}
-  work with us     ${SUPPORT.email} · ${SUPPORT.site}${SUPPORT.sponsor ? `\n  sponsor          ${SUPPORT.sponsor}` : ''}`;
+  work with us     ${SUPPORT.email} · ${SUPPORT.site}\n  whatsapp         ${SUPPORT.whatsapp}${SUPPORT.sponsor ? `\n  sponsor          ${SUPPORT.sponsor}` : ''}`;
 
 export const TIPS = [
   'limitrelay auto on moves your work by itself at the cap',

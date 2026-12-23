@@ -1,0 +1,13 @@
+{
+  "name": "limitrelay",
+  "displayName": "LimitRelay",
+  "description": "Your AI coding limits in the status bar (needs the limitrelay command)",
+  "version": "0.1.0",
+  "publisher": "wasiaxis",
+  "license": "Apache-2.0",
+  "repository": "https://github.com/wasiaxis/limitrelay",
+  "engines": { "vscode": "^1.80.0" },
+  "main": "./extension.js",
+  "activationEvents": ["onStartupFinished"],
+  "contributes": { "commands": [{ "command": "limitrelay.open", "title": "LimitRelay: show limits" }] }
+}

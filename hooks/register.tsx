@@ -10,7 +10,7 @@ const folded = atom({ plugin: 'limitrelay', key: 'folded' } as const, false, { s
 const info = atom({ plugin: 'limitrelay', key: 'info' } as const, { warn: 70, crit: 90, targets: [] } as Info, { shape: 'info-1' })
 const said = atom({ plugin: 'limitrelay', key: 'said' } as const, '', { shape: 'said-1' })
 
-const NAMES: { [k: string]: string } = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', deepseek: 'DeepSeek' }
+const NAMES: { [k: string]: string } = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', deepseek: 'DeepSeek', copilot: 'Copilot' }
 const title = (r: Row) => `${NAMES[r.provider] ?? r.provider} ${r.label}`.trim()
 const shade = (at: Info) => (pct: number) => (pct >= at.crit ? 'error' : pct >= at.warn ? 'warning' : 'success')
 const current = (w: Win) => (w.resets && w.resets * 1000 < Date.now() ? { pct: 0, resets: null } : w)

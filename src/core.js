@@ -58,7 +58,7 @@ export function current(w) {
 
 const REPO = 'https://github.com/wasiaxis/limitrelay';
 // sponsor stays empty until WasiAxis has a real sponsorship page; it shows everywhere once set
-export const SUPPORT = { site: 'https://www.wasiaxis.com/', repo: REPO, issues: `${REPO}/issues`, ideas: `${REPO}/issues/new?template=feature_request.md`, email: 'info@wasiaxis.com', sponsor: `${REPO}/blob/main/SPONSORS.md` };
+export const SUPPORT = { site: 'https://www.wasiaxis.com/', repo: REPO, issues: `${REPO}/issues`, ideas: `${REPO}/issues/new?template=feature_request.md`, email: 'info@wasiaxis.com', whatsapp: 'https://wa.me/923156877105', sponsor: `${REPO}/blob/main/SPONSORS.md` };
 
 export function openUrl(url) {
   const [cmd, args] = process.platform === 'darwin' ? ['open', [url]] : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]] : ['xdg-open', [url]];
@@ -78,7 +78,7 @@ export function mainDir(tool) {
 }
 
 export const DEFAULTS = {
-  theme: 'default', warn: 70, crit: 90, cap5h: 97, capweek: 98, auto: 'off', notify: true, bar: true, tips: true, goodbye: true, updates: 'notify', webhook: '', panel: 'full', hidden: [], custom: {},
+  theme: 'default', warn: 70, crit: 90, cap5h: 97, capweek: 98, auto: 'off', notify: true, bar: true, tips: true, goodbye: true, updates: 'notify', webhook: '', panel: 'full', hidden: [], custom: {}, status: true, checkpoint: true, teamDir: '', teamName: '',
   order: ['claude', 'codex', 'antigravity', 'opencode', 'copilot', 'cursor', 'qwen', 'pi'],
 };
 const configFile = () => path.join(stateDir(), 'config.json');

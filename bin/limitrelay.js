@@ -4,7 +4,14 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 import path from 'node:path';
 import * as accounts from '../src/accounts.js';
-import { best, blockedUntil, paces, report } from '../src/advice.js';
+import { best, blockedUntil, check as checkLimit, line, paces, pick, report } from '../src/advice.js';
+import { serve as serveMcp } from '../src/mcp.js';
+import * as checkpoints from '../src/checkpoint.js';
+import { play } from '../src/demo.js';
+import * as queue from '../src/queue.js';
+import * as status from '../src/status.js';
+import * as team from '../src/team.js';
+import * as widget from '../src/widget.js';
 import { card } from '../src/card.js';
 import { notify } from '../src/insights.js';
 import { config, openUrl, readJson, stateDir, SUPPORT, writeJson } from '../src/core.js';
@@ -23,13 +30,22 @@ const HELP = `limitrelay: your AI coding limits in one place, and your work move
 
 See your limits
   limitrelay                     usage and reset times
-  limitrelay watch               keep refreshing
+  limitrelay watch               keep refreshing (--fresh: ask every tool now)
   limitrelay best                which AI to use now
+  limitrelay go ["task"]         start the AI with the most room, on your task
+  limitrelay queue add "task"    line up work; queue run does it, waiting for limits to reset
+  limitrelay checkpoint [save|restore <id>]      undo what an AI did to your files (git folders)
+  limitrelay team [join <folder> <name>|leave]   see the whole team's room, no server
+  limitrelay demo                what it looks like, with made-up figures
+  limitrelay widget [login|stop] your limits in the menu bar or notification area
   limitrelay tools               CLIs supported and popular; tools install|update|hide|show|add|remove <name>
   limitrelay trending [mcp|local|editor|helper|all] [--fresh]  what developers use most
   limitrelay report              your last 7 days
   limitrelay models [tool]       per-model figures from this computer (claude, codex)
   limitrelay --json              the same data for scripts
+  limitrelay line                one line for tmux, Starship or your prompt
+  limitrelay check <tool> [--max=80]             exit 0 under, 1 over: gate scripts and jobs
+  limitrelay mcp                 let your agents ask what is left
   limitrelay card [file.svg]     a shareable picture of your usage
 
 Work across AIs
@@ -134,6 +150,18 @@ async function waitAndResume(word, message) {
 }
 
 async function main(args) {
+  // after `queue run --`, every word belongs to the CLI that runs the task
+  if (args[0] === 'queue') {
+    const cut = args.indexOf('--');
+    const own = cut < 0 ? args : args.slice(0, cut);
+    const [, action, ...words] = own.filter((a) => !a.startsWith('--'));
+    const tool = own.find((a) => a.startsWith('--tool='))?.slice(7);
+    if (action === 'add') return console.log(queue.add(words, { tool }));
+    if (action === 'run') return console.log(await queue.run(cut < 0 ? [] : args.slice(cut + 1)));
+    if (action === 'remove') return console.log(queue.remove(words[0]));
+    if (action) throw new Error('use: limitrelay queue [add|run|remove]');
+    return console.log(queue.show());
+  }
   // `run` hands every later argument to the CLI untouched
   if (args[0] === 'run' || toolFor(args[0])) {
     const [word, ...rest] = args[0] === 'run' ? args.slice(1) : args;
@@ -165,7 +193,11 @@ async function main(args) {
     if (added) console.log(checklist(`${added}\n${added.includes('is installed') ? setup('shell') : ''}`));
     return;
   }
-  if (command === 'uninstall') return console.log(`${header('Uninstall')}\n${checklist(uninstall())}\n${goodbye()}`);
+  if (command === 'uninstall') {
+    widget.stop();
+    const gone = widget.login(false);
+    return console.log(`${header('Uninstall')}\n${checklist([uninstall(), gone && `Widget: ${gone}`].filter(Boolean).join('\n'))}\n${goodbye()}`);
+  }
   if (command === 'account') {
     if (target === 'add') return console.log(await accounts.add(extra, args.filter((a) => !a.startsWith('--'))[3]));
     if (target === 'remove') {
@@ -209,7 +241,7 @@ async function main(args) {
     return;
   }
   if (command === 'update-check') return check();
-  if (command === 'refresh') return void (await readAll());
+  if (command === 'refresh') return void team.publish(await readAll());
   if (command === 'panel-info') {
     const { warn, crit } = config();
     checkBehind();
@@ -231,7 +263,10 @@ async function main(args) {
   if (command === 'tools') return console.log(manage.tools(args.filter((a) => a !== 'tools')));
   if (command === 'update') {
     console.log(header('Update'));
-    return console.log(checklist(await manage.update(!flags.has('--check'))));
+    const result = await manage.update(!flags.has('--check'));
+    console.log(checklist(result));
+    if (result.startsWith('Updated:') && widget.restart()) console.log('The widget was restarted with the new version.');
+    return;
   }
   if (command === 'completion') return console.log(manage.completion(target));
   if (command === 'about') return console.log(about());
@@ -254,6 +289,56 @@ async function main(args) {
       else if (row.active) console.log(`${name(row)}\n${modelTable(await perModel(row.provider, row.windows))}\n`);
     }
     return;
+  }
+  if (command === 'go') {
+    const tool = pick(await readAll(undefined, 60), installed(), preferred());
+    if (!tool) throw new Error('no AI has room right now; see: limitrelay best');
+    const words = args.slice(args.indexOf('go') + 1).filter((a) => !a.startsWith('--')).join(' ');
+    console.log(`LimitRelay: starting ${TOOLS[tool].name}, which has the most room.`);
+    process.exitCode = await supervise(tool, words ? TOOLS[tool].prompt(words) : []);
+    return;
+  }
+  if (command === 'checkpoint') {
+    if (target === 'save') return console.log(checkpoints.save(process.cwd(), 'saved by you') ?? 'Nothing to save: no changes, or not a git folder.');
+    if (target === 'restore') return console.log(checkpoints.restore(process.cwd(), extra));
+    return console.log(checkpoints.list(process.cwd()).map((c) => `${c.id}  ${c.label}`).join('\n') || 'No checkpoints in this folder.');
+  }
+  if (command === 'team') {
+    const words = args.filter((a) => !a.startsWith('--')).slice(2);
+    if (target === 'join') return console.log(team.join(words[0], words.slice(1).join(' '), await readAll(undefined, 60)));
+    if (target === 'leave') return console.log(team.leave());
+    team.publish(await readAll(undefined, 60));
+    return console.log(team.show());
+  }
+  if (command === 'demo') return play();
+  if (['widget', 'menubar', 'tray'].includes(command)) {
+    if (target === 'data') {
+      checkBehind(); // once a day, so the widget hears of new versions even if no terminal is opened
+      status.checkStatusBehind();
+      return console.log(JSON.stringify(widget.view(readNow(30))));
+    }
+    if (target === 'print') return console.log(widget.print(widget.view(readNow(60)), process.argv[1]));
+    if (target === 'stop') return console.log([widget.stop(), widget.login(false)].filter(Boolean).join('\n'));
+    if (target === 'logout') return console.log(widget.login(false) ?? 'The widget was not set to start at login.');
+    if (target === 'login') {
+      console.log(widget.login(true));
+      return console.log(await widget.start());
+    }
+    if (target && target !== 'start') throw new Error('use: limitrelay widget [start|login|logout|stop|print]');
+    return console.log(await widget.start());
+  }
+  if (command === 'status-check') return status.check();
+  if (command === 'line') return console.log(line(readNow(60)));
+  if (command === 'mcp') {
+    if (process.stdin.isTTY) return console.log('LimitRelay for your agents (MCP). Add it once:\n  claude mcp add limitrelay -- limitrelay mcp\n  codex mcp add limitrelay -- limitrelay mcp');
+    return serveMcp();
+  }
+  if (command === 'check') {
+    const tool = toolFor(target ?? '') ?? target;
+    if (!tool) throw new Error('use: limitrelay check claude|codex|agy|copilot [--max=80]');
+    const { code, text } = checkLimit(await readAll(undefined, 60), tool, value('max'));
+    process.exitCode = code;
+    return console.log(text);
   }
   if (command === 'best') return console.log(best(await readAll(undefined, 30)));
   if (command === 'report') {
@@ -281,8 +366,12 @@ async function main(args) {
     writeFileSync(hello, '');
     console.log(`${welcome()}\n  Turn on the panel with: limitrelay setup\n`); // only ever once
   }
-  if (!flags.has('--json')) checkBehind();
-  const rows = await readAll();
+  if (!flags.has('--json')) {
+    checkBehind();
+    status.checkStatusBehind();
+  }
+  const saved = !flags.has('--fresh') && !flags.has('--probe') && readJson(path.join(stateDir(), 'rows.json'), null);
+  const rows = saved && Date.now() / 1000 - saved.t < 180 ? readNow(20) : await readAll();
   console.log(flags.has('--json') ? JSON.stringify(rows, null, 2) : [table(rows), ...paces(rows)].join('\n'));
 }
 

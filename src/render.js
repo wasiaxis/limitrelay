@@ -1,4 +1,5 @@
 import { config, current, now, SUPPORT } from './core.js';
+import { problems } from './status.js';
 import { available } from './updates.js';
 
 const NAMES = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', deepseek: 'DeepSeek', copilot: 'Copilot' };
@@ -33,7 +34,7 @@ export function until(ts, t = now()) {
   return m >= 1440 ? `${Math.floor(m / 1440)}d ${Math.floor((m % 1440) / 60)}h` : m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`;
 }
 
-export const name = (r) => `${NAMES[r.provider] ?? r.provider} ${r.label}`.trim();
+export const name = (r) => `${NAMES[r.provider] ?? r.provider} ${r.label ?? ''}`.trim();
 const TAGS = [['five_hour', '5-hour'], ['seven_day', 'weekly'], ['month', 'month']];
 
 /** The two figures worth knowing before starting: where there is most room, and what frees up next. */
@@ -71,7 +72,7 @@ export function table(rows, cols = process.stdout.columns || 90) {
   const facts = summary(rows);
   if (facts.length) out.push('', ...(facts.join('   ·   ').length < cols ? [facts.join('   ·   ')] : facts).map((t) => paint(36, t)));
   const v = available();
-  return [...out, ...warnings(rows).map((w) => paint(33, w)), ...(v ? [paint('1;32', `⬆ LimitRelay ${v} is out · run: limitrelay update`)] : [])].join('\n');
+  return [...out, ...problems(rows).map((p) => paint(31, `⚠ ${p.name} reports a problem: ${p.text} · ${p.url}`)), ...warnings(rows).map((w) => paint(33, w)), ...(v ? [paint('1;32', `⬆ LimitRelay ${v} is out · run: limitrelay update`)] : [])].join('\n');
 }
 
 /** "At this pace" warnings, one per window that will fill before it resets. */

@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.8.0
+
+- Task queue: `limitrelay queue add`, then `queue run` works through it, waiting for limits to reset
+- Checkpoints: your files are saved before a move to another AI; `limitrelay checkpoint restore` puts them back
+- Team view through a shared folder: `limitrelay team`
+- Warns when Claude, OpenAI or Cursor report an outage (`status` setting); the widget also shows when a limit will run out at your pace
+- `limitrelay demo`: an animated tour
+- `limitrelay widget`: your limits in the macOS menu bar, Windows notification area or Linux tray, with support and star links, a button to start work in the AI with most room, a start-at-login switch, and an Update button when a new version is out
+- A VS Code and Cursor status bar extension, in `extensions/vscode` (not on the marketplace yet)
+- Faster: `limitrelay` answers at once from a recent reading and refreshes behind (`--fresh` asks now)
+- `limitrelay go "task"`: starts whichever AI has the most room, on your task
+- `limitrelay mcp`: agents in Claude Code, Codex and others can ask what is left before starting big work
+- `limitrelay check <tool>`: exit codes for scripts and scheduled jobs
+- `limitrelay line`: your limits in tmux, Starship or the shell prompt
+- Move work from Cursor CLI with its recent conversation
+
 ## 0.7.1
 
 - Releases are now published to npm automatically: `npm install -g limitrelay`

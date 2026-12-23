@@ -32,3 +32,40 @@ test('Copilot\'s monthly allowance is read, and an unlimited one is not shown', 
   assert.equal(parse(JSON.stringify({ quota_snapshots: { chat: { unlimited: true, entitlement: 1 } } })), null);
   assert.equal(parse('not json'), null);
 });
+
+test('line, check and the MCP server say what is left', async () => {
+  const { check, line } = await import('../src/advice.js');
+  const { handle } = await import('../src/mcp.js');
+  const rows = [row(85, 10)];
+  assert.equal(line(rows), 'Codex 15%');
+  assert.equal(check(rows, 'codex').code, 0);
+  assert.equal(check(rows, 'codex', '80').code, 1);
+  assert.equal(check(rows, 'claude').code, 2);
+  assert.throws(() => check(rows, 'codex', 'abc'));
+  const listed = await handle({ id: 1, method: 'tools/list' });
+  assert.deepEqual(listed.result.tools.map((x) => x.name), ['limits', 'best_ai', 'can_continue']);
+  const said = await handle({ id: 2, method: 'tools/call', params: { name: 'can_continue', arguments: { tool: 'codex', max: 50 } } }, async () => rows);
+  assert.match(said.result.content[0].text, /85% used, at or over 50%/);
+  assert.equal(await handle({ method: 'notifications/initialized' }), null);
+});
+
+test('a Cursor conversation is carried over', async () => {
+  const { mkdirSync, writeFileSync } = await import('node:fs');
+  const { slug, transcript } = await import('../src/handoff.js');
+  const home = mkdtempSync(path.join(tmpdir(), 'lr-'));
+  process.env.HOME = process.env.USERPROFILE = home;
+  const cwd = path.join(home, 'work', 'app');
+  const dir = path.join(home, '.cursor', 'projects', slug(cwd).replace(/^-+/, ''), 'agent-transcripts', 'abc');
+  mkdirSync(dir, { recursive: true });
+  const msg = (role, text) => JSON.stringify({ role, message: { content: [{ type: 'text', text }, { type: 'tool_use' }] } });
+  writeFileSync(path.join(dir, 'abc.jsonl'), [msg('user', '<user_query>fix the login</user_query>'), msg('assistant', 'Done.'), '{"type":"turn_ended"}'].join('\n'));
+  assert.deepEqual((await transcript('cursor', cwd)).turns, [['user', 'fix the login'], ['assistant', 'Done.']]);
+});
+
+test('go starts the AI with most room, else one that reports no limit', async () => {
+  const { pick } = await import('../src/advice.js');
+  const rows = [row(90, 10), { ...row(20, 10), provider: 'claude' }];
+  assert.equal(pick(rows, ['codex', 'claude'], ['codex', 'claude']), 'claude');
+  assert.equal(pick([row(100, 10)], ['codex', 'opencode'], ['codex', 'opencode']), 'opencode');
+  assert.equal(pick([row(100, 10)], ['codex'], ['codex']), null);
+});
