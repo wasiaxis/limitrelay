@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.1
+
+- Releases are now published to npm automatically: `npm install -g limitrelay`
+- No change to how LimitRelay works
+
 ## 0.7.0
 
 - `limitrelay accounts`: room left on every account, and a menu to pick, add or remove one
