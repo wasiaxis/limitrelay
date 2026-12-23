@@ -7,7 +7,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { hourly } from '../src/insights.js';
-import { box, meter, spark, table, until } from '../src/render.js';
+import { bar, box, meter, spark, table, until } from '../src/render.js';
 
 const bin = fileURLToPath(new URL('../bin/limitrelay.js', import.meta.url));
 
@@ -90,6 +90,9 @@ test('the Windows look: fine bars to half a cell, and nothing wider than the ter
     { provider: 'claude', account: 'b', label: 'b', active: false, windows: { seven_day: { pct: 12, resets: null } } }, { provider: 'copilot', label: '', windows: { month: { pct: 0, resets: soon } } }, { provider: 'deepseek', label: '', note: 'balance 5 USD', windows: {} }];
   const keys = [{ key: 'r', label: 'move to Codex' }, { key: 'a', label: 'account b' }, { key: 'd', label: 'details' }, { key: '?', label: 'support us' }];
   const bare = (l) => l.replace(/\x1b\[[0-9;]*m/g, '');
+  assert.match(box(rows, 'claude', 100, keys, 8)[1], /\x1b\[1;5;32m●/); // the account in use pulses
+  assert.doesNotMatch(box(rows, 'claude', 100, keys, 8)[2], /\x1b\[1;5;32m/);
+  assert.match(bar(rows, 'claude', 120, keys)[0], /\x1b\[1;5;32m●/);
   for (const cols of [40, 60, 76, 80, 90, 100, 120, 200]) {
     const drawn = box(rows, 'claude', cols, keys, 8).map(bare);
     assert.equal(drawn.length, 8);

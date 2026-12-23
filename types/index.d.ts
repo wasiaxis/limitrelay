@@ -1,5 +1,5 @@
 export type Win = { pct: number; resets: number | null; full?: number | null }
-export type Row = { provider: string; label: string; windows: { five_hour?: Win; seven_day?: Win; month?: Win }; t: number | null; note: string; account?: string; active?: boolean; selected?: boolean }
+export type Row = { provider: string; label: string; windows: { five_hour?: Win; seven_day?: Win; month?: Win }; t: number | null; note: string; account?: string; called?: string; active?: boolean; selected?: boolean }
 export type Info = { warn: number; crit: number; thin?: boolean; update?: string | null; targets: { id: string; name: string }[] }
 export type Open = { [id: string]: string[] }
 

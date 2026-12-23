@@ -7,6 +7,8 @@
 - Windows: the figures stay at the left of the taskbar (`widget place right` puts them by the clock). With little room (large scaling, many apps) they shrink to a small ring instead of covering icons
 - Windows: resting the pointer on them opens the same panel, and it closes when the pointer leaves; a click keeps it open
 - Windows: the dashboard, the panel under a CLI and the status line have a cleaner look made for Windows Terminal: fine bars, aligned columns and the time left until each reset
+- Windows: the account in use has a pulsing dot, in the taskbar panel, the panel under a CLI and the dashboard; the taskbar panel opens on the tab with that account
+- The name you give an account shows everywhere, also when it is the only one: the panel under a CLI, the dashboard, the status line and the plugins
 - Windows: the chosen layout is kept on a small or enlarged screen; cards that do not fit scroll
 - Windows: a change of display scaling is followed at once, sharp and in the right place
 - Every account, in the terminal and in a desktop app, opens a menu of what can be done with it: rename, sign in, sign out or remove are one click, not a second list

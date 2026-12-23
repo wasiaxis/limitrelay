@@ -13,7 +13,7 @@ const mine = () => path.join(config().teamDir, `${config().teamName}.limitrelay.
 export function publish(rows) {
   const { teamDir, teamName } = config();
   if (!teamDir || !teamName || !existsSync(teamDir)) return false;
-  const ais = rank(rows).map((x) => ({ name: name(x.row), left: x.left }));
+  const ais = rank(rows).map((x) => ({ name: name({ ...x.row, called: '' }), left: x.left }));
   writeFileSync(mine(), JSON.stringify({ who: teamName, t: Math.round(now()), ais }));
   return true;
 }

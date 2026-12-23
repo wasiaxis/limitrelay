@@ -142,3 +142,19 @@ test('forecast, redaction and folder names', () => {
   assert.equal(redact('key sk-abcdefghijklmnop1234 and password=hunter2hunter2'), 'key [secret removed] and password=[secret removed]');
   assert.equal(slug('/a/b c'), '-a-b-c');
 });
+
+test('a name given to an only account shows in every view, and Antigravity has one name', () => {
+  const { cli, dir } = sandbox(['codex']);
+  const home = JSON.stringify(dir);
+  const code = `process.env.HOME = process.env.USERPROFILE = ${home};
+    const { name } = await import(${JSON.stringify(new URL('../src/render.js', import.meta.url).href)});
+    const profiles = await import(${JSON.stringify(new URL('../src/profiles.js', import.meta.url).href)});
+    const desktop = await import(${JSON.stringify(new URL('../src/desktop.js', import.meta.url).href)});
+    const { title } = await import(${JSON.stringify(new URL('../src/widget.js', import.meta.url).href)});
+    desktop.rename('antigravity', 'main', 'Studio');
+    console.log([profiles.label('antigravity', 'main'), desktop.label('antigravity', 'main'),
+      name({ provider: 'codex', label: '', called: 'office' }), name({ provider: 'antigravity', label: 'Gemini', called: 'Studio' }), name({ provider: 'claude', label: 'work', called: '' }),
+      title({ provider: 'antigravity', label: 'Gemini', called: 'Studio' })].join('|'));`;
+  const out = execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, LIMITRELAY_HOME: path.join(dir, 'lr-names') }, encoding: 'utf8' });
+  assert.equal(out.trim(), 'Studio|Studio|Codex office|Antigravity Gemini · Studio|Claude work|Antigravity Gemini');
+});

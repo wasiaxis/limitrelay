@@ -323,10 +323,10 @@ test('the menu bar says the same as the terminal: the chat in use, and how much 
     const v = w.view(rows);
     const got = [v.bar.name, v.left, v.level, v.items.find((i) => i.name.includes('work')).left];
     l.setLook('figures', 'left');
-    got.push(w.view(rows).left);
+    got.push(w.view(rows).left, w.view(rows).items.filter((i) => i.live && i.provider === 'claude').map((i) => i.name));
     console.log(got.join('|'));`;
   const out = execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, LIMITRELAY_HOME: temp() }, encoding: 'utf8', timeout: 60000 });
-  assert.match(out.trim(), /^Claude work\|54\|ok\|54\|46$/);
+  assert.match(out.trim(), /^Claude work\|54\|ok\|54\|46\|Claude work$/);
 });
 
 test('a desktop app gets a folder of its own for each extra account, and loses it with the account', async () => {

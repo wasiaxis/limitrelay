@@ -8,6 +8,8 @@ const paint = (code, text) => (colour() ? `\x1b[${code}m${text}\x1b[0m` : text);
 export const THEMES = { default: [32, 33, 31], mono: [39, 1, 7], colorblind: [34, 33, 35], neon: [96, 95, 91] };
 /** Windows Terminal draws dotted blocks as noise and an emoji over its neighbour, so Windows has a look of its own. */
 export const thin = () => (process.env.LIMITRELAY_LOOK ? process.env.LIMITRELAY_LOOK === 'thin' : process.platform === 'win32');
+/** The dot of the account in use. On Windows it pulses: the terminal blinks it by itself (code 5), nothing is redrawn. */
+const LIVE = () => (thin() ? '1;5;32' : '1;32');
 export const alert = () => (thin() ? '▲' : '⚠');
 const shade = (pct) => {
   const { theme, warn, crit } = config();
@@ -41,7 +43,7 @@ export function until(ts, t = now()) {
   return m >= 1440 ? `${Math.floor(m / 1440)}d ${Math.floor((m % 1440) / 60)}h` : m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`;
 }
 
-export const name = (r) => `${NAMES[r.provider] ?? r.provider} ${r.label ?? ''}`.trim();
+export const name = (r) => [`${NAMES[r.provider] ?? r.provider} ${r.label ?? ''}`.trim(), r.called].filter(Boolean).join(r.label ? ' · ' : ' ');
 const TAGS = [['five_hour', '5-hour'], ['seven_day', 'weekly'], ['month', 'month']];
 
 /** The two figures worth knowing before starting: where there is most room, and what frees up next. */
@@ -75,7 +77,7 @@ function thinTable(rows, cols) {
   for (const r of rows) {
     const using = r.active && r.account && many(r);
     const old = r.t && now() - r.t > 120 ? paint(33, `  ${Math.round((now() - r.t) / 60)} min old`) : '';
-    out.push(paint('38;5;238', `  ${'─'.repeat(wide - 2)}`), `  ${paint(1, name(r))}${using ? `  ${paint('1;32', '● in use')}` : ''}${old}`);
+    out.push(paint('38;5;238', `  ${'─'.repeat(wide - 2)}`), `  ${paint(1, name(r))}${using ? `  ${paint(LIVE(), '●')} ${paint('1;32', 'in use')}` : ''}${old}`);
     if (r.note) { out.push(`    ${paint(2, r.note)}`); continue; }
     for (const [k, tag] of TAGS) {
       const c = current(r.windows?.[k]);
@@ -143,7 +145,9 @@ const SHORT = [['five_hour', '5h'], ['seven_day', 'week'], ['month', 'month']];
 function mine(r, cols) {
   const width = cols >= 120 ? 12 : cols >= 96 ? 8 : 0;
   const who = name({ provider: r.provider });
-  const parts = [r.label ? piece(`${who}  ${r.label} `, `${ansi('1;97', who)} ${ansi('7;1;36', ` ${r.label} `)}`) : piece(who, ansi('1;97', who))];
+  const badge = [r.label, r.called].filter(Boolean).join(' · ');
+  const parts = [badge ? piece(`${who}  ${badge} `, `${ansi('1;97', who)} ${ansi('7;1;36', ` ${badge} `)}`) : piece(who, ansi('1;97', who))];
+  if (thin()) parts[0] = piece(`● ${parts[0].plain}`, `${ansi(LIVE(), '●')} ${parts[0].painted}`);
   for (const [k, tag] of SHORT) {
     const c = current(r.windows?.[k]);
     if (!c) continue;
@@ -158,7 +162,8 @@ function mine(r, cols) {
 }
 
 /** Every other AI, short: its fullest window decides the colour. */
-function other(r) {
+function other(row) {
+  const r = { ...row, called: '' }; // short: the names are in the full panel
   const each = SHORT.map(([k]) => current(r.windows?.[k])).filter(Boolean);
   if (!each.length) return r.provider === 'deepseek' && r.note ? piece(`${name(r)} ${r.note}`, ansi(2, `${name(r)} ${r.note}`)) : null;
   const worst = Math.max(...each.map((c) => c.pct));
@@ -198,7 +203,8 @@ export function bar(rows, tool, cols, keys = []) {
 function thinBox(rows, tool, cols, keys, height) {
   const inner = cols - 5;
   const shown = [...rows].sort((a, b) => (b.provider === tool) - (a.provider === tool) || (b.active !== false) - (a.active !== false));
-  const label = cols >= 90 ? 26 : 20;
+  // as wide as the names need, where there is room
+  const label = cols >= 110 ? Math.max(26, Math.min(42, 2 + Math.max(0, ...shown.map((r) => name(r).length)))) : cols >= 90 ? 26 : 20;
   const timed = cols >= 76;
   const size = Math.max(4, Math.min(22, Math.floor((inner - label - 4 - 2 * (5 + 5 + (timed ? 11 : 0))) / 2)));
   const cellWide = 5 + size + 5 + (timed ? 11 : 0);
@@ -214,7 +220,7 @@ function thinBox(rows, tool, cols, keys, height) {
     const here = r.provider === tool && r.active !== false;
     const text = `${name(r)}${r.account && r.active === false && !r.label ? ` (${r.account})` : ''}`;
     const cut = (text.length > label - 2 ? `${text.slice(0, label - 3)}…` : text).padEnd(label - 2);
-    const head = piece(`${here ? '●' : ' '} ${cut}`, `${ansi('1;32', here ? '●' : ' ')} ${ansi(here ? '1;97' : r.active === false ? '2' : '0', cut)}`);
+    const head = piece(`${here ? '●' : ' '} ${cut}`, `${here ? ansi(LIVE(), '●') : ' '} ${ansi(here ? '1;97' : r.active === false ? '2' : '0', cut)}`);
     if (r.note) { const note = r.note.slice(0, Math.max(inner - label - 2, 0)); return fit([head, piece(note, ansi(2, note))], inner + 1, piece('  ')); }
     return fit([head, ...(r.windows.month ? [cell('mon', r.windows.month)] : [cell('5h', r.windows.five_hour), cell('week', r.windows.seven_day)])], inner + 1, piece('  '));
   };
@@ -302,5 +308,5 @@ export function statusText(title, windows) {
     const [full, rest] = meter(w.pct, 8);
     return `${c(2, tag)} ${c(shade(w.pct), full)}${c(2, rest)} ${c(shade(w.pct), `${Math.round(w.pct)}%`)}${w.resets ? c(2, thin() ? ` ${until(w.resets)}` : ` ↻ ${when(w.resets, k !== 'five_hour')}`) : ''}`;
   });
-  return [c(1, title), ...parts].filter(Boolean).join(thin() ? c('38;5;240', '  │  ') : '  ');
+  return [`${thin() ? `${c(LIVE(), '●')} ` : ''}${c(1, title)}`, ...parts].filter(Boolean).join(thin() ? c('38;5;240', '  │  ') : '  ');
 }

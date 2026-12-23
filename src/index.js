@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { current, label as title, selected } from './accounts.js';
 import { now, readJson, stateDir, writeJson } from './core.js';
 import { track } from './insights.js';
+import { label as given } from './profiles.js';
 import * as antigravity from './providers/antigravity.js';
 import * as claude from './providers/claude.js';
 import * as codex from './providers/codex.js';
@@ -15,11 +16,13 @@ export const providers = { claude, codex, antigravity, copilot, deepseek };
 
 const cacheFile = () => path.join(stateDir(), 'rows.json');
 
+// `called` is the name an only account was given; `label` tells several apart, and is part of what a card is known by
 function decorate(rows, only) {
   return track(rows.filter((r) => !only || r.provider === only).map((r) => {
-    if (!r.account) return { ...r, active: true };
+    if (!r.account) return { ...r, called: given(r.provider, 'main'), active: true };
     const many = rows.filter((o) => o.provider === r.provider).length > 1;
-    return { ...r, label: many ? title(r.provider, r.account) : '', active: r.account === current(r.provider), selected: r.account === selected(r.provider) };
+    const shown = title(r.provider, r.account);
+    return { ...r, label: many ? shown : '', called: many || shown === 'main' ? '' : shown, active: r.account === current(r.provider), selected: r.account === selected(r.provider) };
   }));
 }
 

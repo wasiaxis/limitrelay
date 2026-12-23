@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, renameSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import * as accounts from './accounts.js';
 import { home, readJson, stateDir, writeJson } from './core.js';
+import * as usual from './profiles.js';
 
 // tool: the accounts it shares with the terminal; variable: where its coding part keeps that login
 export const APPS = {
@@ -33,7 +34,7 @@ export function find(id, platform = process.platform) {
 
 /** Claude and ChatGPT use your terminal accounts; Antigravity keeps its own list. */
 export const profiles = (id) => (APPS[id].tool ? accounts.names(APPS[id].tool) : ['main', ...(readJson(own(), {})[id] ?? [])]);
-export const label = (id, name) => (APPS[id].tool ? accounts.label(APPS[id].tool, name) : readJson(own(), {}).labels?.[id]?.[name] ?? name);
+export const label = (id, name) => (APPS[id].tool ? accounts.label(APPS[id].tool, name) : (name === 'main' && usual.label(id, 'main')) || name);
 
 /** Whether that account's window is up, from `ps -axo command=`. The usual one has no data folder of ours. */
 export const running = (list, app, data) => list.split('\n').some((line) => line.startsWith(`${app}/Contents/MacOS/`)
@@ -80,11 +81,8 @@ function move(id, from, to) {
 export function rename(id, name, raw) {
   // the usual window has no folder of ours: only the name shown changes
   if (name === 'main' && APPS[id] && !APPS[id].tool) {
-    const shown = String(raw ?? '').replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, 40);
-    if (!shown) throw new Error('Use a short name.');
-    const all = readJson(own(), {});
-    writeJson(own(), { ...all, labels: { ...all.labels, [id]: { ...all.labels?.[id], main: shown } } });
-    return shown;
+    usual.rename(id, name, raw); // one sign-in with the terminal, so one name
+    return usual.label(id, name);
   }
   const all = ownNames(id, name);
   const to = String(raw ?? '').toLowerCase().replace(/[^a-z0-9_-]/g, '');

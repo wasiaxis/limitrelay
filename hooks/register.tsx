@@ -14,7 +14,7 @@ const PULSE = ['●', '●', '◉', '○', '◉']
 const said = atom({ plugin: 'limitrelay', key: 'said' } as const, '', { shape: 'said-1' })
 
 const NAMES: { [k: string]: string } = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', deepseek: 'DeepSeek', copilot: 'Copilot' }
-const title = (r: Row) => `${NAMES[r.provider] ?? r.provider} ${r.label}`.trim()
+const title = (r: Row) => [`${NAMES[r.provider] ?? r.provider} ${r.label}`.trim(), r.called].filter(Boolean).join(r.label ? ' · ' : ' ')
 const shade = (at: Info) => (pct: number) => (pct >= at.crit ? 'error' : pct >= at.warn ? 'warning' : 'success')
 const current = (w: Win) => (w.resets && w.resets * 1000 < Date.now() ? { pct: 0, resets: null } : w)
 const when = (ts: number, withDate: boolean) => {

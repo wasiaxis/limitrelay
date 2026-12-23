@@ -2,7 +2,7 @@
 export const NAMES = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', deepseek: 'DeepSeek', copilot: 'Copilot' };
 export const TAGS = [['five_hour', '5h'], ['seven_day', 'wk'], ['month', 'mo']];
 
-export const displayName = (row) => `${NAMES[row.provider] ?? row.provider ?? ''} ${row.label ?? ''}`.trim();
+export const displayName = (row) => [`${NAMES[row.provider] ?? row.provider ?? ''} ${row.label ?? ''}`.trim(), row.called].filter(Boolean).join(row.label ? ' · ' : ' ');
 
 export function clip(value, max = 18) {
   const text = String(value ?? '');

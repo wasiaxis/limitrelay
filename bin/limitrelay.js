@@ -106,7 +106,7 @@ async function statusline(kind) {
   providers.claude.record(providers.claude.fromStatusLine(input), 'status line', accounts.inside('claude'));
   if (previous()?.command) return passOn(previous(), text);
   const row = providers.claude.read().find((r) => r.account === accounts.inside('claude'));
-  console.log(statusText(accounts.names('claude').length > 1 ? `Claude · ${accounts.label('claude', accounts.inside('claude'))}` : 'Claude', row?.windows));
+  console.log(statusText(accounts.names('claude').length > 1 || accounts.label('claude', 'main') !== 'main' ? `Claude · ${accounts.label('claude', accounts.inside('claude'))}` : 'Claude', row?.windows));
 }
 
 /** What Ctrl+] offers under a running CLI. */

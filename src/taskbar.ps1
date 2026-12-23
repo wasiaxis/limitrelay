@@ -26,7 +26,7 @@ public static class LimitRelayWin {
 '@
 
 $script:v = $null
-$script:tab = 'desktop'
+$script:tab = '' # until one is clicked: the one with the account in use
 $script:pages = @()      # where we are in the drop-down, deepest last
 $script:targets = @()    # everything that can be chosen, in the order the keys walk it
 $script:current = -1     # the one that is lit
@@ -101,6 +101,32 @@ function Text($words, $size = 12, $brush = $script:C.ink, $weight = 'Normal', $a
   $t.Text = [string]$words; $t.FontSize = $size; $t.Foreground = $brush; $t.FontWeight = $weight
   $t.TextTrimming = 'CharacterEllipsis'; $t.VerticalAlignment = 'Center'; $t.TextAlignment = $align
   $t
+}
+
+# a dot that breathes before the words, for the account in use; it stays still when Windows' animations are off
+function Add-Pulse($t) {
+  $words = $t.Text
+  $dot = New-Object Windows.Shapes.Ellipse
+  $dot.Width = 7; $dot.Height = 7; $dot.Fill = $script:C.ok; $dot.Margin = Thick 0 0 5 0
+  if ([Windows.SystemParameters]::ClientAreaAnimation) {
+    $a = New-Object Windows.Media.Animation.DoubleAnimation 1, 0.2, ([Windows.Duration][TimeSpan]::FromSeconds(0.9))
+    $a.RepeatBehavior = [Windows.Media.Animation.RepeatBehavior]::Forever
+    $a.AutoReverse = $true
+    [Windows.Media.Animation.Timeline]::SetDesiredFrameRate($a, 20)
+    $dot.BeginAnimation([Windows.UIElement]::OpacityProperty, $a)
+  }
+  $holder = New-Object Windows.Documents.InlineUIContainer $dot
+  $holder.BaselineAlignment = 'Center'
+  $t.Text = ''
+  $t.Inlines.Add($holder)
+  $t.Inlines.Add((New-Object Windows.Documents.Run $words))
+  $t
+}
+
+# the name on a card
+function Title($i, $size, $align = 'Left') {
+  $t = Text $i.name $size $script:C.ink 'SemiBold' $align
+  if ($i.live) { Add-Pulse $t } else { $t }
 }
 
 function Symbol($name, $brush, $size = 15) {
@@ -287,7 +313,7 @@ function New-Card($i) {
   $inside = Stack
   $name = Stack 'Horizontal'
   $name.Margin = Thick 8 0 6 0
-  [void]$name.Children.Add((Text $i.name 13 $script:C.ink 'SemiBold'))
+  [void]$name.Children.Add((Title $i 13))
   # an old figure says how old, so that it is not taken for now
   if ($i.old) { $old = Text $i.old 10 $script:C.faint; $old.Margin = Thick 6 1 0 0; [void]$name.Children.Add($old) }
   [void]$inside.Children.Add((Row @('auto', '*', 'auto') @((Badge $i.provider $i.name), $name, (Text "$($i.left)%" 17 $script:C[$i.level] 'SemiBold'))))
@@ -306,7 +332,7 @@ function New-Card($i) {
 
 # one line for an AI, for the compact layout
 function New-Line($i) {
-  $name = Text $i.name 12 $script:C.ink 'SemiBold'
+  $name = Title $i 12
   $name.Margin = Thick 8 0 8 0
   $meter = Meter $i.left $script:C.bar[$i.level]
   $meter.Margin = Thick 0 0 8 0
@@ -317,7 +343,7 @@ function New-Line($i) {
 
 # half a width: a big number with its bar
 function New-Stat($i) {
-  $name = Text $i.name 11 $script:C.ink 'SemiBold'
+  $name = Title $i 11
   $name.Margin = Thick 6 0 0 0
   $inside = Stack
   [void]$inside.Children.Add((Row @('auto', '*') @((Badge $i.provider $i.name 18), $name)))
@@ -335,7 +361,7 @@ function New-Dial($i) {
   $ring = Ring $i.left $script:C.bar[$i.level] 30 7 "$($i.left)%" 15
   $ring.Margin = Thick 0 6 0 5
   [void]$inside.Children.Add($ring)
-  [void]$inside.Children.Add((Text $i.name 11 $script:C.ink 'SemiBold' 'Center'))
+  [void]$inside.Children.Add((Title $i 11 'Center'))
   $reset = Soonest $i
   [void]$inside.Children.Add((Text $(if ($reset) { "$RELOAD $reset" } else { ' ' }) 10 $script:C.soft 'Normal' 'Center'))
   $box = Plate $inside 11
@@ -410,8 +436,9 @@ function New-Accounts($list, $shownTab, $width, $rowHigh) {
     if ($chips.Count -gt $columns) { $chips = @($chips | Select-Object -First ($columns - 1)) + @{ words = "+$($a.chips.Count - $columns + 1) more"; run = @('page', @($shownTab)) } }
     $grid = Even $columns
     foreach ($c in $chips) {
-      $mark = if ($c.mark) { "$([char]$c.mark) " } else { '' }
+      $mark = if ($c.mark -and -not $c.on) { "$([char]$c.mark) " } else { '' }
       $t = Text "$mark$($c.words)" 11 $(if ($c.on) { $script:C.ok } elseif ($c.faded) { $script:C.faint } else { $script:C.ink }) $(if ($c.on) { 'SemiBold' } else { 'Medium' }) 'Center'
+      if ($c.on) { $t = Add-Pulse $t }
       $chip = Box $t $(if ($c.on) { $script:C.on } else { $script:C.chip }) 13
       $chip.Height = 26; $chip.Margin = Thick 0 0 4 0; $chip.Padding = Thick 4 0 4 0
       [void]$grid.Children.Add((Target $chip $c.run '' $(if ($c.on) { $script:C.bar.ok } else { $script:C.track })))
@@ -619,7 +646,7 @@ function New-Main($tallest, $tight, $cap) {
   # desktop or terminal, one at a time: the switch decides both the usage cards and the accounts shown
   $lists = Get-Lists
   $tabs = @('desktop', 'terminal' | Where-Object { @($lists[$_]).Count })
-  $shownTab = if ($tabs -contains $script:tab) { $script:tab } else { $tabs[0] }
+  $shownTab = if ($tabs -contains $script:tab) { $script:tab } elseif ($tabs -contains 'terminal' -and @($v.items | Where-Object { $_.live -and @($v.desktop | ForEach-Object { $_.id }) -notcontains $_.provider }).Count) { 'terminal' } else { $tabs[0] }
   $rowHigh = if ($tight) { 30 } else { 34 }
   # Copilot and DeepSeek have no desktop app, so they belong to the terminal only
   $apps = @($v.desktop | Where-Object { $_ } | ForEach-Object { $_.id })
