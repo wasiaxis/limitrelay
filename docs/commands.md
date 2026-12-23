@@ -72,6 +72,9 @@ Press **Ctrl+]**, then:
 | `limitrelay auto on\|off` | Automatic switching (off by default) |
 | `limitrelay settings` | A menu for every setting |
 | `limitrelay setup codex`, `setup opencode` | Add LimitRelay to that tool's own status line |
+| `limitrelay accounts` | Room left on each account; pick, add or remove |
+| `limitrelay use <name>` | Use that account (name the tool too if both have it) |
+| `limitrelay wait [claude or codex] [--then="..."]` | Continue the last chat when the limit starts again |
 | `limitrelay tools` | Supported and popular CLIs, with what you have installed |
 | `limitrelay tools install <name>` | Install a CLI with npm, or see where to get it |
 | `limitrelay tools update [name or all]` | Update the AI tools you have |

@@ -9,12 +9,15 @@ REPO="wasiaxis/limitrelay"
 DIR="${LIMITRELAY_INSTALL_DIR:-$HOME/.local/share/limitrelay}"
 BIN="${LIMITRELAY_BIN_DIR:-$HOME/.local/bin}"
 
-if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then B=$'\033[1m'; D=$'\033[2m'; C=$'\033[38;5;39m'; G=$'\033[32m'; R=$'\033[31m'; N=$'\033[0m'; else B=; D=; C=; G=; R=; N=; fi
+if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then B=$'\033[1m'; D=$'\033[2m'; C=$'\033[38;5;39m'; G=$'\033[32m'; R=$'\033[31m'; N=$'\033[0m'; S1=$'\033[38;5;51m'; S2=$'\033[38;5;39m'; S3=$'\033[38;5;99m'; else B=; D=; C=; G=; R=; N=; S1=; S2=; S3=; fi
 ok()   { printf '  %s✓%s %s\n' "$G" "$N" "$1"; }
 fail() { printf '\n  %s✗ %s%s\n\n' "$R" "$1" "$N" >&2; exit 1; }
 
 main() {
-  printf '\n  %sLimitRelay%s %sby WasiAxis%s\n  %sAI coding limits in sight. Work that never stops at one.%s\n\n' "$B$C" "$N" "$D" "$N" "$D" "$N"
+  printf '\n  %s█    █ █▄ ▄█ █ ▀█▀   █▀▄ █▀▀ █    ▄▀▄ █ █%s\n' "$S1" "$N"
+  printf '  %s█    █ █ ▀ █ █  █    █▀▄ █▀▀ █    █▀█  █%s\n' "$S2" "$N"
+  printf '  %s▀▀▀  ▀ ▀   ▀ ▀  ▀    ▀ ▀ ▀▀▀ ▀▀▀  ▀ ▀  ▀%s\n' "$S3" "$N"
+  printf '\n  %sAI coding limits in sight. Work that never stops at one.%s  %sby WasiAxis%s\n\n' "$B" "$N" "$D" "$N"
 
   if [ "${1:-}" = "--uninstall" ]; then
     [ -x "$DIR/current/bin/limitrelay.js" ] && command -v node >/dev/null && node "$DIR/current/bin/limitrelay.js" uninstall >/dev/null || true
@@ -55,7 +58,10 @@ main() {
   case ":$PATH:" in *":$BIN:"*) ;; *) printf '\n  Add this to your shell profile:\n    %sexport PATH="%s:$PATH"%s\n' "$B" "$BIN" "$N" ;; esac
   found="$(command -v limitrelay || true)"
   [ -z "$found" ] || [ "$found" = "$BIN/limitrelay" ] || printf '\n  %s!%s another limitrelay comes first on your PATH: %s\n' "$R" "$N" "$found"
-  printf '\n  Next: %slimitrelay setup%s   %sthen open a new terminal tab%s\n\n' "$B" "$N" "$D" "$N"
+  printf '\n  %s╭─%s Next %s───────────────────────────────╮%s\n' "$C" "$N$B" "$N$C" "$N"
+  printf '  %s│%s  1  %slimitrelay setup%s                   %s│%s\n' "$C" "$N" "$B" "$N" "$C" "$N"
+  printf '  %s│%s  2  open a new terminal tab            %s│%s\n' "$C" "$N" "$C" "$N"
+  printf '  %s╰───────────────────────────────────────╯%s\n\n' "$C" "$N"
 }
 
 main "$@" # everything is read before anything runs, so a cut-off download does nothing

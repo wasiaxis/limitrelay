@@ -23,7 +23,7 @@ export function card(rows, date = new Date()) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="${height}" viewBox="0 0 1200 ${height}" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="24" fill="#e5e7eb">
 <style>.dim{fill:#94a3b8}</style><rect width="1200" height="${height}" rx="24" fill="#111827"/>
 <text x="60" y="78" font-size="40" font-weight="bold">My AI coding limits</text><text x="1140" y="78" text-anchor="end" class="dim">${xml(date.toDateString())}</text>
-${list.map(({ title, r }, i) => `<text x="60" y="${150 + i * 110}" font-weight="bold">${xml(title)}</text>${meter(60, 190 + i * 110, '5h', r.windows.five_hour)}${meter(620, 190 + i * 110, 'week', r.windows.seven_day)}`).join('\n')}
+${list.map(({ title, r }, i) => `<text x="60" y="${150 + i * 110}" font-weight="bold">${xml(title)}</text>${r.windows.month ? meter(60, 190 + i * 110, 'month', r.windows.month) : `${meter(60, 190 + i * 110, '5h', r.windows.five_hour)}${meter(620, 190 + i * 110, 'week', r.windows.seven_day)}`}`).join('\n')}
 <text x="60" y="${height - 36}" class="dim">made with LimitRelay</text></svg>
 `;
 }

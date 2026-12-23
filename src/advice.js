@@ -3,7 +3,7 @@ import path from 'node:path';
 import { config, current, now, readJson, stateDir } from './core.js';
 import { meter, name, spark, until, when } from './render.js';
 
-const TAGS = { five_hour: '5-hour', seven_day: 'weekly' };
+const TAGS = { five_hour: '5-hour', seven_day: 'weekly', month: 'monthly' };
 
 /** Most room first. Among equals, the one whose week starts again soonest: unused room there would be lost. */
 export function rank(rows, t = now()) {
@@ -24,8 +24,28 @@ export function best(rows) {
     const soon = list.filter((x) => x.tight.resets).sort((a, b) => a.tight.resets - b.tight.resets)[0];
     return soon ? `Every AI is used up. ${name(soon.row)} comes back first, in ${until(soon.tight.resets)}.` : 'Every AI is used up.';
   }
-  return [`Use ${name(first.row)}: ${first.left}% left${first.tight.resets ? `, its ${TAGS[first.tight.k]} limit starts again ${when(first.tight.resets, first.tight.k === 'seven_day')}` : ''}.`,
+  return [`Use ${name(first.row)}: ${first.left}% left${first.tight.resets ? `, its ${TAGS[first.tight.k]} limit starts again ${when(first.tight.resets, first.tight.k !== 'five_hour')}` : ''}.`,
     '', ...list.map((x, i) => `  ${i + 1}. ${name(x.row).padEnd(24)}${meter(100 - x.left, 16).join('')}  ${String(x.left).padStart(3)}% left  (${TAGS[x.tight.k]})`)].join('\n');
+}
+
+/** 0 when the tool has room now; else when its used-up limits have all started again; null if it did not say. */
+export function blockedUntil(rows, tool, account, t = now()) {
+  const { cap5h, capweek } = config();
+  const row = rows.find((r) => r.provider === tool && (r.account ?? 'main') === account);
+  const full = Object.entries(row?.windows ?? {}).filter(([k, w]) => current(w)?.pct >= (k === 'five_hour' ? cap5h : capweek) && !(w.resets && w.resets <= t));
+  if (!full.length) return 0;
+  return full.every(([, w]) => w.resets) ? Math.max(...full.map(([, w]) => w.resets)) : null;
+}
+
+/** A weekly limit being spent faster than the week passes. */
+export function paces(rows, t = now()) {
+  return rows.filter((r) => r.active !== false).flatMap((r) => {
+    const w = r.windows?.seven_day;
+    if (!w?.resets || w.resets <= t) return [];
+    const gone = 100 * (1 - (w.resets - t) / (7 * 86400));
+    if (gone < 10 || gone > 95 || w.pct - gone < 15) return [];
+    return [`⚠ ${name(r)}: ${Math.round(w.pct)}% of the week used with ${Math.round(gone)}% of it gone`];
+  });
 }
 
 /** Seven days of peaks and how often each limit ran high, from what this computer has seen. */

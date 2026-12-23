@@ -7,8 +7,12 @@
   $dir = if ($env:LIMITRELAY_INSTALL_DIR) { $env:LIMITRELAY_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'limitrelay' }
   function Ok($t) { Write-Host '  ' -NoNewline; Write-Host ([char]0x2713) -ForegroundColor Green -NoNewline; Write-Host " $t" }
 
-  Write-Host "`n  LimitRelay " -ForegroundColor Cyan -NoNewline; Write-Host 'by WasiAxis' -ForegroundColor DarkGray
-  Write-Host "  AI coding limits in sight. Work that never stops at one.`n" -ForegroundColor DarkGray
+  function Art($t) { $t.Replace('#', [string][char]0x2588).Replace('^', [string][char]0x2580).Replace('v', [string][char]0x2584) }
+  Write-Host ''
+  Write-Host (Art '  #    # #v v# # ^#^   #^v #^^ #    v^v # #') -ForegroundColor Cyan
+  Write-Host (Art '  #    # # ^ # #  #    #^v #^^ #    #^#  #') -ForegroundColor Blue
+  Write-Host (Art '  ^^^  ^ ^   ^ ^  ^    ^ ^ ^^^ ^^^  ^ ^  ^') -ForegroundColor Magenta
+  Write-Host "`n  AI coding limits in sight. Work that never stops at one." -NoNewline; Write-Host "  by WasiAxis`n" -ForegroundColor DarkGray
 
   if (-not (Get-Command node -ErrorAction SilentlyContinue)) { throw 'Node.js 18 or newer is needed first. Run: winget install OpenJS.NodeJS.LTS  (or get it from https://nodejs.org), open a new PowerShell and run this again.' }
   if ([int](node -p "process.versions.node.split('.')[0]") -lt 18) { throw 'Node.js 18 or newer is needed' }
@@ -45,5 +49,7 @@
   if (($path -split ';') -notcontains "$dir\bin") { [Environment]::SetEnvironmentVariable('Path', "$path;$dir\bin", 'User') }
   $env:Path = "$env:Path;$dir\bin"
   Ok "installed to $dir"
-  Write-Host "`n  Next: limitrelay setup   (then open a new terminal)`n"
+  Write-Host "`n  Next" -ForegroundColor Cyan
+  Write-Host '    1  limitrelay setup'
+  Write-Host "    2  open a new terminal`n"
 }

@@ -26,7 +26,7 @@ const until = (ts: number) => {
   return m >= 1440 ? `${Math.floor(m / 1440)}d ${Math.floor((m % 1440) / 60)}h` : m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`
 }
 const summary = (list: Row[]) => {
-  const open = list.filter(r => r.active !== false).map(r => ({ r, each: Object.entries(r.windows).map(([k, w]) => ({ tag: k === 'five_hour' ? '5-hour' : 'weekly', ...current(w!) })) })).filter(x => x.each.length)
+  const open = list.filter(r => r.active !== false).map(r => ({ r, each: Object.entries(r.windows).map(([k, w]) => ({ tag: k === 'month' ? 'monthly' : k === 'five_hour' ? '5-hour' : k === 'month' ? 'monthly' : 'weekly', ...current(w!) })) })).filter(x => x.each.length)
   if (!open.length) return []
   const room = open.map(({ r, each }) => [title(r), 100 - Math.max(...each.map(w => w.pct))] as const).sort((a, b) => b[1] - a[1])[0]!
   const reset = open.flatMap(({ r, each }) => each.filter(w => w.resets && w.pct > 0).map(w => [`${title(r)} ${w.tag}`, w.resets!] as const)).sort((a, b) => a[1] - b[1])[0]
@@ -175,8 +175,8 @@ export const register: Register = on => {
               <Box flexDirection="row" gap={1}>
                 <Button key={id} plain hotkey={String(i + 1)} onPress={() => toggle($, r)}>
                   <Text bold>{`${shown[id] ? '▾' : '▸'} ${title(r)}${many(r) && r.active ? ' ●' : ''}`.padEnd(26)}</Text>
-                  {r.note ? <Text dimColor>{r.note}</Text> : cell('5h', r.windows.five_hour, false)}
-                  {r.note ? <Text> </Text> : cell('week', r.windows.seven_day, true)}
+                  {r.note ? <Text dimColor>{r.note}</Text> : r.windows.month ? cell('month', r.windows.month, true) : cell('5h', r.windows.five_hour, false)}
+                  {r.note || r.windows.month ? <Text> </Text> : cell('week', r.windows.seven_day, true)}
                 </Button>
                 {r.account && many(r) && !r.active && (
                   <Button key={`use:${id}`} onPress={() => act($, r.provider === 'claude' ? ['switch', r.account!] : ['use', r.provider, r.account!])}>
@@ -197,7 +197,7 @@ export const register: Register = on => {
           Object.entries(r.windows)
             .filter(([, w]) => w!.full && w!.full * 1000 > Date.now())
             .map(([k, w]) => (
-              <Text color="warning">{`⚠ ${title(r)} ${k === 'five_hour' ? '5-hour' : 'weekly'} limit full around ${when(w!.full!, w!.full! * 1000 - Date.now() > 86400000)} at this pace`}</Text>
+              <Text color="warning">{`⚠ ${title(r)} ${k === 'five_hour' ? '5-hour' : k === 'month' ? 'monthly' : 'weekly'} limit full around ${when(w!.full!, w!.full! * 1000 - Date.now() > 86400000)} at this pace`}</Text>
             )),
         )}
         {about.targets.some(t => t.id !== 'claude') && (

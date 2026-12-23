@@ -28,7 +28,7 @@ export function notify(text) {
   child.unref();
 }
 
-const TAGS = { five_hour: '5-hour', seven_day: 'weekly' };
+const TAGS = { five_hour: '5-hour', seven_day: 'weekly', month: 'monthly' };
 
 /** Keeps the highest reading of each of the last 24 hours, for the dashboard's chart. */
 export function hourly(hours, pct, t) {
