@@ -731,7 +731,20 @@ function stateMark(state) {
   return view;
 }
 
+/** Objective-C's yes/no is a signed char on Intel Macs and a bool on Apple silicon, and the wrong one is refused,
+ *  so a throwaway class is used to ask which this is. */
+function boolType() {
+  try {
+    ObjC.registerSubclass({ name: 'LimitRelayProbe', superclass: 'NSView', methods: { acceptsFirstResponder: { types: ['bool', []], implementation: () => true } } });
+    return 'bool';
+  } catch (error) {
+    return 'char';
+  }
+}
+
 function run(argv) {
+  const BOOL = boolType();
+  const yes = (v) => (BOOL === 'char' ? Number(v) : v);
   const [node, cli, preview] = argv;
   const shell = Application.currentApplication();
   shell.includeStandardAdditions = true;
@@ -947,14 +960,14 @@ function run(argv) {
   ObjC.registerSubclass({
     name: 'LimitRelayPanel',
     superclass: 'NSPanel',
-    methods: { canBecomeKeyWindow: { types: ['bool', []], implementation: () => true } },
+    methods: { canBecomeKeyWindow: { types: [BOOL, []], implementation: () => yes(true) } },
   });
   ObjC.registerSubclass({
     name: 'LimitRelayLayer',
     superclass: 'NSView',
     methods: {
-      acceptsFirstResponder: { types: ['bool', []], implementation: () => true },
-      'acceptsFirstMouse:': { types: ['bool', ['id']], implementation: () => true },
+      acceptsFirstResponder: { types: [BOOL, []], implementation: () => yes(true) },
+      'acceptsFirstMouse:': { types: [BOOL, ['id']], implementation: () => yes(true) },
       resetCursorRects: {
         types: ['void', []],
         implementation: () => built.targets.forEach((t) => layer.addCursorRectCursor($.NSMakeRect(t.x, t.y, t.w, t.h), $.NSCursor.pointingHandCursor)),
@@ -979,17 +992,17 @@ function run(argv) {
       },
       // ⌘ and a letter arrives here, not at keyDown
       'performKeyEquivalent:': {
-        types: ['bool', ['id']],
+        types: [BOOL, ['id']],
         implementation: (event) => {
           const letter = String(ObjC.unwrap(event.charactersIgnoringModifiers)).toLowerCase();
           const at = built.targets.findIndex((t) => t.key === letter);
-          if (!(Number(event.modifierFlags) & (1 << 20))) return false;
+          if (!(Number(event.modifierFlags) & (1 << 20))) return yes(false);
           if (letter === 'q') app.terminate(null);
           else if (letter === 'r') refresh();
           else if (letter === 'w') close();
           else if (at >= 0) choose(at);
-          else return false;
-          return true;
+          else return yes(false);
+          return yes(true);
         },
       },
     },

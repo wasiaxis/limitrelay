@@ -9,7 +9,20 @@ const font = (size, weight) => $.NSFont.systemFontOfSizeWeight(size, weight || 0
 const RED = [224, 82, 82];
 const BRANDS = { 'Claude Code': [217, 119, 87], 'ChatGPT · Codex': [16, 163, 127] };
 
+/** Objective-C's yes/no is a signed char on Intel Macs and a bool on Apple silicon, and the wrong one is refused,
+ *  so a throwaway class is used to ask which this is. */
+function boolType() {
+  try {
+    ObjC.registerSubclass({ name: 'LimitRelayProbe', superclass: 'NSView', methods: { acceptsFirstResponder: { types: ['bool', []], implementation: () => true } } });
+    return 'bool';
+  } catch (error) {
+    return 'char';
+  }
+}
+
 function run(argv) {
+  const BOOL = boolType();
+  const yes = (v) => (BOOL === 'char' ? Number(v) : v);
   const spec = JSON.parse(argv[0]);
   const ACCENT = spec.accent || [66, 133, 244];
   const app = $.NSApplication.sharedApplication;
@@ -53,7 +66,7 @@ function run(argv) {
     name: 'LimitRelayKeys',
     superclass: 'NSView',
     methods: {
-      acceptsFirstResponder: { types: ['bool', []], implementation: () => true },
+      acceptsFirstResponder: { types: [BOOL, []], implementation: () => yes(true) },
       resetCursorRects: {
         types: ['void', []],
         implementation: () => spots.forEach(([x, y, w, h]) => content.addCursorRectCursor($.NSMakeRect(x, y, w, h), $.NSCursor.pointingHandCursor)),
@@ -79,13 +92,13 @@ function run(argv) {
       'press:': { types: ['void', ['id']], implementation: (sender) => take(Number(sender.tag)) },
       // Enter and Esc while typing
       'control:textView:doCommandBySelector:': {
-        types: ['bool', ['id', 'id', 'selector']],
+        types: [BOOL, ['id', 'id', 'selector']],
         implementation: (control, view, selector) => {
           const name = ObjC.unwrap($.NSStringFromSelector(selector));
           if (name === 'insertNewline:') take(spec.buttons.length - 1);
           else if (name === 'cancelOperation:') take(0);
-          else return false;
-          return true;
+          else return yes(false);
+          return yes(true);
         },
       },
       'mouseMoved:': {

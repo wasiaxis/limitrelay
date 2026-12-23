@@ -2,6 +2,7 @@
 
 ## 0.8.3
 
+- Intel Macs: the pop-up windows and the menu bar widget open. They were refused at start.
 - The widget no longer takes the account of whichever window started it: it could mark the wrong account as in use.
 - The Claude panel always marks the account its own chat is signed in to.
 - Two windows on two accounts: both are marked in use, and neither is greyed out.
