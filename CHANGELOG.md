@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.0
+
+- History and usage, in the widget on macOS, Windows and Linux: a chart of the last 24 hours and 7 days for each account, tokens per project, and Claude Code's own cost estimate per account. `limitrelay usage` prints the same.
+- When the account in use runs high and another has much more room, the widget offers to switch in one click, and the alert names it.
+- Linux has a panel like the Mac's and Windows': cards, accounts, desktop apps, history and links. Choose "Open panel" in the tray menu, or middle-click the icon.
+
+- The Claude status line has the breathing dot on every system, and shows the account as a badge.
+- A new version is noticed sooner: when the widget starts, then every hour.
+- Windows: the small taskbar icon shows the update arrow too.
+
 ## 0.8.3
 
 - Intel Macs: the pop-up windows and the menu bar widget open. They were refused at start.

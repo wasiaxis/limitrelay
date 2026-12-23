@@ -90,7 +90,7 @@ $ICON = @{ play = 0xE768; open = 0xE8A7; people = 0xE716; palette = 0xE790; gear
   trash = 0xE74D; terminal = 0xE756; desktop = 0xE7F4; figures = 0xE9D2; theme = 0xE793; accent = 0xE790; layout = 0xF0E2; order = 0xE8CB; links = 0xE71B; accounts = 0xE716
   border = 0xE945; taskbar = 0xE75B; picture = 0xE91B; text = 0xE8D2; gauge = 0xEC4A; grid = 0xF0E2; undo = 0xE7A7; dropper = 0xEF3C
   support = 0xEB52; star = 0xE735; site = 0xE774; whatsapp = 0xE8BD
-  tall = 0xE7F8; wide = 0xE7F4; compact = 0xE8FD; tiles = 0xF0E2; rings = 0xEA3A; mini = 0xE949 }
+  tall = 0xE7F8; wide = 0xE7F4; compact = 0xE8FD; tiles = 0xF0E2; rings = 0xEA3A; mini = 0xE949 ; chart = 0xE9D2; swap = 0xE8AB}
 
 # ---- small building blocks ----
 
@@ -466,10 +466,29 @@ $SETTINGS = @(@('figures', 'Figures show'), @('theme', 'Theme'), @('accent', 'Co
 $BESIDE = @(@('icon', 'Icon', 'picture'), @('text', 'Text', 'text'), @('place', 'Position', 'taskbar'))
 
 # a page is @(name, more...); what comes back is its title and its rows
+function Get-History {
+  $v = $script:v
+  $line = { param($r) @{ title = $r.title; sub = $r.sub; plain = $true } }
+  $rows = @(foreach ($i in @($v.items | Where-Object { $_ })) {
+      if (@($i.day | Where-Object { $null -ne $_ }).Count) { @{ chart = @{ name = ([string]$i.name).Replace("  $([char]0x2713)", ''); day = @($i.day); week = @($i.week) } } }
+    })
+  if (-not $rows.Count) { $rows = @(@{ title = 'The charts fill in as you use your AIs'; plain = $true }) }
+  $u = $v.usage
+  if (-not $u -or -not $u.ready) { $rows += @{ head = 'Usage' }; $rows += @{ title = "Counting the last 7 days$([char]0x2026)"; plain = $true } }
+  else {
+    $rows += @{ head = "Projects, last 7 days $DOT $($u.total) tokens" }
+    $rows += @($u.projects | Where-Object { $_ } | ForEach-Object { & $line $_ })
+    $accounts = @($u.accounts | Where-Object { $_ })
+    if ($accounts.Count) { $rows += @{ head = 'Claude accounts, chats active this week' }; $rows += @($accounts | ForEach-Object { & $line $_ }) }
+  }
+  @{ title = 'History and usage'; single = $true; rows = $rows }
+}
+
 function Get-Page($where) {
   $v = $script:v
   $name = $where[0]
   switch ($name) {
+    'history' { Get-History }
     'settings' {
       @{ title = 'Settings'; rows = @(
           @{ title = 'Start at login'; icon = 'power'; on = [bool]$v.atLogin; run = @('login') }
@@ -587,6 +606,40 @@ function Get-Page($where) {
   }
 }
 
+# The last 24 hours and 7 days of one account, a bar for each. Heights are how much was used.
+function New-Chart($c, $width, $warn, $crit) {
+  $all = New-Object Windows.Controls.Canvas
+  $all.Width = $width - 32; $all.Height = 66
+  $place = { param($what, $x, $y) [Windows.Controls.Canvas]::SetLeft($what, $x); [Windows.Controls.Canvas]::SetTop($what, $y); [void]$all.Children.Add($what) }
+  $name = Text $c.name 12 $script:C.ink 'SemiBold'
+  $name.Width = $width - 120
+  & $place $name 0 0
+  $seen = @($c.day | Where-Object { $null -ne $_ })
+  if ($seen.Count) {
+    $peak = Text "peak $([Math]::Round(($seen | Measure-Object -Maximum).Maximum))%" 10 $script:C.soft 'Normal' 'Right'
+    $peak.Width = 80
+    & $place $peak ($width - 112) 2
+  }
+  $short = [Math]::Round(($width - 52) * 0.68)
+  foreach ($part in @(@($c.day, 0, $short, 'last 24 hours'), @($c.week, ($short + 16), ($width - 52 - $short), 'last 7 days'))) {
+    $values, $x, $wide, $words = $part
+    $values = @($values)
+    $step = $wide / [Math]::Max(1, $values.Count)
+    for ($n = 0; $n -lt $values.Count; $n++) {
+      $v = $values[$n]
+      $tall = if ($null -ne $v) { [Math]::Max(2, 30 * $v / 100) } else { 2 }
+      $fill = if ($null -eq $v) { $script:C.track } elseif ($v -ge $crit) { $script:C.bar.crit } elseif ($v -ge $warn) { $script:C.bar.warn } else { $script:C.bar.ok }
+      $bar = Box $null $fill 1.5
+      $bar.Width = [Math]::Max(2, $step - 2); $bar.Height = $tall
+      & $place $bar ($x + $n * $step) (50 - $tall)
+    }
+    & $place (Text $words 9.5 $script:C.faint) $x 52
+  }
+  $box = Box $all $script:C.tile 10
+  $box.Padding = Thick 8 6 8 4; $box.Margin = Thick 0 0 0 4; $box.Width = $width - 16
+  $box
+}
+
 function New-Page($where, $width) {
   $shape = Get-Page $where
   $all = Stack
@@ -595,7 +648,7 @@ function New-Page($where, $width) {
   [void]$all.Children.Add($title)
   [void]$all.Children.Add((Separator))
   $rows = @(@{ title = 'Back'; icon = 'back'; run = @('back') }) + @($shape.rows)
-  $per = if ($width -gt 340) { 2 } else { 1 }
+  $per = if ($width -gt 340 -and -not $shape.single) { 2 } else { 1 }
   $each = [Math]::Floor(($width - 16) / $per)
   $flow = New-Object Windows.Controls.WrapPanel
   $flow.Margin = Thick 8 0 8 0; $flow.Width = $each * $per
@@ -604,6 +657,15 @@ function New-Page($where, $width) {
       $head = Text $r.head 11 $script:C.faint 'SemiBold'
       $head.Margin = Thick 9 4 9 2; $head.Width = $each * $per - 18
       [void]$flow.Children.Add($head)
+      continue
+    }
+    if ($r.chart) { [void]$flow.Children.Add((New-Chart $r.chart ($each * $per + 16) $script:v.warn $script:v.crit)); continue }
+    if ($r.plain) { # to be read, not pressed
+      $said = Stack
+      $said.Width = $each * $per - 18; $said.Margin = Thick 9 2 9 3
+      [void]$said.Children.Add((Text $r.title 12.5))
+      if ($r.sub) { [void]$said.Children.Add((Text $r.sub 11 $script:C.faint)) }
+      [void]$flow.Children.Add($said)
       continue
     }
     $glyph = if ($r.icon) { Symbol $r.icon $(if ($r.tint) { Tint $r.tint } else { Tint $script:accent }) 14 }
@@ -616,7 +678,9 @@ function New-Page($where, $width) {
     $box.Width = $each; $box.Height = $(if ($r.sub) { 40 } else { 29 }); $box.Margin = Thick 0 0 0 1
     [void]$flow.Children.Add((Target $box $r.run))
   }
-  [void]$all.Children.Add($flow)
+  # a long page scrolls rather than leave the screen
+  $high = $(if ($Tall) { $Tall } else { [Windows.SystemParameters]::WorkArea.Height }) - 2 * $MARGIN - 90
+  [void]$all.Children.Add($(if ($shape.single -and (Get-Height $flow) -gt $high) { New-Scroller $flow $high } else { $flow }))
   $all
 }
 
@@ -719,6 +783,19 @@ function New-Main($tallest, $tight, $cap) {
   $row.Margin = Thick 8 0 8 4
   foreach ($b in $buttons) { [void]$row.Children.Add((New-Button $b[0] $b[1] $b[2] $b[3])) }
   [void]$page.Children.Add($row)
+
+  $more = @()
+  if ($v.suggest) { $more += @{ icon = 'swap'; title = $v.suggest.title; sub = $v.suggest.sub; run = @('use', "$($v.suggest.tool) $($v.suggest.account)") } }
+  if ($v) { $more += @{ icon = 'chart'; title = 'History and usage'; run = @('page', @('history')) } }
+  foreach ($m in $more) {
+    $words = Stack
+    $words.VerticalAlignment = 'Center'
+    [void]$words.Children.Add((Text $m.title 12.5))
+    if ($m.sub) { [void]$words.Children.Add((Text $m.sub 10.5 $script:C.faint)) }
+    $box = Box (Row @('34', '*', '26') @((Symbol $m.icon (Tint $script:accent) 14), $words, (Symbol 'more' $script:C.faint 10))) $CLEAR 7
+    $box.Height = $(if ($m.sub) { 40 } else { 29 }); $box.Margin = Thick 8 0 8 2
+    [void]$page.Children.Add((Target $box $m.run))
+  }
 
   if ($v -and -not $mini -and $v.look.links -eq 'shown') {
     [void]$page.Children.Add((Separator))
@@ -936,7 +1013,7 @@ function New-Pill([switch]$Slim) {
     if ($row.Children.Count) { $label.Margin = Thick 6 0 0 0 }
     [void]$row.Children.Add($label)
   }
-  if ($v -and $v.update -and -not $Slim) { $up = Text ([string][char]0x2B06) 12 $t.ok 'Bold'; $up.Margin = Thick 7 0 0 0; [void]$row.Children.Add($up) }
+  if ($v -and $v.update) { $up = Text ([string][char]0x2B06) $(if ($Slim) { 10 } else { 12 }) $t.ok 'Bold'; $up.Margin = Thick $(if ($Slim) { 2 } else { 7 }) 0 0 0; [void]$row.Children.Add($up) }
   # all but invisible, not fully: a see-through window takes no clicks
   $b = Box $row (Paint 128 128 128 0.004) 6
   $side = if ($Slim) { 4 } else { 8 }

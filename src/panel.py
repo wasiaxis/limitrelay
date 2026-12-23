@@ -1,0 +1,449 @@
+# The Linux panel: the same cards, accounts and history as on the Mac and Windows, drawn with GTK 3.
+# Opened from the tray menu. `python3 panel.py --png out.png view.json [history]` draws it into a picture instead.
+import json, math, shutil, subprocess, sys, threading, webbrowser
+
+import gi
+gi.require_version('Gtk', '3.0')
+gi.require_version('Gdk', '3.0')
+from gi.repository import Gdk, GLib, Gtk, Pango
+
+WIDTH = 360
+BRAND = {'claude': (217, 119, 87), 'codex': (16, 163, 127), 'antigravity': (86, 120, 246), 'copilot': (137, 87, 229), 'deepseek': (77, 107, 254), 'opencode': (96, 104, 122)}
+MARKS = {'claude': 'Cl', 'codex': 'GP', 'antigravity': 'Ag', 'copilot': 'Cp', 'deepseek': 'Ds', 'opencode': 'Oc'}
+LEVEL = {'ok': (58, 208, 118), 'warn': (250, 168, 40), 'crit': (255, 98, 98)}
+DARK = {'back': '#202024', 'ink': '#f2f3f6', 'soft': '#b2b6c0', 'faint': '#92969f', 'tile': 'rgba(255,255,255,0.07)', 'track': (1, 1, 1, 0.16)}
+LIGHT = {'back': '#f4f6fb', 'ink': '#11141c', 'soft': '#424858', 'faint': '#606778', 'tile': '#ffffff', 'track': (0.1, 0.18, 0.35, 0.13)}
+
+
+def terminal(node, cli, *words):
+    for emulator, flag in (('x-terminal-emulator', '-e'), ('gnome-terminal', '--'), ('konsole', '-e'), ('xterm', '-e')):
+        if shutil.which(emulator):
+            subprocess.Popen([emulator, flag, node, cli, *words])
+            return
+
+
+def dark(theme):
+    if theme in ('dark', 'light'):
+        return theme == 'dark'
+    settings = Gtk.Settings.get_default()
+    return bool(settings) and (settings.get_property('gtk-application-prefer-dark-theme') or 'dark' in str(settings.get_property('gtk-theme-name')).lower())
+
+
+def style(colours, accent):
+    r, g, b = accent
+    css = f"""
+    .lr {{ background: {colours['back']}; color: {colours['ink']}; font-size: 13px; }}
+    .lr label {{ color: {colours['ink']}; }}
+    .lr .title {{ font-size: 18px; font-weight: bold; }}
+    .lr .soft {{ color: {colours['soft']}; font-size: 11px; }}
+    .lr .faint {{ color: {colours['faint']}; font-size: 11px; }}
+    .lr .head {{ color: {colours['faint']}; font-size: 11px; font-weight: bold; }}
+    .lr .name {{ font-weight: bold; }}
+    .lr .tile {{ background: {colours['tile']}; border-radius: 10px; padding: 8px 10px; }}
+    .lr button {{ background: {colours['tile']}; background-image: none; border: 1px solid transparent; border-radius: 9px; box-shadow: none; padding: 4px 9px; text-shadow: none; }}
+    .lr button:hover {{ background: rgba({r},{g},{b},0.24); border-color: rgb({r},{g},{b}); }}
+    .lr button.on {{ background: rgba(58,208,118,0.16); border-color: rgb(58,208,118); }}
+    .lr button.row {{ background: transparent; }}
+    .lr button.row:hover {{ background: rgba({r},{g},{b},0.24); }}
+    """
+    provider = Gtk.CssProvider()
+    provider.load_from_data(css.encode())
+    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+
+def label(words, klass=None, wrap=False, end=False):
+    one = Gtk.Label(label=str(words))
+    one.set_xalign(1 if end else 0)
+    if klass:
+        one.get_style_context().add_class(klass)
+    if wrap:
+        one.set_line_wrap(True)
+        one.set_max_width_chars(44)
+    else:
+        one.set_ellipsize(Pango.EllipsizeMode.END)
+    return one
+
+
+def box(vertical=True, gap=0, klass=None):
+    one = Gtk.Box(orientation=Gtk.Orientation.VERTICAL if vertical else Gtk.Orientation.HORIZONTAL, spacing=gap)
+    if klass:
+        one.get_style_context().add_class(klass)
+    return one
+
+
+def button(child, action, klass=None):
+    one = Gtk.Button()
+    one.add(label(child) if isinstance(child, str) else child)
+    if isinstance(child, str):
+        one.get_child().set_xalign(0.5)
+        one.get_child().set_ellipsize(Pango.EllipsizeMode.NONE)
+    if klass:
+        one.get_style_context().add_class(klass)
+    one.connect('clicked', lambda w: action(w))
+    return one
+
+
+def canvas(width, height, draw):
+    area = Gtk.DrawingArea()
+    area.set_size_request(width, height)
+    area.set_valign(Gtk.Align.CENTER)
+    area.connect('draw', lambda w, cr: draw(cr, w.get_allocated_width(), w.get_allocated_height()) or False)
+    return area
+
+
+def paint(cr, colour, alpha=1):
+    cr.set_source_rgba(colour[0] / 255, colour[1] / 255, colour[2] / 255, alpha)
+
+
+def rounded(cr, x, y, w, h, r):
+    r = min(r, w / 2, h / 2)
+    cr.new_sub_path()
+    for cx, cy, a in ((x + w - r, y + r, -90), (x + w - r, y + h - r, 0), (x + r, y + h - r, 90), (x + r, y + r, 180)):
+        cr.arc(cx, cy, r, math.radians(a), math.radians(a + 90))
+    cr.close_path()
+
+
+def centred(cr, words, x, y, size):
+    cr.select_font_face('Sans', 0, 1)
+    cr.set_font_size(size)
+    e = cr.text_extents(words)
+    cr.move_to(x - e.width / 2 - e.x_bearing, y - e.height / 2 - e.y_bearing)
+    cr.show_text(words)
+
+
+class View:
+    """Everything inside the panel, made afresh from the figures each time they change."""
+
+    def __init__(self, data, run, show, page):
+        self.v, self.run, self.show, self.page = data, run, show, page
+        look = data.get('look', {})
+        self.colours = DARK if dark(look.get('theme')) else LIGHT
+        self.accent = look.get('rgb') or (30, 158, 98)
+        style(self.colours, self.accent)
+
+    def widget(self):
+        page = box(gap=6)
+        page.set_size_request(WIDTH, -1)
+        page.set_border_width(10)
+        (self.history if self.page == 'history' else self.main)(page)
+        if self.v.get('credit'):
+            page.pack_start(label(self.v['credit'], 'faint'), False, False, 2)
+        outer = box(klass='lr')
+        outer.add(page)
+        return outer
+
+    def meter(self, left, level, width=84):
+        def draw(cr, w, h):
+            cr.set_source_rgba(*self.colours['track'])
+            rounded(cr, 0, 0, w, h, 3)
+            cr.fill()
+            if left > 0:
+                paint(cr, LEVEL[level])
+                rounded(cr, 0, 0, max(6, w * min(100, left) / 100), h, 3)
+                cr.fill()
+        return canvas(width, 6, draw)
+
+    def badge(self, provider, live=False):
+        def draw(cr, w, h):
+            paint(cr, BRAND.get(provider, (96, 104, 122)))
+            rounded(cr, 0, 3, 22, 22, 6)
+            cr.fill()
+            paint(cr, (255, 255, 255))
+            centred(cr, MARKS.get(provider, provider[:2].title()), 11, 14, 10)
+            if live:
+                paint(cr, LEVEL['ok'])
+                cr.arc(22, 5, 4, 0, 2 * math.pi)
+                cr.fill()
+        return canvas(27, 28, draw)
+
+    def header(self, page):
+        v = self.v
+
+        def ring(cr, w, h):
+            cr.set_line_width(5)
+            cr.set_source_rgba(*self.colours['track'])
+            cr.arc(25, 25, 21, 0, 2 * math.pi)
+            cr.stroke()
+            if v.get('left') is not None:
+                paint(cr, LEVEL[v.get('level', 'ok')])
+                cr.arc(25, 25, 21, -math.pi / 2, -math.pi / 2 + 2 * math.pi * min(100, v['left']) / 100)
+                cr.stroke()
+                ink = self.colours['ink'].lstrip('#')
+                paint(cr, tuple(int(ink[i:i + 2], 16) for i in (0, 2, 4)))
+                centred(cr, str(v['left']), 25, 25, 15)
+
+        row = box(False, 12)
+        row.pack_start(canvas(50, 50, ring), False, False, 0)
+        words = box(gap=2)
+        words.set_valign(Gtk.Align.CENTER)
+        words.pack_start(label('LimitRelay', 'title'), False, False, 0)
+        words.pack_start(label(v.get('summary') or v.get('title') or '', 'soft'), False, False, 0)
+        row.pack_start(words, True, True, 0)
+        kind = label('used' if v.get('look', {}).get('figures') == 'used' else 'left', 'faint', end=True)
+        kind.set_valign(Gtk.Align.START)
+        row.pack_end(kind, False, False, 0)
+        page.pack_start(row, False, False, 0)
+
+    def card(self, item, compact):
+        card = box(gap=3, klass='tile')
+        top = box(False, 8)
+        top.pack_start(self.badge(item['provider'], item.get('live')), False, False, 0)
+        top.pack_start(label(item['name'], 'name'), True, True, 0)
+        figure = label(f"{item['left']}%", 'name', end=True)
+        figure.set_size_request(42, -1)
+        top.pack_end(figure, False, False, 0)
+        top.pack_end(self.meter(item['left'], item['level']), False, False, 0)
+        card.pack_start(top, False, False, 0)
+        for w in [] if compact else item.get('windows', []):
+            said = f"{w['tag']}  {w['left']}%" + (f"  ·  resets in {w['resets']}" if w.get('resets') else '') + (f"  ·  runs out in {w['out']}" if w.get('out') else '')
+            card.pack_start(label(said, 'soft'), False, False, 0)
+        if item.get('old'):
+            card.pack_start(label(item['old'], 'faint'), False, False, 0)
+        return card
+
+    def chips(self, title, provider, chips):
+        card = box(False, 8)
+        name = box(False, 6)
+        name.pack_start(self.badge(provider), False, False, 0)
+        name.pack_start(label(title, 'name'), False, False, 0)
+        name.set_size_request(122, -1)
+        name.set_valign(Gtk.Align.START)
+        card.pack_start(name, False, False, 0)
+        flow = Gtk.FlowBox()
+        flow.set_selection_mode(Gtk.SelectionMode.NONE)
+        flow.set_max_children_per_line(3)
+        flow.set_column_spacing(4)
+        flow.set_row_spacing(4)
+        for words, on, action in chips:
+            flow.add(button(words, action, 'on' if on else None))
+        card.pack_start(flow, True, True, 0)
+        return card
+
+    def menu(self, anchor, rows):
+        menu = Gtk.Menu()
+        for words, action in rows:
+            item = Gtk.MenuItem(label=words)
+            item.connect('activate', lambda _, a=action: a())
+            menu.append(item)
+        menu.show_all()
+        menu.attach_to_widget(anchor)
+        menu.popup_at_widget(anchor, Gdk.Gravity.SOUTH_WEST, Gdk.Gravity.NORTH_WEST, None)
+
+    def accounts(self, page):
+        if not self.v.get('accounts'):
+            return
+        section = box(gap=6, klass='tile')
+        section.pack_start(label('Terminal', 'head'), False, False, 0)
+        zenity = shutil.which('zenity')
+        for a in self.v['accounts']:
+            tool = a['tool']
+
+            def options(anchor, name, tool=tool):
+                self.menu(anchor, [
+                    ('Open a window with it…', lambda: self.run(['widget', 'open', tool, name])),
+                    ('Use for new windows', lambda: self.run(['use', tool, name])),
+                    ('Always use for a project…', lambda: self.run(['widget', 'pin', tool, name])),
+                    ('Rename, sign in or remove…', lambda: self.run(['widget', 'change', tool, name] if zenity else ['accounts'], not zenity)),
+                ])
+
+            chips = [(('✓ ' if n == a['selected'] else '') + a['labels'][i], n == a['selected'], lambda w, n=n, o=options: o(w, n)) for i, n in enumerate(a['names'])]
+            chips.append(('+ Add', False, lambda _, t=tool: self.run(['widget', 'add', t] if zenity else ['accounts', 'add', t], not zenity)))
+            section.pack_start(self.chips('ChatGPT' if tool == 'codex' else 'Claude', tool, chips), False, False, 0)
+        page.pack_start(section, False, False, 0)
+
+    def desktop(self, page):
+        apps = self.v.get('desktop') or []
+        if not apps:
+            return
+        section = box(gap=6, klass='tile')
+        section.pack_start(label('Desktop apps', 'head'), False, False, 0)
+        for app in apps:
+            chips = [(('● ' if p.get('open') else '✓ ' if p.get('ready') else '○ ') + p['label'], p.get('open'), lambda _: self.run(['widget', 'apps'])) for p in app.get('profiles', [])]
+            section.pack_start(self.chips(app['title'], app['id'], chips), False, False, 0)
+        page.pack_start(section, False, False, 0)
+
+    def action(self, page, title, sub, action):
+        words = box()
+        words.pack_start(label(title, 'name'), False, False, 0)
+        if sub:
+            words.pack_start(label(sub, 'faint'), False, False, 0)
+        page.pack_start(button(words, action, 'row'), False, False, 0)
+
+    def main(self, page):
+        v = self.v
+        layout = v.get('look', {}).get('layout')
+        self.header(page)
+        if v.get('update'):
+            self.action(page, f"⬆  Update to {v['update']}", None, lambda _: self.run(['update'], True))
+        for p in v.get('problems', []):
+            self.action(page, f"⚠  {p['name']}", p['text'], lambda _, u=p['url']: webbrowser.open(u))
+        for item in v.get('items', []):
+            page.pack_start(self.card(item, layout in ('compact', 'mini')), False, False, 0)
+        if not v.get('items'):
+            page.pack_start(label('No AI has reported a limit yet. Chat once, then look again.', 'soft', wrap=True), False, False, 8)
+        if v.get('suggest'):
+            s = v['suggest']
+            self.action(page, f"⇄  {s['title']}", s['sub'], lambda _: self.run(['use', s['tool'], s['account']]))
+        self.desktop(page)
+        self.accounts(page)
+
+        row = box(False, 4)
+        row.set_homogeneous(True)
+        buttons = [('Start', lambda _: self.run(['go'], True))] if v.get('best') else []
+        buttons += [('Open', lambda _: self.run([], True)), ('History', lambda _: self.show('history'))]
+        if shutil.which('zenity'):
+            buttons.append(('Style', lambda _: self.run(['widget', 'customize'])))
+        buttons.append(('Refresh', lambda _: self.run(None)))
+        for words, action in buttons:
+            row.pack_start(button(words, action), True, True, 0)
+        page.pack_start(row, False, False, 0)
+
+        if v.get('look', {}).get('links') == 'shown' and layout != 'mini':
+            links = box(False, 4)
+            links.set_homogeneous(True)
+            for key, words in (('support', '♥ Support'), ('star', '★ Star'), ('site', v.get('owner', 'WasiAxis')), ('whatsapp', 'WhatsApp')):
+                url = v.get('links', {}).get(key)
+                if url:
+                    links.pack_start(button(words, lambda _, u=url: webbrowser.open(u)), True, True, 0)
+            page.pack_start(links, False, False, 0)
+
+    def chart(self, item):
+        v, warn, crit = self.v, self.v.get('warn', 70), self.v.get('crit', 90)
+        card = box(gap=4, klass='tile')
+        seen = [n for n in item.get('day', []) if n is not None]
+        top = box(False, 8)
+        top.pack_start(label(item['name'].replace('  ✓', ''), 'name'), True, True, 0)
+        if seen:
+            top.pack_end(label(f'peak {round(max(seen))}%', 'soft', end=True), False, False, 0)
+        card.pack_start(top, False, False, 0)
+
+        def draw(cr, w, h):
+            short = round((w - 16) * 0.68)
+            for values, x, wide in ((item.get('day', []), 0, short), (item.get('week', []), short + 16, w - short - 16)):
+                step = wide / max(1, len(values))
+                for n, value in enumerate(values):
+                    tall = 2 if value is None else max(2, h * value / 100)
+                    if value is None:
+                        cr.set_source_rgba(*self.colours['track'])
+                    else:
+                        paint(cr, LEVEL['crit' if value >= crit else 'warn' if value >= warn else 'ok'])
+                    rounded(cr, x + n * step, h - tall, max(2, step - 2), tall, 1.5)
+                    cr.fill()
+
+        card.pack_start(canvas(WIDTH - 40, 34, draw), False, False, 0)
+        words = box(False)
+        words.pack_start(label('last 24 hours', 'faint'), True, True, 0)
+        words.pack_end(label('last 7 days', 'faint', end=True), False, False, 0)
+        card.pack_start(words, False, False, 0)
+        return card
+
+    def history(self, page):
+        v = self.v
+        page.pack_start(label('History and usage', 'title'), False, False, 0)
+        self.action(page, '‹  Back', None, lambda _: self.show('main'))
+        charted = [i for i in v.get('items', []) if any(n is not None for n in i.get('day', []))]
+        for item in charted:
+            page.pack_start(self.chart(item), False, False, 0)
+        if not charted:
+            page.pack_start(label('The charts fill in as you use your AIs', 'soft'), False, False, 6)
+        u = v.get('usage') or {}
+        if not u.get('ready'):
+            page.pack_start(label('Counting the last 7 days…', 'soft'), False, False, 6)
+            return
+        for head, rows in ((f"Projects, last 7 days · {u.get('total')} tokens", u.get('projects', [])), ('Claude accounts, chats active this week', u.get('accounts', []))):
+            if not rows:
+                continue
+            page.pack_start(label(head, 'head'), False, False, 4)
+            for r in rows:
+                line = box()
+                line.pack_start(label(r['title'], 'name'), False, False, 0)
+                line.pack_start(label(r['sub'], 'faint'), False, False, 0)
+                page.pack_start(line, False, False, 0)
+
+
+class Panel(Gtk.Window):
+    """The window by the tray. It closes on Escape or a click elsewhere."""
+
+    def __init__(self, node, cli, read, changed):
+        super().__init__(title='LimitRelay')
+        self.node, self.cli, self.read, self.changed = node, cli, read, changed
+        self.data, self.page = None, 'main'
+        self.set_decorated(False)
+        self.set_skip_taskbar_hint(True)
+        self.set_keep_above(True)
+        self.set_type_hint(Gdk.WindowTypeHint.DIALOG)
+        self.scroll = Gtk.ScrolledWindow()
+        self.scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.limit = 800
+        self.add(self.scroll)
+        self.connect('key-press-event', lambda _, e: e.keyval == Gdk.KEY_Escape and self.hide())
+        self.connect('focus-out-event', lambda *_: GLib.timeout_add(150, self.leave) and False)
+        self.connect('delete-event', lambda *_: self.hide() or True)
+
+    def leave(self):
+        # a menu of our own takes the focus too: stay while one is open
+        if not self.is_active() and not Gtk.grab_get_current():
+            self.hide()
+        return False
+
+    def open(self, data):
+        self.page = 'main'
+        screen = Gdk.Display.get_default()
+        area = (screen.get_primary_monitor() or screen.get_monitor(0)).get_workarea()
+        self.limit = area.height - 40
+        self.update(data)
+        self.show_all()
+        self.move(area.x + area.width - WIDTH - 12, area.y + 8)
+        self.present()
+
+    def update(self, data):
+        self.data = data
+        old = self.scroll.get_child()
+        if old:
+            self.scroll.remove(old)
+            old.destroy()
+        inside = View(data, self.run, self.show_page, self.page).widget()
+        self.scroll.add(inside)
+        self.scroll.show_all()
+        # as tall as what is in it, and no taller than the screen: what is over scrolls
+        self.scroll.set_min_content_height(min(inside.get_preferred_height_for_width(WIDTH)[1], self.limit))
+        self.resize(WIDTH, 1)
+
+    def show_page(self, page):
+        self.page = page
+        self.update(self.data)
+
+    def run(self, words, in_terminal=False):
+        """Does one command, then reads the figures again without holding up the window. None only reads."""
+        if in_terminal:
+            self.hide()
+            terminal(self.node, self.cli, *words)
+            return
+
+        def work():
+            # the windows that ask for a name or a folder stay open as long as they are wanted
+            if words and words[0] == 'widget':
+                subprocess.Popen([self.node, self.cli, *words])
+            elif words:
+                subprocess.run([self.node, self.cli, *words], capture_output=True, timeout=60)
+            data = self.read()
+            GLib.idle_add(lambda: (self.update(data), self.changed(data)) and False)
+
+        threading.Thread(target=work, daemon=True).start()
+
+
+def picture(out, source, page):
+    data = json.load(open(source, encoding='utf-8'))
+    holder = Gtk.OffscreenWindow()
+    holder.add(View(data, lambda *_: None, lambda *_: None, page).widget())
+    holder.show_all()
+    for _ in range(40):
+        while Gtk.events_pending():
+            Gtk.main_iteration()
+        GLib.usleep(10000)
+    holder.get_pixbuf().savev(out, 'png', [], [])
+    print('drawn')
+
+
+if __name__ == '__main__' and sys.argv[1:2] == ['--png']:
+    picture(sys.argv[2], sys.argv[3], sys.argv[4] if len(sys.argv) > 4 else 'main')

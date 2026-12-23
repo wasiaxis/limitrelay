@@ -11,6 +11,8 @@ try:
         gi.require_version('AppIndicator3', '0.1')
         from gi.repository import AppIndicator3 as Indicator
     from gi.repository import GLib, Gtk
+    sys.dont_write_bytecode = True
+    from panel import Panel, terminal as open_terminal
 except (ValueError, ImportError):
     sys.exit(3)
 
@@ -35,14 +37,18 @@ def add(menu, text, action=None):
 
 
 def terminal(*words):
-    for emulator, flag in (('x-terminal-emulator', '-e'), ('gnome-terminal', '--'), ('konsole', '-e'), ('xterm', '-e')):
-        if shutil.which(emulator):
-            subprocess.Popen([emulator, flag, NODE, CLI, *words])
-            return
+    open_terminal(NODE, CLI, *words)
 
 
 def refresh(*_):
     data = view()
+    show(data)
+    if panel.get_visible():
+        panel.update(data)
+    return True
+
+
+def show(data):
     look = data.get('look', {})
     parts = [DOTS[data['level']] if look.get('icon') != 'none' else '']
     if look.get('text') == 'name and percent' and data.get('bar'):
@@ -55,6 +61,9 @@ def refresh(*_):
         parts.append(f"{tight}{data['left']}%")
     indicator.set_label(' '.join(p for p in parts if p) if data['left'] is not None else 'LimitRelay', '🟢 100%')
     menu = Gtk.Menu()
+    opener = Gtk.MenuItem(label='Open panel')
+    opener.connect('activate', lambda *_: panel.open(data))
+    menu.append(opener)
     add(menu, f"LimitRelay · {'used' if data.get('look', {}).get('figures') == 'used' else 'room left'}")
     for p in data.get('problems', []):
         add(menu, f"⚠  {p['name']}: {p['text']}", lambda _, u=p['url']: webbrowser.open(u))
@@ -86,6 +95,9 @@ def refresh(*_):
         menu.append(parent)
     if data.get('accounts'):
         add(menu, 'Manage accounts…', lambda *_: subprocess.Popen([NODE, CLI, 'widget', 'manage']) if shutil.which('zenity') else terminal('accounts'))
+    if data.get('suggest'):
+        s = data['suggest']
+        add(menu, f"⇄  {s['title']}", lambda *_: (subprocess.run([NODE, CLI, 'use', s['tool'], s['account']], timeout=60), refresh()))
     if data.get('best'):
         add(menu, f"▶  Start work in {data['best']}", lambda *_: terminal('go'))
     if shutil.which('zenity'):
@@ -103,11 +115,13 @@ def refresh(*_):
         add(menu, data['credit'])
     menu.show_all()
     indicator.set_menu(menu)
-    return True
+    # a middle click on the icon opens the panel straight away
+    indicator.set_secondary_activate_target(opener)
 
 
 indicator = Indicator.Indicator.new('limitrelay', 'utilities-system-monitor', Indicator.IndicatorCategory.APPLICATION_STATUS)
 indicator.set_status(Indicator.IndicatorStatus.ACTIVE)
+panel = Panel(NODE, CLI, view, show)
 refresh()
 GLib.timeout_add_seconds(30, refresh)
 Gtk.main()

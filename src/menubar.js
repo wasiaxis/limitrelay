@@ -215,6 +215,36 @@ const choicePage = ([key, title, icon]) => ({ title, rows: (v) => v.choices[key]
 })).concat(key !== 'accent' ? [] : [v.choices.accent.includes(v.look.accent)
   ? { title: 'Custom colour code…', icon: 'eyedropper', run: ['behind', 'color'] }
   : { title: `Custom:  ${v.look.accent}`, icon: 'circle.fill', tint: v.look.rgb, on: true, run: ['behind', 'color'] }]) });
+/** The last 24 hours and 7 days of one account, a bar for each. Heights are how much was used. */
+const chart = (c, width, warn, crit) => picture(width, 84, () => {
+  plate(8, 3, width - 16, 78, 10);
+  write(fit(c.name, font(12, 0.3), width - 110), 18, 62, font(12, 0.3), P.ink);
+  const bars = (values, x, wide, words) => {
+    const step = wide / values.length;
+    values.forEach((v, n) => {
+      const has = v !== null && v !== undefined;
+      const tall = has ? Math.max(2, (34 * v) / 100) : 2;
+      rounded(x + n * step, 22, Math.max(2, step - 2), tall, 1.5, has ? METER[v >= crit ? 'crit' : v >= warn ? 'warn' : 'ok']() : P.track);
+    });
+    write(words, x, 8, font(9.5), P.faint);
+  };
+  const short = Math.round((width - 52) * 0.68);
+  bars(c.day, 18, short, 'last 24 hours');
+  bars(c.week, 34 + short, width - 52 - short, 'last 7 days');
+  const peak = Math.max(...c.day.filter((v) => v !== null), 0);
+  if (c.day.some((v) => v !== null)) writeRight(`peak ${Math.round(peak)}%`, width - 18, 62, digits(10), P.soft);
+});
+const historyPage = {
+  title: 'History and usage', single: true, rows: (v) => {
+    const charted = v.items.filter((i) => (i.day || []).some((n) => n !== null));
+    const u = v.usage || {};
+    const line = (r) => ({ title: r.title, sub: r.sub, plain: true });
+    return (charted.length ? charted.map((i) => ({ chart: { name: i.name.replace('  ✓', ''), day: i.day, week: i.week } })) : [{ title: 'The charts fill in as you use your AIs', plain: true }])
+      .concat(!u.ready ? [{ head: 'Usage' }, { title: 'Counting the last 7 days…', plain: true }]
+        : [{ head: `Projects, last 7 days · ${u.total} tokens` }].concat((u.projects || []).map(line))
+          .concat((u.accounts || []).length ? [{ head: 'Claude accounts, chats active this week' }].concat(u.accounts.map(line)) : []));
+  },
+};
 const cardsPage = { title: 'Which cards show', rows: (v) => v.cards.map((c) => ({ title: c.name, icon: c.shown ? 'eye' : 'eye.slash', on: c.shown, run: ['card', c.id] })) };
 const green = [46, 184, 98];
 // which of the two account lists the card shows; it lasts as long as the widget runs
@@ -519,6 +549,8 @@ function build(v, tallest, page, wideAs, tight = 0) {
       top += tall;
       separator();
     }
+    if (v.suggest) rows.push({ title: v.suggest.title, sub: v.suggest.sub, icon: 'arrow.left.arrow.right', run: ['use', `${v.suggest.tool} ${v.suggest.account}`] });
+    rows.push({ title: 'History and usage', icon: 'chart.bar', run: ['page', historyPage], more: true });
     (v.problems || []).forEach((p) => rows.push({ title: `${p.name}: ${p.text}`, icon: 'exclamationmark.triangle.fill', run: ['visit', p.url] }));
     if (v.update) rows.push({ title: `Update to ${v.update}`, icon: 'arrow.up.circle.fill', run: ['terminal', ' update'], key: 'u' });
     if (v.best) rows.push({ title: `Start work in ${v.best}`, icon: 'play.fill', run: ['terminal', ' go'], key: 's' });
@@ -546,15 +578,27 @@ function build(v, tallest, page, wideAs, tight = 0) {
       targets.push({ box, x, at: top, w: wide - 4, h: 44, fill: P.tile, hover: rgb(...ACCENT, 0.24), run: r.run, key: r.key });
     });
     top += 48;
-    rows = rows.filter((r) => r.icon === 'exclamationmark.triangle.fill');
+    rows = rows.filter((r) => ['exclamationmark.triangle.fill', 'arrow.left.arrow.right', 'chart.bar'].includes(r.icon));
   }
   const per = !page && width > WIDTH ? 2 : 1;
+  const single = page && page.single;
   const each = (width - 16) / per;
   rows.forEach((r, n) => {
     const x = 8 + (n % per) * each;
     if (r.head) { // a section's name, not something to press
       text(r.head, font(11, 0.3), P.faint, x + 9, top + 6, each - 18);
       top += 24;
+      return;
+    }
+    if (r.chart) {
+      image(chart(r.chart, width, v.warn, v.crit), 0, top);
+      top += 84;
+      return;
+    }
+    if (r.plain) { // to be read, not pressed
+      text(r.title, font(12.5, 0.2), P.ink, x + 9, top + 3, each - 18);
+      if (r.sub) text(r.sub, font(11), P.faint, x + 9, top + 20, each - 18);
+      top += r.sub ? 39 : 26;
       return;
     }
     const tall = r.sub ? 40 : 28;
@@ -606,6 +650,10 @@ function build(v, tallest, page, wideAs, tight = 0) {
   image(foot(v, width), 0, top);
   top += 26;
   if (!page && tight < 2 && top > tallest) return build(v, tallest, page, wideAs, tight + 1);
+  if (single && tight < 2 && top > tallest) {
+    const fewer = { ...v, usage: { ...v.usage, projects: (v.usage.projects || []).slice(0, tight ? 2 : 4) }, items: tight ? v.items.slice(0, 4) : v.items };
+    return build(fewer, tallest, page, wideAs, tight + 1);
+  }
   return { width, height: top, places, targets };
 }
 
@@ -756,7 +804,8 @@ function run(argv) {
   if (preview) { // the whole drop-down drawn into a PNG, to check the design
     const v = read();
     themed(null, v.look.theme);
-    const built = build(v, 2000);
+    const main = build(v, 2000);
+    const built = argv[3] === 'history' ? build(v, 1100, historyPage, main.width) : main;
     const content = $.NSBox.alloc.initWithFrame($.NSMakeRect(0, 0, built.width, built.height));
     content.boxType = 4;
     content.borderWidth = 0;

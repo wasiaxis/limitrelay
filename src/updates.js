@@ -1,4 +1,4 @@
-// Is there a newer LimitRelay? Asked every few hours, in the background. Set `updates` to off to never ask.
+// Is there a newer LimitRelay? Asked every hour and when the widget starts, in the background. Set `updates` to off to never ask.
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -8,7 +8,7 @@ import { notify } from './insights.js';
 
 export const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 const file = () => path.join(stateDir(), 'update.json');
-const EVERY = 3 * 3600;
+const EVERY = 3600;
 const RETRY = 15 * 60; // when GitHub could not be asked
 const newer = (v) => Boolean(v) && v.localeCompare(VERSION, undefined, { numeric: true }) > 0;
 
@@ -34,10 +34,10 @@ export function available() {
   return newer(v) ? v : null;
 }
 
-export function checkBehind() {
+export function checkBehind(atOnce = false) {
   if (config().updates === 'off' || process.env.LIMITRELAY_NO_UPDATE_CHECK) return;
   const saved = readJson(file(), {});
-  if (saved.t && now() - saved.t < EVERY) return;
+  if (!atOnce && saved.t && now() - saved.t < EVERY) return;
   writeJson(file(), { ...saved, t: now() }); // so that only one window asks
   const child = spawn(process.execPath, [fileURLToPath(new URL('../bin/limitrelay.js', import.meta.url)), 'update-check'], { stdio: 'ignore', detached: true, windowsHide: true });
   child.on('error', () => {});

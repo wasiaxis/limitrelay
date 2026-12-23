@@ -24,6 +24,7 @@ import { perModel } from '../src/models.js';
 import * as manage from '../src/manage.js';
 import { bar, box, modelTable, name, statusText, table, thin, until, when } from '../src/render.js';
 import { available, check, checkBehind } from '../src/updates.js';
+import * as usage from '../src/usage.js';
 import { about, checklist, goodbye, header, help, nextSteps, support, VERSION, welcome } from '../src/ui.js';
 import { installed, next, preferred, request, spare, supervise, TOOLS, toolFor } from '../src/run.js';
 import { previous, previousAgy, profileBlocked, setup, uninstall } from '../src/setup.js';
@@ -45,6 +46,7 @@ See your limits
   limitrelay tools               CLIs supported and popular; tools install|update|hide|show|add|remove <name>
   limitrelay trending [mcp|local|editor|helper|all] [--fresh]  what developers use most
   limitrelay report              your last 7 days
+  limitrelay usage               tokens per project, and cost per account
   limitrelay models [tool]       per-model figures from this computer (claude, codex)
   limitrelay --json              the same data for scripts
   limitrelay line                one line for tmux, Starship or your prompt
@@ -104,6 +106,7 @@ async function statusline(kind) {
     return;
   }
   providers.claude.record(providers.claude.fromStatusLine(input), 'status line', accounts.inside('claude'));
+  usage.recordCost(input, accounts.inside('claude'));
   if (previous()?.command) return passOn(previous(), text);
   const row = providers.claude.read().find((r) => r.account === accounts.inside('claude'));
   console.log(statusText(accounts.names('claude').length > 1 || accounts.label('claude', 'main') !== 'main' ? `Claude · ${accounts.label('claude', accounts.inside('claude'))}` : 'Claude', row?.windows));
@@ -358,9 +361,11 @@ async function main(args) {
     if (target === 'open') return void (await widget.openAccount(tool, account));
     if (target === 'remove') return void (await widget.removeAccount(tool, account));
     if (target === 'who') return console.log(JSON.stringify(profiles.who()));
+    if (!target || target === 'restart') checkBehind(true); // a widget just opened should not wait to hear of a new version
     if (target === 'data') {
-      checkBehind(); // every few hours, so the widget hears of new versions even if no terminal is opened
+      checkBehind(); // every hour, so the widget hears of new versions even if no terminal is opened
       status.checkStatusBehind();
+      usage.refreshBehind();
       widget.renew(); // updated since it started: a fresh widget takes its place
       // an open drop-down asks for newer figures than the idle icon needs
       return console.log(JSON.stringify(widget.view(readNow(args.includes('--fresh') ? 5 : 25))));
@@ -425,6 +430,15 @@ async function main(args) {
     return console.log(text);
   }
   if (command === 'best') return console.log(best(await readAll(undefined, 30)));
+  if (command === 'usage') {
+    const found = await usage.refresh();
+    if (flags.has('--refresh')) return;
+    const s = usage.summary(found, usage.costs(), (a) => accounts.label('claude', a));
+    const list = (rows) => rows.map((r) => `  ${r.title.slice(0, 28).padEnd(30)}${r.sub}`).join('\n');
+    console.log(`${header('Usage · last 7 days')}\n\n  ${s.total} tokens on this computer\n${list(s.projects)}`);
+    if (s.accounts.length) console.log(`\n  Claude accounts, chats active this week (Claude Code's estimate)\n${list(s.accounts)}`);
+    return;
+  }
   if (command === 'report') {
     await readAll(undefined, 30);
     return console.log(report());

@@ -9,7 +9,7 @@ export const THEMES = { default: [32, 33, 31], mono: [39, 1, 7], colorblind: [34
 /** Windows Terminal draws dotted blocks as noise and an emoji over its neighbour, so Windows has a look of its own. */
 export const thin = () => (process.env.LIMITRELAY_LOOK ? process.env.LIMITRELAY_LOOK === 'thin' : process.platform === 'win32');
 /** The dot of the account in use. On Windows it pulses: the terminal blinks it by itself (code 5), nothing is redrawn. */
-const LIVE = () => (thin() ? '1;5;32' : '1;32');
+const LIVE = () => '1;5;32'; // the terminal blinks it by itself, nothing is redrawn
 export const alert = () => (thin() ? '▲' : '⚠');
 const shade = (pct) => {
   const { theme, warn, crit } = config();
@@ -308,5 +308,8 @@ export function statusText(title, windows) {
     const [full, rest] = meter(w.pct, 8);
     return `${c(2, tag)} ${c(shade(w.pct), full)}${c(2, rest)} ${c(shade(w.pct), `${Math.round(w.pct)}%`)}${w.resets ? c(2, thin() ? ` ${until(w.resets)}` : ` ↻ ${when(w.resets, k !== 'five_hour')}`) : ''}`;
   });
-  return [`${thin() ? `${c(LIVE(), '●')} ` : ''}${c(1, title)}`, ...parts].filter(Boolean).join(thin() ? c('38;5;240', '  │  ') : '  ');
+  // the account is a badge of its own, so that two windows are told apart at a glance
+  const [tool, ...who] = title.split(' · ');
+  const head = plain || !who.length ? c(1, title) : `${c(1, tool)} ${c('1;7;32', ` ${who.join(' · ')} `)}`;
+  return [`${c(LIVE(), '●')} ${head}`, ...parts].filter(Boolean).join(c('38;5;240', '  │  '));
 }

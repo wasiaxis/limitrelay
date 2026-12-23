@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import * as logins from './accounts.js';
 import * as desktop from './desktop.js';
 import * as profiles from './profiles.js';
+import * as usage from './usage.js';
 import * as dialogs from './dialogs.js';
 import { ACCENTS, CHOICES, hex, look, reset, rgbOf, setLook, showInBar, toggleCard } from './look.js';
 import { pick, rank } from './advice.js';
@@ -28,6 +29,20 @@ const accounts = () => Object.keys(logins.TOOLS).filter((t) => which(TOOLS[t].ex
 /** "Codex" says little on its own: it is what a ChatGPT plan gives. */
 export const title = (row) => (row.provider === 'codex' ? `ChatGPT${row.plan ? ` ${row.plan[0].toUpperCase()}${row.plan.slice(1)}` : ''} · Codex${row.label ? ` ${row.label}` : ''}` : name({ ...row, called: '' }));
 
+/** When the account new windows start on is running high and another of the same AI has much more room. */
+export function suggestion(rows, warn = config().warn) {
+  const used = (r) => Math.max(...Object.values(r.windows ?? {}).map((x) => current(x)?.pct ?? 0), 0);
+  for (const tool of Object.keys(logins.TOOLS)) {
+    const own = rows.filter((r) => r.provider === tool && r.account && Object.keys(r.windows ?? {}).length);
+    const mine = own.find((r) => r.selected);
+    if (!mine || used(mine) < warn) continue;
+    const other = own.filter((r) => r !== mine).sort((a, b) => used(a) - used(b))[0];
+    if (!other || used(mine) - used(other) < 20) continue;
+    return { tool, account: other.account, title: `Switch ${TOOLS[tool].name === 'Codex' ? 'ChatGPT' : 'Claude'} to ${logins.label(tool, other.account)}`, sub: `For new windows: ${Math.round(100 - used(other))}% left, not ${Math.round(100 - used(mine))}%` };
+  }
+  return null;
+}
+
 /** What every widget draws. */
 export function view(rows) {
   const { warn, crit } = config();
@@ -40,6 +55,7 @@ export function view(rows) {
     id: `${x.row.provider}|${x.row.label ?? ''}`, other: Boolean(x.row.other), chat: chatting(x.row) ? (x.row.selected === false ? 1 : 2) * 1e10 + x.row.t : 0,
     old: x.row.t && now() - x.row.t > 180 ? `${until(2 * now() - x.row.t)} ago` : '',
     name: title(x.row) + (x.row.label && x.row.selected ? '  ✓' : ''), provider: x.row.provider, left: x.left, level: level(x.left),
+    day: x.row.day ?? [], week: x.row.week ?? [],
     windows: Object.keys(TAGS).map((k) => [k, x.row.windows[k] ?? {}]).map(([k, w]) => ({ k, w: current(w) })).filter((y) => y.w && y.w.pct !== undefined)
       .map(({ k, w }) => {
         const full = x.row.windows[k].full; // at the pace of the last hour, when that comes before the reset
@@ -76,7 +92,7 @@ export function view(rows) {
       for (const w of barred.windows) w.left = 100 - w.left;
     }
   }
-  return { choices: CHOICES, accents: ACCENTS, look: { ...mine, rgb: rgbOf(mine.accent) }, cards: all.map(({ id, name: text }) => ({ id, name: text.replace('  ✓', ''), shown: !mine.hidden.includes(id) })), credit: credit(), accounts: accounts(), profiles: profiles.installed(), desktop: desktop.installed(), problems: problems(rows), update: available(), atLogin: isLogin(), best: TOOLS[pick(rows, installed(), preferred())]?.name ?? null, owner: BRAND.owner, links: { support: SUPPORT.sponsor, star: SUPPORT.repo, site: SUPPORT.site, whatsapp: SUPPORT.whatsapp }, summary, left: barred?.left ?? null, level: barred?.level ?? 'ok', title: barred ? `${barred.name} ${barred.left}% ${mine.figures}` : 'no reading yet', bar: barred ? { provider: barred.provider, name: barred.name.replace('  ✓', ''), limits: barred.windows.map(({ short, left, level }) => ({ short, left, level })) } : null, items };
+  return { warn, crit, suggest: suggestion(rows, warn), usage: usage.summary(undefined, undefined, (a) => logins.label('claude', a)), choices: CHOICES, accents: ACCENTS, look: { ...mine, rgb: rgbOf(mine.accent) }, cards: all.map(({ id, name: text }) => ({ id, name: text.replace('  ✓', ''), shown: !mine.hidden.includes(id) })), credit: credit(), accounts: accounts(), profiles: profiles.installed(), desktop: desktop.installed(), problems: problems(rows), update: available(), atLogin: isLogin(), best: TOOLS[pick(rows, installed(), preferred())]?.name ?? null, owner: BRAND.owner, links: { support: SUPPORT.sponsor, star: SUPPORT.repo, site: SUPPORT.site, whatsapp: SUPPORT.whatsapp }, summary, left: barred?.left ?? null, level: barred?.level ?? 'ok', title: barred ? `${barred.name} ${barred.left}% ${mine.figures}` : 'no reading yet', bar: barred ? { provider: barred.provider, name: barred.name.replace('  ✓', ''), limits: barred.windows.map(({ short, left, level }) => ({ short, left, level })) } : null, items };
 }
 
 /** For SwiftBar, xbar and Argos, for those who already use one. */
