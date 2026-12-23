@@ -220,12 +220,41 @@ function uninstallShell() {
   return done.length ? 'Terminal panel: removed from your shell profile.' : null;
 }
 
+// The panel inside Claude Code, and its /limits command, are a plugin. It is added from this copy, so both
+// stay the same version.
+const PLUGIN = 'limitrelay@limitrelay';
+const pluginMark = () => path.join(stateDir(), 'claude-plugin.json');
+function claude(args) {
+  const exe = which('claude');
+  const shell = /\.(cmd|bat)$/i.test(exe);
+  return spawnSync(shell ? `"${exe}"` : exe, shell ? args.map(quoteArg) : args, { encoding: 'utf8', timeout: 90000, windowsHide: true, shell });
+}
+
+function setupPlugin() {
+  if (process.env.LIMITRELAY_NO_PLUGIN || !which('claude')) return null;
+  // added before, or switched off by you: left as it is
+  if (settings().enabledPlugins?.[PLUGIN] !== undefined) return 'Claude panel: already added; /limits shows and hides it.';
+  const root = stable(fileURLToPath(new URL('..', import.meta.url))).replace(/[\\/]$/, '');
+  claude(['plugin', 'marketplace', 'add', root]); // fails harmlessly when it is there already
+  if (claude(['plugin', 'install', PLUGIN]).status !== 0) return `Claude panel: could not be added. Run: claude plugin marketplace add wasiaxis/limitrelay, then: claude plugin install ${PLUGIN}`;
+  writeJson(pluginMark(), { added: true });
+  return 'Claude panel: added. Open a new Claude window; /limits shows and hides it.';
+}
+
+function uninstallPlugin() {
+  if (!readJson(pluginMark(), null)?.added || !which('claude')) return null;
+  if (claude(['plugin', 'uninstall', PLUGIN]).status !== 0) return null;
+  rmSync(pluginMark(), { force: true });
+  return 'Claude panel: removed.';
+}
+
 export const setup = (only) => [
   (!only || only === 'claude') && setupClaude(),
+  (!only || only === 'claude') && setupPlugin(),
   (!only || only === 'codex') && setupCodex(only === 'codex'),
   (!only || only === 'agy') && setupAgy(),
   (!only || only === 'opencode') && setupOpenCode(only === 'opencode'),
   (!only || only === 'shell') && setupShell(),
 ].filter(Boolean).join('\n');
 
-export const uninstall = () => [uninstallClaude(), uninstallCodex(), uninstallAgy(), uninstallOpenCode(), uninstallShell()].filter(Boolean).join('\n');
+export const uninstall = () => [uninstallClaude(), uninstallPlugin(), uninstallCodex(), uninstallAgy(), uninstallOpenCode(), uninstallShell()].filter(Boolean).join('\n');

@@ -55,7 +55,11 @@ async function refresh($: any) {
   const out = await cli($, ['--json', `--claude=${JSON.stringify(mine)}`])
   if (out) await update($, rows, () => JSON.parse(out) as Row[])
   const about = await cli($, ['panel-info'])
-  if (about?.startsWith('{')) await update($, info, () => JSON.parse(about) as Info)
+  if (about?.startsWith('{')) {
+    const found = JSON.parse(about) as Info
+    started ||= found.version ?? ''
+    await update($, info, () => found)
+  }
 }
 
 // switching and moving are done by the command line tool; what it answers is shown under the panel
@@ -78,6 +82,8 @@ async function toggle($: any, r: Row) {
 }
 
 let busy = false
+// the version this window's panel started with: after an update it keeps the old drawing until restarted
+let started = ''
 async function tick($: any) {
   if (busy) return
   busy = true
@@ -218,6 +224,7 @@ export const register: Register = on => {
             ))}
           </Box>
         )}
+        {started && about.version && started !== about.version && <Text color="warning">{`LimitRelay was updated to ${about.version} · restart this window to get the new panel`}</Text>}
         {about.update && <Text color="success">{`⬆ LimitRelay ${about.update} is out · run: limitrelay update`}</Text>}
         <Box flexDirection="row" gap={3}>
           <Button key="support" plain onPress={() => act($, ['support', '--open'])}>

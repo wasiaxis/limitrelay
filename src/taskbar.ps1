@@ -393,14 +393,14 @@ function Get-Changes($tool, $name) {
 
 function Get-Lists {
   $desktop = @(foreach ($a in @($script:v.desktop | Where-Object { $_ })) {
-    @{ id = $a.id; title = $a.title; chips = @(foreach ($one in @($a.profiles)) { @{ words = $one.label; on = [bool]$one.open; faded = (-not $one.open -and -not $one.ready); mark = $(if ($one.open) { 0x25CF } elseif ($one.ready) { 0x2713 } else { 0x25CB }); run = @('page', @('app', $a.id, $one.name)) } }) }
+    @{ id = $a.id; title = $a.title; chips = @(foreach ($one in @($a.profiles)) { @{ words = $one.label; on = [bool]$one.open; faded = (-not $one.open -and -not $one.ready); live = [bool]$one.open; mark = $(if ($one.open) { 0 } elseif ($one.ready) { 0x2713 } else { 0x25CB }); run = @('page', @('app', $a.id, $one.name)) } }) }
   })
   $terminal = @(foreach ($a in @($script:v.accounts | Where-Object { $_ })) {
     $names = @($a.names); $labels = @($a.labels)
-    @{ id = $a.tool; title = $(if ($a.tool -eq 'codex') { 'ChatGPT' } else { 'Claude' }); chips = @(for ($n = 0; $n -lt $names.Count; $n++) { @{ words = $labels[$n]; on = $names[$n] -eq $a.selected; mark = $(if ($names[$n] -eq $a.selected) { 0x25CF } else { 0 }); run = @('page', @('account', $a.tool, $names[$n])) } }) }
+    @{ id = $a.tool; title = $(if ($a.tool -eq 'codex') { 'ChatGPT' } else { 'Claude' }); chips = @(for ($n = 0; $n -lt $names.Count; $n++) { @{ words = $labels[$n]; on = $names[$n] -eq $a.selected; live = [bool]@($script:v.items | Where-Object { $_.live -and $_.id -eq "$($a.tool)|$(if ($names.Count -gt 1) { $labels[$n] })" }).Count; mark = 0; run = @('page', @('account', $a.tool, $names[$n])) } }) }
   })
   $terminal += @(foreach ($tool in @($script:v.profiles | Where-Object { $_ })) {
-    @{ id = $tool.tool; title = $tool.title; chips = @(foreach ($n in @($tool.names)) { $mail = Get-Who $tool.tool $n; $called = Get-Called $tool $n; @{ words = $(if ($mail -eq '') { 'sign in' } elseif ($called) { $called } else { 'usual' }); on = $false; mark = 0; run = @('page', @('profile', $tool.tool, $n, $tool.title)) } }) }
+    @{ id = $tool.tool; title = $tool.title; chips = @(foreach ($n in @($tool.names)) { $mail = Get-Who $tool.tool $n; $called = Get-Called $tool $n; @{ words = $(if ($mail -eq '') { 'sign in' } elseif ($called) { $called } else { 'main' }); on = $false; mark = 0; run = @('page', @('profile', $tool.tool, $n, $tool.title)) } }) }
   })
   @{ desktop = $desktop; terminal = $terminal }
 }
@@ -436,9 +436,9 @@ function New-Accounts($list, $shownTab, $width, $rowHigh) {
     if ($chips.Count -gt $columns) { $chips = @($chips | Select-Object -First ($columns - 1)) + @{ words = "+$($a.chips.Count - $columns + 1) more"; run = @('page', @($shownTab)) } }
     $grid = Even $columns
     foreach ($c in $chips) {
-      $mark = if ($c.mark -and -not $c.on) { "$([char]$c.mark) " } else { '' }
+      $mark = if ($c.mark -and -not $c.live) { "$([char]$c.mark) " } else { '' }
       $t = Text "$mark$($c.words)" 11 $(if ($c.on) { $script:C.ok } elseif ($c.faded) { $script:C.faint } else { $script:C.ink }) $(if ($c.on) { 'SemiBold' } else { 'Medium' }) 'Center'
-      if ($c.on) { $t = Add-Pulse $t }
+      if ($c.live) { $t = Add-Pulse $t }
       $chip = Box $t $(if ($c.on) { $script:C.on } else { $script:C.chip }) 13
       $chip.Height = 26; $chip.Margin = Thick 0 0 4 0; $chip.Padding = Thick 4 0 4 0
       [void]$grid.Children.Add((Target $chip $c.run '' $(if ($c.on) { $script:C.bar.ok } else { $script:C.track })))
@@ -449,7 +449,7 @@ function New-Accounts($list, $shownTab, $width, $rowHigh) {
     $line.Height = $rowHigh
     [void]$inside.Children.Add($line)
   }
-  $legend = Text $(if ($shownTab -eq 'desktop') { "$([char]0x25CF) open    $([char]0x2713) signed in    $([char]0x25CB) not yet" } else { "$([char]0x25CF) used for new windows    click for options" }) 10 $script:C.faint
+  $legend = Text $(if ($shownTab -eq 'desktop') { "$([char]0x25CF) Open now    $([char]0x2713) Signed in    $([char]0x25CB) Not signed in" } else { "$([char]0x25CF) In use now    Green edge: new windows    Click for options" }) 10 $script:C.faint
   $legend.Margin = Thick 0 4 0 0
   [void]$inside.Children.Add($legend)
   $box = Plate $inside
@@ -680,7 +680,7 @@ function New-Main($tallest, $tight, $cap) {
   if ($halves) {
     $grid = New-Object Windows.Controls.WrapPanel
     $grid.Width = 162 * $across; $grid.Margin = Thick 8 0 8 0
-    foreach ($i in $items) { $card = & $make $i; if ($i.other) { $card.Opacity = 0.55 }; [void]$grid.Children.Add($card) }
+    foreach ($i in $items) { $card = & $make $i; if ($i.other -and -not $i.live) { $card.Opacity = 0.55 }; [void]$grid.Children.Add($card) }
   } else {
     # each card goes into the column that is shortest so far
     $grid = Even $columns
@@ -689,7 +689,7 @@ function New-Main($tallest, $tight, $cap) {
     foreach ($i in $items) {
       $at = [Array]::IndexOf($ends, ($ends | Measure-Object -Minimum).Minimum -as [int])
       $card = & $make $i
-      if ($i.other) { $card.Opacity = 0.55 }
+      if ($i.other -and -not $i.live) { $card.Opacity = 0.55 }
       [void]$piles[$at].Children.Add($card)
       $ends[$at] += $(if ($compact) { 34 } else { 36 + @($i.windows).Count * 18 })
     }

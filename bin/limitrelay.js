@@ -181,6 +181,8 @@ async function main(args) {
   if (flags.has('--help') || args[0] === '-h') return console.log(help(HELP));
   if (flags.has('--version') || args[0] === '-v') return console.log(VERSION);
 
+  if (command === 'widget') accounts.outside();
+
   if (command === 'statusline') {
     const shown = () => readNow(60).filter((r) => !config().hidden.includes(r.provider));
     if (target === 'codex') return serveCodex({ getRows: shown });
@@ -263,7 +265,7 @@ async function main(args) {
   if (command === 'panel-info') {
     const { warn, crit } = config();
     checkBehind();
-    return console.log(JSON.stringify({ warn, crit, thin: thin(), update: available(), targets: installed().map((t) => ({ id: t, name: TOOLS[t].name })) }));
+    return console.log(JSON.stringify({ warn, crit, thin: thin(), update: available(), version: VERSION, targets: installed().map((t) => ({ id: t, name: TOOLS[t].name })) }));
   }
 
   if (command === 'settings') {
@@ -298,6 +300,11 @@ async function main(args) {
 
   // the Claude Code panel passes this session's own limits in
   const mine = value('claude');
+  if (mine) {
+    // this chat's own login is what it uses, whatever new windows use or whatever started Claude
+    delete process.env.LIMITRELAY_ACCOUNT;
+    process.env.CLAUDECODE = '1';
+  }
   if (mine) providers.claude.record(JSON.parse(mine), 'panel', accounts.inside('claude'));
 
   if (command === 'models') {

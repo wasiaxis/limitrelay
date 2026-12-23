@@ -56,8 +56,8 @@ export function view(rows) {
   // a card that was picked and has no reading now gives way to the lowest
   // the chat in use: the account new windows start on while it is chatting, else whichever chatted last
   const inUse = all.filter((i) => i.chat).sort((a, b) => b.chat - a.chat)[0];
-  // the account to point out for each AI: the one chatting now, else the one new windows use
-  for (const i of all) i.live = inUse?.provider === i.provider ? i === inUse : i.name.endsWith('✓');
+  // the accounts to point out for each AI: every one chatting now (two windows can use two), else the one new windows use
+  for (const i of all) i.live = all.some((o) => o.provider === i.provider && o.chat) ? Boolean(i.chat) : i.name.endsWith('✓');
   const picked = { lowest: tightest, highest: roomiest, 'in use': inUse ?? tightest }[mine.shows];
   const barred = picked ?? all.find((i) => i.id === mine.shows) ?? tightest;
   const soon = rank(rows).filter((x) => x.tight.resets && x.left < 100).sort((a, b) => a.tight.resets - b.tight.resets)[0];

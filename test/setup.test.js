@@ -124,3 +124,14 @@ test('setup opencode copies the TUI plugin beside its config and uninstall takes
   env.XDG_CONFIG_HOME = path.join(dir, 'none');
   assert.match(cli(['setup', 'opencode']), /opencode is not installed/);
 });
+
+test('setup adds the Claude panel once, and uninstall takes away only what setup added', { skip: process.platform === 'win32' }, () => {
+  const { dir, env, cli } = sandbox();
+  const log = path.join(dir, 'asked');
+  writeFileSync(path.join(env.PATH, 'claude'), `#!${process.execPath}\nrequire('fs').appendFileSync(${JSON.stringify(log)}, process.argv.slice(2).join(' ') + '\\n');\n`, { mode: 0o755 });
+  assert.match(cli(['setup', 'claude']), /Claude panel.*added/);
+  assert.match(readFileSync(log, 'utf8'), /plugin marketplace add .+\nplugin install limitrelay@limitrelay/);
+  assert.match(cli(['uninstall']), /Claude panel.*removed/);
+  assert.match(readFileSync(log, 'utf8'), /plugin uninstall limitrelay@limitrelay/);
+  assert.doesNotMatch(cli(['uninstall']), /Claude panel/);
+});
