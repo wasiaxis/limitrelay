@@ -65,7 +65,7 @@ def main():
                 state["dirty"] = True
             except (OSError, ValueError, subprocess.TimeoutExpired):
                 pass
-            state["fetch"].wait(15)
+            state["fetch"].wait(3)
             state["fetch"].clear()
 
     def draw():

@@ -29,6 +29,7 @@ Press **Ctrl+]**, then:
 | `r` | Move to the next AI with room |
 | `1`–`9` | Move to the listed AI |
 | `a` `b` `c` | Switch to the listed account |
+| `?` | Open the support page (your CLI keeps running) |
 | Ctrl+] again | Send Ctrl+] to the CLI itself |
 
 ## Accounts
@@ -60,3 +61,4 @@ Press **Ctrl+]**, then:
 | `limitrelay bar on\|off` | The two-line terminal panel |
 | `limitrelay setup [claude\|agy\|shell]` | Turn integrations on |
 | `limitrelay uninstall` | Turn them all off |
+| `limitrelay support` | Help, bug reports and contacts |

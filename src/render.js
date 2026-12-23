@@ -1,4 +1,4 @@
-import { config, current, now } from './core.js';
+import { config, current, now, SUPPORT } from './core.js';
 
 const NAMES = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', deepseek: 'DeepSeek' };
 const colour = () => process.env.NO_COLOR === undefined && (process.stdout.isTTY || process.env.FORCE_COLOR);
@@ -57,6 +57,7 @@ function fit(parts, cols, gap) {
 }
 
 const ansi = (code, text) => `\x1b[${code}m${text}\x1b[0m`;
+const link = (url, text) => `\x1b]8;;${url}\x07${text}\x1b]8;;\x07`; // terminals without links just show the text
 
 /** The two panel lines shown under a running CLI. */
 export function bar(rows, tool, cols, keys = []) {
@@ -83,7 +84,11 @@ export function bar(rows, tool, cols, keys = []) {
   const warn = warnings(rows.filter((r) => r.active !== false))[0];
   const hint = keys.length ? 'Ctrl+] then a key: switch account or move your work to another AI' : 'Ctrl+] opens the LimitRelay menu';
   const second = warn ? `${warn} · Ctrl+] to move` : hint;
-  return [fit(parts, cols, '  │  '), ansi(warn ? 33 : 2, second.slice(0, Math.max(cols - 1, 0)))];
+  const left = second.slice(0, Math.max(cols - 1, 0));
+  const brand = 'by WasiAxis · Ctrl+] ? support';
+  const space = cols - 1 - left.length - brand.length;
+  const right = space >= 3 ? `${' '.repeat(space)}${ansi(2, 'by ')}${link(SUPPORT.site, ansi('1;35', 'WasiAxis'))}${ansi(2, ' · Ctrl+] ? support')}` : '';
+  return [fit(parts, cols, '  │  '), ansi(warn ? 33 : 2, left) + right];
 }
 
 const short = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n));

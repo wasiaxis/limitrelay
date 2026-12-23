@@ -4,9 +4,9 @@ import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import * as accounts from '../src/accounts.js';
 import { card } from '../src/card.js';
-import { config, current, readJson, setConfig, stateDir, writeJson } from '../src/core.js';
+import { config, current, openUrl, readJson, setConfig, stateDir, SUPPORT, writeJson } from '../src/core.js';
 import { prompt, transcript, writeHandoff } from '../src/handoff.js';
-import { providers, readAll } from '../src/index.js';
+import { providers, readAll, readNow } from '../src/index.js';
 import { perModel } from '../src/models.js';
 import { bar, modelTable, name, table, THEMES, when } from '../src/render.js';
 import { installed, next, request, spare, supervise, TOOLS, toolFor } from '../src/run.js';
@@ -33,6 +33,7 @@ const HELP = `limitrelay: your AI coding limits in one place, and your work move
   limitrelay theme default|mono|colorblind|neon                   limitrelay warn 70 · crit 90
   limitrelay notify on|off       desktop notes at warn/crit/reset
   limitrelay setup               panel in your terminals + status lines (undo: uninstall)
+  limitrelay support             help, bug reports and who makes this
   limitrelay --probe             read Claude now (sends one tiny Haiku request)`;
 
 async function stdinJson() {
@@ -73,6 +74,7 @@ function menu(rows, tool) {
   if (tool && next(rows, tool)) keys.push({ key: 'r', label: `move to ${TOOLS[next(rows, tool)].name}`, request: { action: 'relay', target: next(rows, tool) } });
   other.slice(0, 3).forEach((account, i) => keys.push({ key: 'abc'[i], label: `account ${account}`, request: { action: 'switch', account } }));
   if (tool) config().order.filter((t) => t !== tool && have.includes(t)).forEach((target, i) => keys.push({ key: String(i + 1), label: TOOLS[target].name, request: { action: 'relay', target } }));
+  keys.push({ key: '?', label: 'support', request: { action: 'support' } });
   return keys;
 }
 
@@ -142,6 +144,12 @@ async function main(args) {
     return console.log(`claude → ${account}. Close this chat, then continue it with: limitrelay run claude --continue`);
   }
   if (command === 'relay') return relay(target, value('note'));
+  if (command === 'support') {
+    console.log(`LimitRelay by WasiAxis\n  help and bugs  ${SUPPORT.issues}\n  e-mail         ${SUPPORT.email}\n  website        ${SUPPORT.site}`);
+    if (flags.has('--open') || process.stdout.isTTY) openUrl(SUPPORT.issues);
+    return;
+  }
+  if (command === 'refresh') return void (await readAll());
   if (command === 'panel-info') {
     const { warn, crit } = config();
     return console.log(JSON.stringify({ warn, crit, targets: installed().map((t) => ({ id: t, name: TOOLS[t].name })) }));
@@ -199,7 +207,7 @@ async function main(args) {
 async function panel(args) {
   const get = (k) => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
   const tool = toolFor(get('tool') || '') ?? '';
-  const rows = await readAll(undefined, 20);
+  const rows = readNow();
   const keys = menu(rows, tool);
   console.log(JSON.stringify({ lines: bar(rows, tool, Number(get('cols')) || 100, keys), keys }));
 }

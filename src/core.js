@@ -56,6 +56,15 @@ export function current(w) {
   return { pct: w.pct, resets: w.resets ?? null };
 }
 
+export const SUPPORT = { site: 'https://www.wasiaxis.com/', issues: 'https://github.com/wasiaxis/limitrelay/issues', email: 'info@wasiaxis.com' };
+
+export function openUrl(url) {
+  const [cmd, args] = process.platform === 'darwin' ? ['open', [url]] : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]] : ['xdg-open', [url]];
+  const child = spawn(cmd, args, { stdio: 'ignore', detached: true, windowsHide: true });
+  child.on('error', () => {});
+  child.unref();
+}
+
 export const accountsDir = () => path.join(stateDir(), 'accounts');
 const VARS = { claude: ['CLAUDE_CONFIG_DIR', '.claude'], codex: ['CODEX_HOME', '.codex'] };
 

@@ -4,7 +4,7 @@ import { mkdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as accounts from './accounts.js';
-import { config, current as window, mainDir, now, readJson, start, stateDir, which, writeJson } from './core.js';
+import { config, current as window, mainDir, now, openUrl, readJson, start, stateDir, SUPPORT, which, writeJson } from './core.js';
 import { prompt, transcript, writeHandoff } from './handoff.js';
 import { readAll } from './index.js';
 import { notify } from './insights.js';
@@ -121,8 +121,9 @@ export async function supervise(word, args = [], first = null) {
     const poll = setInterval(() => {
       const r = readJson(requestFile, null);
       if (!r || asked) return;
-      asked = r;
       rmSync(requestFile, { force: true });
+      if (r.action === 'support') return openUrl(SUPPORT.issues); // the AI keeps running
+      asked = r;
       stop();
     }, 500);
     const auto = setInterval(async () => {
