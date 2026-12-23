@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -382,4 +382,40 @@ test('an extra OpenCode account is pointed at its own folder; the usual one is l
     console.log(JSON.stringify([...got, p.names('opencode'), fs.existsSync(dir)]));`;
   const out = execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, LIMITRELAY_HOME: temp() }, encoding: 'utf8', timeout: 60000 });
   assert.deepEqual(JSON.parse(out.trim()), [['auth', 'login', '--standalone'], true, [], [], ['main'], false]);
+});
+
+test('a new version is asked for again soon after a failure, and every few hours otherwise', async () => {
+  const { check } = await import('../src/updates.js');
+  const { now, readJson, stateDir } = await import('../src/core.js');
+  const age = () => now() - readJson(path.join(stateDir(), 'update.json'), {}).t;
+  await check(async () => null);
+  assert.ok(age() > 3 * 3600 - 15 * 60 - 5, 'due again in 15 minutes');
+  await check(async () => '0.0.1');
+  assert.ok(age() < 5);
+});
+
+test('a widget started before an update is replaced, once', async () => {
+  const { renew } = await import('../src/widget.js');
+  const { readJson, stateDir, writeJson } = await import('../src/core.js');
+  const file = path.join(stateDir(), 'widget.json');
+  let started = 0;
+  const again = () => { started += 1; };
+  assert.equal(renew(again), false, 'no widget, nothing to replace');
+  writeJson(file, { pid: process.pid, version: '0.0.1' });
+  assert.equal(renew(again), true);
+  assert.equal(renew(again), false);
+  assert.equal(started, 1);
+  assert.notEqual(readJson(file, {}).version, '0.0.1');
+  writeJson(file, {});
+});
+
+test('the Windows taskbar widget draws its panel and its strip', { skip: process.platform !== 'win32' }, () => {
+  const script = fileURLToPath(new URL('../src/taskbar.ps1', import.meta.url));
+  const view = fileURLToPath(new URL('./fixtures/view.json', import.meta.url));
+  // LIMITRELAY_DRAWINGS keeps the pictures, so that the design can be looked at
+  const png = path.join(process.env.LIMITRELAY_DRAWINGS || temp(), 'panel.png');
+  mkdirSync(path.dirname(png), { recursive: true });
+  const out = execFileSync('powershell', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', script, '-Node', process.execPath, '-Cli', bin, '-Once', '-View', view, '-Png', png], { encoding: 'utf8', timeout: 90000 });
+  assert.match(out, /cards=2/); // Copilot has no desktop app, so the first side shows the other two
+  assert.ok(readFileSync(png).length > 10000);
 });

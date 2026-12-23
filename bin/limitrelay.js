@@ -351,12 +351,14 @@ async function main(args) {
     if (target === 'open') return void (await widget.openAccount(tool, account));
     if (target === 'remove') return void (await widget.removeAccount(tool, account));
     if (target === 'data') {
-      checkBehind(); // once a day, so the widget hears of new versions even if no terminal is opened
+      checkBehind(); // every few hours, so the widget hears of new versions even if no terminal is opened
       status.checkStatusBehind();
+      widget.renew(); // updated since it started: a fresh widget takes its place
       // an open drop-down asks for newer figures than the idle icon needs
       return console.log(JSON.stringify(widget.view(readNow(args.includes('--fresh') ? 5 : 25))));
     }
     if (target === 'print') return console.log(widget.print(widget.view(readNow(60)), process.argv[1]));
+    if (target === 'restart') return void widget.restart();
     if (target === 'stop') return console.log(widget.stop()); // start-at-login is a setting: only `logout` changes it
     if (target === 'logout') return console.log(widget.login(false) ?? 'The widget was not set to start at login.');
     if (target === 'login') {

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.2
+
+- Windows: the figures now sit on the taskbar beside the clock, and a click opens a panel like the one on macOS (the tray icon remains as a fallback)
+- New versions are noticed within a few hours instead of a day, and a check that fails is tried again after 15 minutes
+- The widget restarts itself after an update, however LimitRelay was updated
+
 ## 0.8.1
 
 - More than one OpenCode or Copilot account: add, sign in, open and remove from the widget or `limitrelay profile`

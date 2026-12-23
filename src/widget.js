@@ -13,7 +13,7 @@ import { problems } from './status.js';
 import { config, current, home, now, readJson, start as runTool, stateDir, SUPPORT, which, writeJson, credit, BRAND } from './core.js';
 import { meter, name, until } from './render.js';
 import { installed, preferred, TOOLS } from './run.js';
-import { available } from './updates.js';
+import { available, VERSION } from './updates.js';
 
 // Homebrew keeps each version in a folder of its own and deletes the old one: go through the folder that stays
 const stable = (file) => file.replace(/\/Cellar\/limitrelay\/[^/]+\//, '/opt/limitrelay/');
@@ -94,7 +94,7 @@ function command() {
   if (process.platform === 'darwin') return ['/usr/bin/osascript', ['-l', 'JavaScript', script('menubar.js'), process.execPath, cli]];
   if (process.platform === 'win32') {
     // Bypass, for our own script only: a copy unpacked from a download is otherwise refused
-    return [which('powershell') ?? which('pwsh'), ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', script('tray.ps1'), '-Node', process.execPath, '-Cli', cli]];
+    return [which('powershell') ?? which('pwsh'), ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', script('taskbar.ps1'), '-Node', process.execPath, '-Cli', cli]];
   }
   return [which('python3'), [script('tray.py'), process.execPath, cli]];
 }
@@ -111,6 +111,15 @@ export const running = () => {
   const { pid } = readJson(pidFile(), {});
   return Boolean(pid) && alive(pid);
 };
+
+/** The widget asks for figures all the time, so this is where an update made any way at all is noticed. */
+export function renew(again = () => spawn(process.execPath, [cli, 'widget', 'restart'], { detached: true, stdio: 'ignore', windowsHide: true }).unref()) {
+  const saved = readJson(pidFile(), {});
+  if (!saved.pid || !alive(saved.pid) || saved.version === VERSION) return false;
+  writeJson(pidFile(), { ...saved, version: VERSION }); // asked for once only
+  again();
+  return true;
+}
 
 /** After an update: a fresh process, so that the new files are the ones drawn. */
 export function restart() {
@@ -133,8 +142,8 @@ async function startWindows(exe, args) {
   if (!pid) return `The widget did not start. ${r.stderr?.trim() ?? ''}`.trim();
   for (let i = 0; i < 90; i++) {
     if (existsSync(ready)) {
-      writeJson(pidFile(), { pid });
-      return 'Widget on: a round icon with a number, by the clock. If you do not see it, open the ^ arrow there and drag it onto the taskbar.\nAt every login: limitrelay widget login   close: limitrelay widget stop';
+      writeJson(pidFile(), { pid, version: VERSION });
+      return `${args.some((a) => a.endsWith('tray.ps1')) ? 'Widget on: a round icon with a number, by the clock. If you do not see it, open the ^ arrow there and drag it onto the taskbar.' : 'Widget on: your figures are on the taskbar, beside the clock. Click them for the panel.'}\nAt every login: limitrelay widget login   close: limitrelay widget stop`;
     }
     if (!alive(pid)) break;
     await new Promise((resolve) => setTimeout(resolve, 500));
@@ -147,7 +156,13 @@ export async function start() {
   const { pid } = readJson(pidFile(), {});
   if (pid && alive(pid)) return 'The widget is already running.';
   const [exe, args] = command();
-  if (process.platform === 'win32' && exe) return startWindows(exe, args);
+  if (process.platform === 'win32' && exe) {
+    const said = await startWindows(exe, args);
+    if (!said.startsWith('The widget did not start')) return said;
+    // the taskbar figures need more of Windows than a tray icon does: better that than nothing
+    const icon = await startWindows(exe, args.map((a) => a.replace(/taskbar\.ps1$/, 'tray.ps1')));
+    return icon.startsWith('Widget on') ? `${icon}\n(The taskbar widget could not start here. ${said})` : said;
+  }
   if (!exe) throw new Error(process.platform === 'win32' ? 'PowerShell was not found' : 'python3 is needed for the tray indicator');
   const child = spawn(exe, args, { detached: true, stdio: 'ignore', windowsHide: true });
   const early = await new Promise((resolve) => {
@@ -162,7 +177,7 @@ export async function start() {
   }
   child.unref();
   mkdirSync(stateDir(), { recursive: true });
-  writeJson(pidFile(), { pid: child.pid });
+  writeJson(pidFile(), { pid: child.pid, version: VERSION });
   return `Widget on: look ${process.platform === 'darwin' ? 'in the menu bar' : 'in the notification area, by the clock'}.\nAt every login: limitrelay widget login   close: limitrelay widget stop`;
 }
 
