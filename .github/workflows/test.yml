@@ -1,5 +1,9 @@
 name: test
-on: [push, pull_request]
+# once per change: a pull request is tested as a pull request, main when it is pushed
+on:
+  push:
+    branches: [main]
+  pull_request:
 permissions:
   contents: read
 jobs:
@@ -9,6 +13,10 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
         node: [18, 22]
+        # GitHub's Mac machines queue for a long time: one Node version is enough there
+        exclude:
+          - os: macos-latest
+            node: 18
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
