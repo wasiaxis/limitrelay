@@ -74,7 +74,8 @@ namespace LimitRelay
                 Cols = info.Window.Right - info.Window.Left + 1;
                 Rows = info.Window.Bottom - info.Window.Top + 1;
             }
-            Keep = Rows >= 10 ? Wanted : 0;
+            // the full panel only where the CLI still has 18 lines; else the two-line one
+            Keep = Rows >= Wanted + 18 ? Wanted : Rows >= 10 ? Math.Min(Wanted, 2) : 0;
             Height = Rows - Keep;
         }
 
@@ -216,7 +217,7 @@ namespace LimitRelay
             {
                 try
                 {
-                    var info = new ProcessStartInfo(file, arguments + " --cols=" + Cols);
+                    var info = new ProcessStartInfo(file, arguments + " --cols=" + Cols + " --height=" + Keep);
                     info.UseShellExecute = false;
                     info.CreateNoWindow = true;
                     info.RedirectStandardOutput = true;

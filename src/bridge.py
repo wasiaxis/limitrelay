@@ -33,7 +33,8 @@ def main():
 
     def layout():
         lines, cols = size()
-        keep = opts["rows"] if lines >= 10 else 0
+        want = opts["rows"]  # the full panel only where the CLI still has 18 lines; else the two-line one
+        keep = want if lines >= want + 18 else (min(want, 2) if lines >= 10 else 0)
         return lines, cols, lines - keep, keep
 
     def set_size(fd, rows, cols):
@@ -59,7 +60,7 @@ def main():
     def fetch():
         while not state["stop"]:
             try:
-                r = subprocess.run(opts["bar"] + [f"--cols={size()[1]}"], capture_output=True, timeout=90,
+                r = subprocess.run(opts["bar"] + [f"--cols={size()[1]}", f"--height={layout()[3]}"], capture_output=True, timeout=90,
                                    stdin=subprocess.DEVNULL)
                 bar.update(json.loads(r.stdout))
                 state["dirty"] = True

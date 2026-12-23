@@ -19,9 +19,9 @@ test('a CLI gets a shorter console with the panel under it; Ctrl+] picks an acti
 process.stdin.setRawMode(true);
 process.stdin.on('data', (d) => { if (String(d).includes('q')) process.exit(3); });`);
   const bar = path.join(dir, 'bar.js');
-  writeFileSync(bar, `console.log('L\\tPANEL-ONE\\nL\\tPANEL-TWO\\nD\\tDETAIL-LINE\\nK\\td\\t{}\\tdetails\\nK\\t1\\t{"action":"relay"}\\tother');`);
+  writeFileSync(bar, `console.log('L\\tPANEL-ONE\\nL\\tPANEL-2\\nL\\tPANEL-3\\nL\\tPANEL-4\\nL\\tPANEL-5\\nL\\tPANEL-SIX\\nD\\tDETAIL-LINE\\nK\\td\\t{}\\tdetails\\nK\\t1\\t{"action":"relay"}\\tother');`);
   const request = path.join(dir, 'request.json');
-  const child = spawn(powershellExe(), bridgeArgs({ rows: 2, request, bar: [process.execPath, bar] }, process.execPath, [cli]),
+  const child = spawn(powershellExe(), bridgeArgs({ rows: 6, request, bar: [process.execPath, bar] }, process.execPath, [cli]),
     { env: { ...process.env, LIMITRELAY_SIZE: '100x30' } });
   let out = '';
   let err = '';
@@ -33,8 +33,8 @@ process.stdin.on('data', (d) => { if (String(d).includes('q')) process.exit(3); 
     assert.ok(out.includes(text), `never saw ${text}\n${JSON.stringify(out.slice(-1500))}\n${err.slice(-1500)}`);
   };
   try {
-    await seen('ROWS=28');
-    await seen('PANEL-TWO');
+    await seen('ROWS=24'); // 30 lines less the 6 line panel
+    await seen('PANEL-SIX');
     child.stdin.write('\x1d');
     await seen('1 other');
     child.stdin.write('d');

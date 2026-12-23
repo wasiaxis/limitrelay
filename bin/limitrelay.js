@@ -11,7 +11,7 @@ import { prompt, transcript, writeHandoff } from '../src/handoff.js';
 import { providers, readAll, readNow } from '../src/index.js';
 import { perModel } from '../src/models.js';
 import * as manage from '../src/manage.js';
-import { bar, modelTable, name, statusText, table } from '../src/render.js';
+import { bar, box, modelTable, name, statusText, table } from '../src/render.js';
 import { available, check, checkBehind } from '../src/updates.js';
 import { about, goodbye, support, VERSION, welcome } from '../src/ui.js';
 import { installed, next, request, spare, supervise, TOOLS, toolFor } from '../src/run.js';
@@ -239,7 +239,8 @@ async function panel(args) {
   const cols = Number(get('cols')) || 100;
   // the panel is always in colour, although it is printed into a pipe
   if (process.env.NO_COLOR === undefined) process.env.FORCE_COLOR = '1';
-  const panelLines = bar(rows, tool, cols, keys);
+  const height = Number(get('height')) || 2;
+  const panelLines = height > 2 ? box(rows, tool, cols, keys, height) : bar(rows, tool, cols, keys);
   const details = table(rows, cols - 1).split('\n');
   if (!args.includes('--plain')) return console.log(JSON.stringify({ lines: panelLines, keys, details }));
   // bridge.cs reads tab separated lines, so Windows needs no JSON library

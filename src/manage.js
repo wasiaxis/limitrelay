@@ -34,6 +34,7 @@ const CHECKS = {
     if (!/^https:\/\/\S+$/.test(v)) throw new Error('give an https:// address, or off');
     return v;
   },
+  panel: (v) => { if (!['full', 'compact'].includes(v)) throw new Error('say full or compact'); return v; },
   order: (v) => {
     const list = String(v ?? '').split(',').filter(Boolean);
     if (!list.length || list.some((t) => !TOOLS[t])) throw new Error(`a comma list of: ${Object.keys(TOOLS).join(', ')}`);
@@ -65,6 +66,7 @@ const MENU = [
   ['notify', 'Desktop notifications (on/off)'],
   ['theme', `Colours (${Object.keys(THEMES).join('/')})`],
   ['bar', 'Panel under the terminal (on/off)'],
+  ['panel', 'Panel size (full/compact)'],
   ['tips', 'Tips on the panel (on/off)'],
   ['goodbye', 'Goodbye line after a session (on/off)'],
   ['updates', 'New versions (notify/auto/off)'],

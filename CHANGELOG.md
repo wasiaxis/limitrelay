@@ -2,7 +2,8 @@
 
 ## 0.6.0
 
-- Redesigned panel: bars for the AI you are using, the others in short, and the shortcuts always on show
+- The full boxed panel, as in Claude Code, under Codex, Antigravity, OpenCode and Gemini CLI on macOS, Linux and Windows (`panel compact` for two lines; small windows use two by themselves)
+- Redesigned two-line panel
 - `limitrelay best`: which AI to use now
 - `limitrelay report`: your last seven days
 - A word of warning when you start an AI that is nearly used up

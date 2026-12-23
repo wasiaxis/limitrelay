@@ -22,6 +22,13 @@ function decorate(rows, only) {
   }));
 }
 
+/** A tool that misses one answer keeps its last figures for an hour, so the panel does not blank. */
+export const keepLast = (rows, before) => rows.map((r) => {
+  if (Object.keys(r.windows).length || !r.note) return r;
+  const old = before.find((o) => o.provider === r.provider && o.account === r.account && o.t && now() - o.t < 3600 && Object.keys(o.windows).length);
+  return old ?? r;
+});
+
 /** Every account of every tool. `maxAge` reuses a recent answer instead of asking the tools again. */
 export async function readAll(only, maxAge = 0) {
   const saved = maxAge ? readJson(cacheFile(), null) : null;
@@ -29,6 +36,7 @@ export async function readAll(only, maxAge = 0) {
   if (!rows) {
     const list = Object.entries(providers).filter(([n]) => !only || n === only);
     rows = (await Promise.all(list.map(([, p]) => p.read()))).flat();
+    rows = keepLast(rows, readJson(cacheFile(), null)?.rows ?? []);
     if (!only) writeJson(cacheFile(), { t: now(), rows });
   }
   return decorate(rows, only);

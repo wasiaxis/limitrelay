@@ -7,6 +7,7 @@ The easiest way is the menu: run `limitrelay settings`. Settings can also be cha
 | `theme` | `default` | `default`, `mono`, `colorblind` or `neon` (terminal only; Claude Code uses its own theme) |
 | `warn` | `70` | Warning threshold, percent |
 | `crit` | `90` | Critical threshold, percent |
+| `panel` | `full` | The boxed panel, or `compact` for two lines. Windows shorter than the box plus 18 lines use two |
 | `webhook` | off | An https address that receives a message when a limit resets |
 | `updates` | `notify` | New versions: `notify` tells you, `auto` installs after a session ends, `off` never checks |
 | `cap5h` | `97` | The 5-hour window counts as used up at this percentage |

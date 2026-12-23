@@ -152,6 +152,45 @@ export function bar(rows, tool, cols, keys = []) {
   return [top.painted, left.painted + right];
 }
 
+/** The same box Claude Code shows, drawn in the lines under any other CLI: every AI, where to go and which keys. */
+export function box(rows, tool, cols, keys, height) {
+  const inner = cols - 5; // the frame and a space on each side; the last column stays free
+  const shown = [...rows].sort((a, b) => (b.provider === tool) - (a.provider === tool));
+  const width = cols >= 100 ? 10 : 6;
+  const dated = cols >= 108;
+  const timed = cols >= 80;
+  const cell = (tag, w, day) => {
+    const c = current(w);
+    if (!c) return piece(''.padEnd(tag.length + width + 6 + (dated ? 23 : timed ? 14 : 0)));
+    const [full, rest] = meter(c.pct, width);
+    const pct = `${String(Math.round(c.pct)).padStart(3)}%`;
+    const reset = dated || timed ? `  ${(c.resets ? `↻ ${day && !dated ? new Date(c.resets * 1000).toLocaleDateString('en-US', { weekday: 'short' }) : when(c.resets, day)}` : 'not started').padEnd(dated ? 21 : 12)}` : '';
+    return piece(`${tag} ${full}${rest} ${pct}${reset}`, `${ansi(2, tag)} ${ansi(shade(c.pct), full)}${ansi(2, rest)} ${ansi(`1;${shade(c.pct)}`, pct)}${ansi(2, reset)}`);
+  };
+  const line = (r) => {
+    const here = r.provider === tool && r.active !== false;
+    const title = `${here ? '▶' : ' '} ${name(r)}${r.account && r.active === false ? ` (${r.account})` : ''}`;
+    const label = title.length > 24 ? `${title.slice(0, 23)}…` : title.padEnd(24);
+    const head = piece(label, ansi(here ? '1;36' : '1', label));
+    if (r.note) return fit([head, piece(r.note.slice(0, Math.max(inner - 26, 0)), ansi(2, r.note.slice(0, Math.max(inner - 26, 0))))], inner + 1, piece('  '));
+    return fit([head, cell('5h', r.windows.five_hour, false), cell('week', r.windows.seven_day, true)], inner + 1, piece('  '));
+  };
+  const warn = warnings(rows.filter((r) => r.active !== false))[0];
+  const v = available();
+  const facts = warn || summary(rows).join('   ·   ') || 'Waiting for the first reading…';
+  const note = v ? `⬆ ${v} is out: limitrelay update   ${facts}` : facts;
+  const tight = (t) => t.slice(0, Math.max(inner, 0));
+  const chips = fit([piece('Ctrl+] then', ansi('1;36', 'Ctrl+] then')), ...keys.filter((k) => k.key !== '!').map((k) => chip(k.key, k.label.replace(/^move to /, 'move to ')))], inner + 1, piece(' '));
+  const body = height - 2;
+  const list = shown.slice(0, Math.max(body - 2, 0)).map(line);
+  while (list.length < body - 2) list.push(piece(''));
+  const framed = [...list, piece(tight(note), ansi(warn ? 33 : 36, tight(note))), chips]
+    .map((p) => `${ansi(2, '│')} ${p.painted}${' '.repeat(Math.max(inner - p.plain.length, 0))} ${ansi(2, '│')}`);
+  const title = ' LimitRelay by WasiAxis · used % and reset time '.slice(0, Math.max(cols - 4, 0));
+  const top = `${ansi(2, '╭─')}${ansi('1;36', title)}${ansi(2, `${'─'.repeat(Math.max(cols - 4 - title.length, 0))}╮`)}`;
+  return [top, ...framed, ansi(2, `╰${'─'.repeat(Math.max(cols - 3, 0))}╯`)];
+}
+
 const short = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n));
 
 export function modelTable(usage) {

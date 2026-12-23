@@ -81,3 +81,18 @@ test('best picks the most room, then the week that lapses soonest', async () => 
   const later = Date.now() / 1000;
   assert.deepEqual(rank([row('a', 50, later + 900), row('b', 20, later + 9000), row('c', 20, later + 900)]).map((x) => x.row.provider), ['c', 'b', 'a']);
 });
+
+test('the full panel lists every AI in a box of the asked size', async () => {
+  const { box } = await import('../src/render.js');
+  const window_ = { pct: 40, resets: Date.now() / 1000 + 3600 };
+  const rows = ['claude', 'codex', 'antigravity'].map((provider) => ({ provider, label: '', active: true, windows: { five_hour: window_, seven_day: window_ } }));
+  const keys = [{ key: 'r', label: 'move to Claude' }, { key: '1', label: 'Claude' }, { key: 'd', label: 'details' }, { key: '?', label: 'support us' }];
+  for (const cols of [60, 80, 100, 180]) {
+    const lines = box(rows, 'codex', cols, keys, 7).map((l) => l.replace(/\x1b\[[0-9;]*m/g, ''));
+    assert.equal(lines.length, 7);
+    for (const l of lines) assert.equal(l.length, cols - 1, `${cols}: ${l.length} ${l}`);
+    assert.match(lines[1], /▶ Codex/);
+    for (const who of ['Claude', 'Antigravity']) assert.ok(lines.some((l) => l.includes(who)), who);
+    assert.match(lines[5], /Ctrl\+\] then/);
+  }
+});

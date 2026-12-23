@@ -74,6 +74,14 @@ function python() {
   return exe && spawnSync(exe, ['-I', '-c', ''], { stdio: 'ignore', timeout: 10000 }).status === 0 ? exe : null;
 }
 
+/** Lines the full panel needs: one per AI and account, plus its frame, the summary and the keys. */
+export function panelHeight() {
+  if (config().panel !== 'full') return 2;
+  const expected = { claude: 1, codex: 1, antigravity: 2 };
+  const n = Math.max(readNow().length, installed().reduce((sum, t) => sum + (expected[t] ?? 0), 0));
+  return n ? Math.min(n, 8) + 4 : 2;
+}
+
 const panelInClaude = () => Object.entries(readJson(path.join(mainDir('claude'), 'settings.json'), {}).enabledPlugins ?? {})
   .some(([k, on]) => on && k.startsWith('limitrelay@'));
 
@@ -81,7 +89,7 @@ function launch(cmd, args, tool, env, requestFile) {
   const wanted = process.stdout.isTTY && config().bar;
   const py = wanted ? python() : null;
   const ps = wanted ? powershellExe() : null;
-  const rows = tool === 'claude' && panelInClaude() ? 0 : 2;
+  const rows = tool === 'claude' && panelInClaude() ? 0 : panelHeight();
   const opts = { rows, request: requestFile, bar: [process.execPath, bin, 'bar', `--tool=${tool ?? ''}`] };
   if (ps) return spawn(ps, bridgeArgs(opts, cmd, args), { stdio: 'inherit', env });
   if (!py) {
