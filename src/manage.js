@@ -331,6 +331,8 @@ export function updater() {
   const at = root.replace(/\\/g, '/');
   if (at.includes('/Cellar/')) return ['brew', ['upgrade', 'limitrelay']];
   if (/\/scoop\/apps\//i.test(at)) return ['scoop', ['update', 'limitrelay']];
+  // npm's own global folder; pnpm, yarn and bun keep theirs elsewhere and are left to them
+  if (/\/(lib|npm)\/node_modules\/limitrelay$/i.test(at)) return ['npm', ['install', '-g', 'limitrelay@latest']];
   if (existsSync(path.join(root, '.git'))) return ['git', ['-C', root, 'pull', '--ff-only']];
   const raw = 'https://raw.githubusercontent.com/wasiaxis/limitrelay/main';
   if (at.endsWith('/.local/share/limitrelay/current')) return ['bash', ['-c', `curl -fsSL ${raw}/install.sh | bash`]];

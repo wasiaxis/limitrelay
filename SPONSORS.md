@@ -21,17 +21,16 @@ Free and open source, by [WasiAxis](https://www.wasiaxis.com/).
 | **Your requests** | Time for the fixes and features people ask for |
 | **Staying free** | No paid tier, no accounts with us, no telemetry |
 
-## Levels
+## Give any amount
 
-| Level | Amount | What you get |
-|---|---|---|
-| **Supporter** | any amount | Our thanks, and your name here if you like |
-| **Backer** | US$100 a year | Your name and link on this page |
-| **Partner** | US$500 a year | Your logo on this page and in the README |
+There is no minimum and no maximum, once or regularly.
+
+- Every sponsor is listed here with a name and link, if you want to be.
+- Our largest sponsors also have their logo in the README.
 
 ## How to sponsor
 
-1. Email **info@wasiaxis.com** with the level, your name or company, and the link you want shown.
+1. Email **info@wasiaxis.com** with the amount you have in mind, your name or company, and the link you want shown.
 2. We reply with an invoice and how to pay.
 3. You appear here once it arrives.
 
