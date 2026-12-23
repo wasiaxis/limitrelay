@@ -1,0 +1,180 @@
+// Runs an AI CLI with the panel under it, and moves the work to another account or AI when asked or at the cap.
+import { spawn, spawnSync } from 'node:child_process';
+import { mkdirSync, rmSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import * as accounts from './accounts.js';
+import { config, current as window, mainDir, now, readJson, start, stateDir, which, writeJson } from './core.js';
+import { prompt, transcript, writeHandoff } from './handoff.js';
+import { readAll } from './index.js';
+import { notify } from './insights.js';
+import { table } from './render.js';
+
+const bin = fileURLToPath(new URL('../bin/limitrelay.js', import.meta.url));
+const bridge = fileURLToPath(new URL('./bridge.py', import.meta.url));
+
+const PRINT = ['-p', '--print', '--prompt'];
+export const TOOLS = {
+  claude: { exe: 'claude', name: 'Claude', prompt: (p) => [p], resume: (id) => (id ? ['--resume', id] : ['--continue']), print: PRINT,
+    subs: ['mcp', 'plugin', 'auth', 'config', 'update', 'doctor', 'install', 'setup-token', 'agents'] },
+  codex: { exe: 'codex', name: 'Codex', prompt: (p) => [p], resume: (id) => ['resume', id || '--last'], print: [],
+    subs: ['exec', 'e', 'review', 'login', 'logout', 'mcp', 'plugin', 'app-server', 'remote-control', 'app', 'completion', 'update', 'doctor', 'sandbox', 'debug', 'archive', 'delete', 'unarchive', 'exec-server', 'features', 'help'] },
+  antigravity: { exe: 'agy', name: 'Antigravity', prompt: (p) => ['-i', p], print: PRINT,
+    subs: ['usage', 'models', 'login', 'logout', 'mcp', 'plugin', 'plugins', 'update', 'help', 'changelog', 'install', 'agent', 'agents', 'acp', 'server', 'conversations', 'mic-serve', 'remote-control'] },
+  opencode: { exe: 'opencode', name: 'OpenCode', prompt: (p) => ['--prompt', p], print: [],
+    subs: ['upgrade', 'update', 'uninstall', 'acp', 'api', 'debug', 'auth', 'mcp', 'plugin', 'migrate', 'models', 'stats', 'run', 'session', 'service', 'reload', 'pair', 'serve'] },
+  gemini: { exe: 'gemini', name: 'Gemini CLI', prompt: (p) => ['-i', p], print: PRINT, subs: ['mcp', 'extensions', 'skills', 'hooks'] },
+  deepseek: { exe: 'deepseek', name: 'DeepSeek', prompt: (p) => [p], print: PRINT, subs: ['login', 'logout', 'doctor', 'update'] },
+};
+
+export const toolFor = (word) => Object.keys(TOOLS).find((k) => k === word || TOOLS[k].exe === word) ?? null;
+export const installed = () => Object.keys(TOOLS).filter((k) => which(TOOLS[k].exe));
+
+/** Scripts, one-off prompts and subcommands run untouched. */
+export function passthrough(tool, args, tty = Boolean(process.stdin.isTTY && process.stdout.isTTY)) {
+  const t = TOOLS[tool];
+  const flags = ['-h', '--help', '-v', '-V', '--version', ...(t?.print ?? [])];
+  return !tty || args.some((a) => flags.includes(a)) || Boolean(t?.subs.includes(args[0]));
+}
+
+/** How full the fullest window is; null when the tool reports no limit. Separate quota groups count as the emptiest. */
+export function used(rows, tool, account) {
+  const each = rows.filter((r) => r.provider === tool && (!account || !r.account || r.account === account))
+    .map((r) => Object.values(r.windows).map((w) => window(w).pct))
+    .filter((p) => p.length).map((p) => Math.max(...p));
+  return each.length ? Math.min(...each) : null;
+}
+
+const hasRoom = (rows, tool, account) => (used(rows, tool, account) ?? 0) < config().cap;
+export const spare = (rows, tool, now_) => (accounts.TOOLS[tool] ? accounts.names(tool).find((n) => n !== now_ && hasRoom(rows, tool, n)) : undefined);
+export const next = (rows, tool) => {
+  const have = installed();
+  return config().order.find((t) => t !== tool && have.includes(t) && hasRoom(rows, t));
+};
+
+/** Asks the supervisor around this chat to act. False when there is none. */
+export function request(data) {
+  const file = process.env.LIMITRELAY_SUPERVISOR;
+  if (!file) return false;
+  writeJson(file, data);
+  return true;
+}
+
+function python() {
+  if (process.platform === 'win32') return null;
+  const exe = which('python3');
+  return exe && spawnSync(exe, ['-I', '-c', ''], { stdio: 'ignore', timeout: 10000 }).status === 0 ? exe : null;
+}
+
+const panelInClaude = () => Object.entries(readJson(path.join(mainDir('claude'), 'settings.json'), {}).enabledPlugins ?? {})
+  .some(([k, on]) => on && k.startsWith('limitrelay@'));
+
+function launch(cmd, args, tool, env, requestFile) {
+  const py = process.stdout.isTTY && config().bar ? python() : null;
+  if (!py) return start(cmd, args, { stdio: 'inherit', env, windowsHide: false });
+  const rows = tool === 'claude' && panelInClaude() ? 0 : 2;
+  const opts = { rows, request: requestFile, bar: [process.execPath, bin, 'bar', `--tool=${tool ?? ''}`] };
+  return spawn(py, ['-I', bridge, JSON.stringify(opts), cmd, ...args], { stdio: 'inherit', env });
+}
+
+/** Every AI is at its cap: show when each comes back and open the first that does. */
+async function waitForRoom(tool) {
+  notify('Every AI is at its limit; waiting for the first reset');
+  for (;;) {
+    const rows = await readAll();
+    const free = installed().includes(tool) && hasRoom(rows, tool) ? tool : next(rows, tool);
+    if (free) return free;
+    process.stdout.write(`\x1b[2J\x1b[H${table(rows)}\n\nEvery AI is at its limit. Your work is safe on this computer.\nThe first one with room opens here by itself · Ctrl+C to close\n`);
+    await new Promise((r) => setTimeout(r, 60000));
+  }
+}
+
+export async function supervise(word, args = [], first = null) {
+  let tool = toolFor(word);
+  const cmd = tool ? which(TOOLS[tool].exe) : which(word);
+  if (!cmd) throw new Error(`${word} is not installed`);
+  if (passthrough(tool, args) || process.env.LIMITRELAY_SUPERVISOR) {
+    // subcommands (login, mcp…) act on your main setup; a one-off prompt uses the selected account
+    const env = !tool || process.env.LIMITRELAY_SUPERVISOR || TOOLS[tool].subs.includes(args[0]) ? process.env : accounts.env(tool, accounts.current(tool));
+    const child = start(cmd, args, { stdio: 'inherit', env, windowsHide: false });
+    return new Promise((resolve) => child.on('close', (code) => resolve(code ?? 1)));
+  }
+  const requestFile = path.join(stateDir(), 'requests', `${process.pid}.json`);
+  mkdirSync(path.dirname(requestFile), { recursive: true });
+  process.on('SIGINT', () => {}); // Ctrl+C belongs to the AI
+  let child = null;
+  let closing = false; // the tab was closed or we were told to quit: stop the AI cleanly and do not reopen it
+  for (const sig of ['SIGTERM', 'SIGHUP']) process.on(sig, () => { closing = true; child?.kill(sig); });
+  let exe = cmd;
+  let runArgs = first ? [...args, ...TOOLS[tool].prompt(first)] : args;
+  let account = tool && accounts.TOOLS[tool] ? accounts.current(tool) : 'main';
+  for (;;) {
+    rmSync(requestFile, { force: true });
+    const started = now();
+    if (account !== 'main') accounts.share(tool, account);
+    const env = { ...(tool ? accounts.env(tool, account) : process.env), LIMITRELAY_SUPERVISOR: requestFile, LIMITRELAY_TOOL: tool ?? '', LIMITRELAY_BAR: process.platform === 'win32' ? '' : '1' };
+    child = launch(exe, runArgs, tool, env, requestFile);
+    let asked = null;
+    let checking = false;
+    let told = false;
+    const stop = () => (process.platform === 'win32' ? spawnSync('taskkill', ['/T', '/F', '/PID', String(child.pid)]) : child.kill('SIGTERM'));
+    const poll = setInterval(() => {
+      const r = readJson(requestFile, null);
+      if (!r || asked) return;
+      asked = r;
+      rmSync(requestFile, { force: true });
+      stop();
+    }, 500);
+    const auto = setInterval(async () => {
+      if (checking || asked || !tool || config().auto !== 'on') return;
+      checking = true;
+      try {
+        const rows = await readAll(undefined, 25);
+        if (hasRoom(rows, tool, account)) return;
+        const t = await transcript(tool, process.cwd(), started);
+        if (t && now() - t.mtime < 20) return; // still answering
+        const other = spare(rows, tool, account);
+        const to = other ? null : next(rows, tool);
+        if (other) asked = { action: 'switch', account: other, why: `${account} reached ${config().cap}%` };
+        else if (to) asked = { action: 'relay', target: to, why: `${tool} reached ${config().cap}%` };
+        else if (!told) { told = true; notify('Every AI is at its limit'); return; }
+        else return;
+        notify(other ? `Switching ${tool} to account "${other}"` : `Moving your work to ${TOOLS[to].name}`);
+        stop();
+      } finally { checking = false; }
+    }, Number(process.env.LIMITRELAY_CHECK_MS) || 30000);
+    const code = await new Promise((resolve) => {
+      child.on('close', (c) => resolve(c ?? 1));
+      child.on('error', () => resolve(1));
+    });
+    clearInterval(poll);
+    clearInterval(auto);
+    rmSync(requestFile, { force: true });
+    if (closing || !asked || !tool) return code;
+
+    if (asked.action === 'switch') {
+      const rows = await readAll(undefined, 60);
+      const name = asked.account ?? spare(rows, tool, account);
+      if (!name) { console.log('LimitRelay: no other account has room. Add one: limitrelay account add claude|codex <name>'); runArgs = TOOLS[tool].resume?.() ?? []; continue; }
+      const t = await transcript(tool, process.cwd(), started);
+      accounts.use(tool, name);
+      const said = `We are now on the "${name}" account. Same conversation: continue exactly where you stopped.`;
+      // carry on only if something was said during this run; otherwise there is nothing to resume
+      runArgs = t && t.mtime >= started ? [...TOOLS[tool].resume(t.id), said] : [];
+      console.log(`\nLimitRelay: ${tool} account ${account} → ${name}`);
+      account = name;
+      continue;
+    }
+
+    const rows = await readAll(undefined, 60);
+    let to = asked.target ?? next(rows, tool);
+    if (!to || !which(TOOLS[to]?.exe)) to = await waitForRoom(tool);
+    const from = TOOLS[tool].name;
+    const file = await writeHandoff(tool, to, process.cwd(), { note: asked.note, why: asked.why, since: started });
+    console.log(`\nLimitRelay: ${TOOLS[tool].name} → ${TOOLS[to].name}\nHandoff: ${file}\n`);
+    tool = to;
+    exe = which(TOOLS[tool].exe);
+    account = !accounts.TOOLS[tool] ? 'main' : hasRoom(rows, tool, accounts.selected(tool)) ? accounts.selected(tool) : (spare(rows, tool, null) ?? accounts.selected(tool));
+    runArgs = TOOLS[tool].prompt(prompt(file, from));
+  }
+}

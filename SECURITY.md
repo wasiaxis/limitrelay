@@ -1,0 +1,26 @@
+# Privacy and security
+
+## What LimitRelay reads
+
+- Usage figures from each CLI.
+- Session files or the app server of a CLI, to count tokens per model and to write a handoff.
+- Git status and recent commit titles of the current folder, when relaying.
+
+## What it stores
+
+Everything stays in `~/.limitrelay/`. Extra account logins are stored by the CLIs themselves, in their own folders there or in your system keychain.
+
+## What leaves your computer
+
+LimitRelay has no server and sends no telemetry. Data leaves only when:
+
+- you relay, and the next AI reads the handoff file
+- you use `--probe`, which sends one small request to Claude
+- `DEEPSEEK_API_KEY` is set, and your balance is requested from DeepSeek
+- the CLIs themselves talk to their providers, as they normally do
+
+Handoffs have common key and token formats removed. Treat this as a safety net, not a guarantee.
+
+## Reporting a vulnerability
+
+Please do not open a public issue. Use GitHub's private vulnerability reporting on the repository's **Security** tab.

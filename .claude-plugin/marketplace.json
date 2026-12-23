@@ -1,0 +1,1 @@
+{ "name": "limitrelay", "owner": { "name": "WasiAxis" }, "plugins": [{ "name": "limitrelay", "source": "./", "description": "AI usage limits above the prompt" }] }

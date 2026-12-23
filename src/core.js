@@ -1,0 +1,75 @@
+import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import path from 'node:path';
+
+export const home = () => homedir();
+export const stateDir = () => process.env.LIMITRELAY_HOME || path.join(home(), '.limitrelay');
+export const now = () => Date.now() / 1000;
+
+export function readJson(file, fallback) {
+  try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return fallback; }
+}
+
+export function writeJson(file, data) {
+  mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.tmp`;
+  writeFileSync(tmp, JSON.stringify(data, null, 2) + '\n');
+  renameSync(tmp, file);
+}
+
+export function which(name) {
+  const exts = process.platform === 'win32' ? ['.exe', '.cmd', '.bat'] : [''];
+  for (const dir of (process.env.PATH || '').split(path.delimiter)) {
+    for (const ext of exts) {
+      const file = path.join(dir, name + ext);
+      if (dir && existsSync(file)) return file;
+    }
+  }
+  return null;
+}
+
+/** Starts a tool. Windows .cmd shims need a shell, so arguments are quoted for it. */
+export function start(exe, args, opts = {}) {
+  const shell = /\.(cmd|bat)$/i.test(exe);
+  const quoted = shell ? args.map((x) => `"${String(x).replace(/"/g, '""')}"`) : args;
+  return spawn(shell ? `"${exe}"` : exe, quoted, { shell, windowsHide: true, ...opts });
+}
+
+/** Runs a tool to the end and returns its stdout, or null if it cannot answer in time. */
+export function run(exe, args, { timeout = 60000, cwd, env } = {}) {
+  return new Promise((resolve) => {
+    let out = '';
+    let child;
+    try { child = start(exe, args, { cwd, env, stdio: ['ignore', 'pipe', 'ignore'] }); } catch { return resolve(null); }
+    const timer = setTimeout(() => { child.kill(); resolve(null); }, timeout);
+    child.stdout.setEncoding('utf8').on('data', (d) => { out += d; });
+    child.on('error', () => { clearTimeout(timer); resolve(null); });
+    child.on('close', () => { clearTimeout(timer); resolve(out); });
+  });
+}
+
+/** A window whose reset time has passed is empty again. */
+export function current(w) {
+  if (!w) return null;
+  if (w.resets && w.resets < now()) return { pct: 0, resets: null };
+  return { pct: w.pct, resets: w.resets ?? null };
+}
+
+export const accountsDir = () => path.join(stateDir(), 'accounts');
+const VARS = { claude: ['CLAUDE_CONFIG_DIR', '.claude'], codex: ['CODEX_HOME', '.codex'] };
+
+/** The tool's own folder, also when this process runs inside one of our extra accounts. */
+export function mainDir(tool) {
+  const [name, dir] = VARS[tool];
+  const set = process.env[name];
+  return set && !path.resolve(set).startsWith(path.resolve(accountsDir())) ? set : path.join(home(), dir);
+}
+
+const DEFAULTS = {
+  theme: 'default', warn: 70, crit: 90, cap: 95, auto: 'off', notify: true, bar: true,
+  order: ['claude', 'codex', 'antigravity', 'opencode', 'gemini'],
+};
+const configFile = () => path.join(stateDir(), 'config.json');
+export const config = () => ({ ...DEFAULTS, ...readJson(configFile(), {}) });
+export const setConfig = (patch) => writeJson(configFile(), { ...readJson(configFile(), {}), ...patch });

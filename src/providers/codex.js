@@ -1,0 +1,52 @@
+import { createInterface } from 'node:readline';
+import { env, names } from '../accounts.js';
+import { now, start, which } from '../core.js';
+
+/** Live, from `codex app-server` (no model request). */
+export async function read() {
+  const exe = which('codex');
+  if (!exe) return [];
+  return Promise.all(names('codex').map(async (account) => {
+    const limits = await ask(exe, env('codex', account));
+    const windows = {};
+    for (const [from, to] of [['primary', 'five_hour'], ['secondary', 'seven_day']]) {
+      const v = limits?.[from];
+      if (v) windows[to] = { pct: v.usedPercent ?? 0, resets: v.resetsAt ?? null };
+    }
+    return { provider: 'codex', label: '', account, windows, t: limits ? now() : null, note: limits ? '' : 'Codex did not answer (signed in?)' };
+  }));
+}
+
+/** A short talk with `codex app-server`: `work` gets `call(method, params)`. Null when Codex cannot answer. */
+export async function appServer(exe, env, work) {
+  let child;
+  try { child = start(exe, ['app-server'], { env, stdio: ['pipe', 'pipe', 'ignore'] }); } catch { return null; }
+  const waiting = new Map();
+  let last = 0;
+  const giveUp = () => { for (const done of waiting.values()) done(null); waiting.clear(); };
+  const timer = setTimeout(giveUp, 20000);
+  child.on('error', giveUp);
+  child.on('close', giveUp);
+  child.stdin.on('error', giveUp);
+  createInterface({ input: child.stdout }).on('line', (line) => {
+    let d;
+    try { d = JSON.parse(line); } catch { return; }
+    waiting.get(d.id)?.(d.result ?? null);
+    waiting.delete(d.id);
+  });
+  const send = (m) => child.stdin.write(JSON.stringify(m) + '\n');
+  const call = (method, params) => new Promise((resolve) => {
+    waiting.set(++last, resolve);
+    send({ id: last, method, params });
+  });
+  try {
+    if (!(await call('initialize', { clientInfo: { name: 'limitrelay', version: '0.1.0' } }))) return null;
+    send({ method: 'initialized' });
+    return await work(call);
+  } finally {
+    clearTimeout(timer);
+    child.kill();
+  }
+}
+
+const ask = async (exe, env) => (await appServer(exe, env, (call) => call('account/rateLimits/read')))?.rateLimits ?? null;

@@ -1,0 +1,65 @@
+// What the numbers mean: when a window will fill at the current pace, and a desktop note when it nearly has.
+import { spawn } from 'node:child_process';
+import path from 'node:path';
+import { config, current, now, readJson, stateDir, writeJson } from './core.js';
+
+/** When the window reaches 100% at the pace of the last hour, if that is before it resets. */
+export function forecast(samples, resets, t = now()) {
+  const recent = samples.filter(([at]) => t - at <= 3600);
+  if (recent.length < 2) return null;
+  const [t0, p0] = recent[0];
+  const [t1, p1] = recent[recent.length - 1];
+  if (t1 - t0 < 300 || p1 - p0 < 2 || p1 >= 100) return null;
+  const full = t1 + ((100 - p1) * (t1 - t0)) / (p1 - p0);
+  return !resets || full < resets ? Math.round(full) : null;
+}
+
+export function notify(text) {
+  if (process.env.LIMITRELAY_NO_NOTIFY) return;
+  const q = JSON.stringify(text);
+  const cmd = {
+    darwin: ['osascript', ['-e', `display notification ${q} with title "LimitRelay"`]],
+    linux: ['notify-send', ['LimitRelay', text]],
+    win32: ['powershell', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Windows.Forms; $n = New-Object System.Windows.Forms.NotifyIcon; $n.Icon = [System.Drawing.SystemIcons]::Information; $n.Visible = $true; $n.ShowBalloonTip(5000, 'LimitRelay', '${text.replace(/'/g, "''")}', 'Info'); Start-Sleep 6; $n.Dispose()`]],
+  }[process.platform];
+  if (!cmd) return;
+  const child = spawn(cmd[0], cmd[1], { stdio: 'ignore', detached: true, windowsHide: true });
+  child.on('error', () => {});
+  child.unref();
+}
+
+const TAGS = { five_hour: '5-hour', seven_day: 'weekly' };
+
+/** Adds `full` (forecast) to each window, and tells the user once when one crosses warn/crit or empties again. */
+export function track(rows) {
+  const file = path.join(stateDir(), 'history.json');
+  const history = readJson(file, {});
+  const { warn, crit, notify: on } = config();
+  let changed = false;
+  const out = rows.map((r) => {
+    const windows = {};
+    for (const [k, w] of Object.entries(r.windows ?? {})) {
+      const c = current(w);
+      const key = `${r.provider}|${r.account ?? r.label}|${k}`;
+      const h = (history[key] ??= { samples: [], level: 0 });
+      const last = h.samples[h.samples.length - 1];
+      if (r.t && (!last || r.t - last[0] >= 60)) {
+        if (last && c.pct < last[1]) h.samples = []; // the window reset
+        h.samples = [...h.samples, [r.t, c.pct]].filter(([at]) => r.t - at <= 7200);
+        changed = true;
+      }
+      const level = c.pct >= crit ? 2 : c.pct >= warn ? 1 : 0;
+      if (level !== h.level) {
+        const who = `${r.provider}${r.label ? ` ${r.label}` : ''} ${TAGS[k]}`;
+        if (on && level > h.level) notify(`${who} limit at ${Math.round(c.pct)}%`);
+        else if (on && h.level === 2 && level === 0) notify(`${who} limit has reset`);
+        h.level = level;
+        changed = true;
+      }
+      windows[k] = { ...w, full: forecast(h.samples, c.resets) };
+    }
+    return { ...r, windows };
+  });
+  if (changed) writeJson(file, history);
+  return out;
+}

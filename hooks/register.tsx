@@ -1,0 +1,194 @@
+import { atom, read, update } from 'claude-code'
+import type { Register } from 'claude-code'
+
+import type { Info, Open, Row, Win } from '../types'
+
+const rows = atom({ plugin: 'limitrelay', key: 'rows' } as const, null as Row[] | null, { shape: 'rows-1' })
+const open = atom({ plugin: 'limitrelay', key: 'open' } as const, {} as Open, { shape: 'open-1' })
+const folded = atom({ plugin: 'limitrelay', key: 'folded' } as const, false, { shape: 'folded-1' })
+
+const info = atom({ plugin: 'limitrelay', key: 'info' } as const, { warn: 70, crit: 90, targets: [] } as Info, { shape: 'info-1' })
+const said = atom({ plugin: 'limitrelay', key: 'said' } as const, '', { shape: 'said-1' })
+
+const NAMES: { [k: string]: string } = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', deepseek: 'DeepSeek' }
+const title = (r: Row) => `${NAMES[r.provider] ?? r.provider} ${r.label}`.trim()
+const shade = (at: Info) => (pct: number) => (pct >= at.crit ? 'error' : pct >= at.warn ? 'warning' : 'success')
+const current = (w: Win) => (w.resets && w.resets * 1000 < Date.now() ? { pct: 0, resets: null } : w)
+const when = (ts: number, withDate: boolean) => {
+  const d = new Date(ts * 1000)
+  const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).replace(' ', '').toLowerCase()
+  return withDate ? `${d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '')} ${time}` : time
+}
+
+async function cli($: any, args: string[]) {
+  try {
+    const ran = await $.process.run(['node', `${$.plugin.root}/bin/limitrelay.js`, ...args], { timeoutMs: 90000 })
+    return ran.exitCode === 0 ? (ran.stdout as string) : null
+  } catch {
+    return null
+  }
+}
+
+// Claude Code gives this session's own limits straight to the panel; the tool keeps them for the terminal too
+async function refresh($: any) {
+  const usage = await $.session.usage()
+  const mine: { [k: string]: Win } = {}
+  for (const l of usage.rateLimits) {
+    mine[l.kind] = { pct: l.percentUsed, resets: l.resetsAt ? Date.parse(l.resetsAt) / 1000 : null }
+  }
+  const out = await cli($, ['--json', `--claude=${JSON.stringify(mine)}`])
+  if (out) await update($, rows, () => JSON.parse(out) as Row[])
+  const about = await cli($, ['panel-info'])
+  if (about?.startsWith('{')) await update($, info, () => JSON.parse(about) as Info)
+}
+
+// switching and moving are done by the command line tool; what it answers is shown under the panel
+async function act($: any, args: string[]) {
+  const out = await cli($, args)
+  await update($, said, () => out?.trim() || `could not do that; run: limitrelay ${args.join(' ')}`)
+  void tick($)
+  return out
+}
+
+async function toggle($: any, r: Row) {
+  const id = `${r.provider}|${r.label}`
+  if ((await read($, open))[id]) {
+    await update($, open, o => Object.fromEntries(Object.entries(o).filter(([k]) => k !== id)))
+    return
+  }
+  await update($, open, o => ({ ...o, [id]: ['reading…'] }))
+  const out = await cli($, ['models', r.provider])
+  await update($, open, o => ({ ...o, [id]: out ? out.trimEnd().split('\n').filter(Boolean) : ['could not read the figures'] }))
+}
+
+let busy = false
+async function tick($: any) {
+  if (busy) return
+  busy = true
+  try {
+    await refresh($)
+  } finally {
+    busy = false
+  }
+}
+
+export const register: Register = on => {
+  on('session.start', async ($, e, next) => {
+    await $.command.register({ name: 'limits', description: 'Show or hide the AI limits panel' })
+    await $.command.register({ name: 'relay', description: 'Move this work to another AI: /relay codex' })
+    void tick($)
+    $.clock.every(15000, () => void tick($))
+    return next(e)
+  })
+
+  on('command.run', { command: 'limits' }, async $ => {
+    await update($, folded, f => !f)
+    return { text: 'Limits panel toggled.' }
+  })
+
+  on('command.run', { command: 'relay' }, async ($, e) => {
+    const to = String((e as any).args ?? '').trim().split(/\s+/)[0]
+    const out = await act($, to ? ['relay', to] : ['relay'])
+    return { text: out?.trim() || 'LimitRelay could not move the work.' }
+  })
+
+  on('turn.complete', async ($, e, next) => {
+    void tick($)
+    return next(e)
+  })
+
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    const list = await read($, rows)
+    if (e.props.hasSurvey || !list?.length) return next(e)
+
+    const { Box, Button, Text } = $.ui.resolve(e)
+    const shown = await read($, open)
+    const about = await read($, info)
+    const message = await read($, said)
+    const colour = shade(about)
+    const many = (r: Row) => !!r.account && list.some(o => o.provider === r.provider && o.account !== r.account)
+
+    if (await read($, folded)) {
+      return (
+        <Box flexDirection="row" gap={2}>
+          <Button key="unfold" plain onPress={() => update($, folded, () => false)}>
+            <Text bold>▸ AI limits</Text>
+          </Button>
+          {list.filter(r => r.windows.seven_day && r.active !== false).map(r => (
+            <Text dimColor>
+              {title(r)} <Text color={colour(current(r.windows.seven_day!).pct)}>{Math.round(current(r.windows.seven_day!).pct)}%</Text>
+            </Text>
+          ))}
+        </Box>
+      )
+    }
+
+    const cell = (tag: string, w: Win | undefined, withDate: boolean) => {
+      if (!w) return <Text dimColor>{`${tag} –`.padEnd(38)}</Text>
+      const c = current(w)
+      const full = Math.min(10, Math.round(c.pct / 10))
+      return (
+        <Text>
+          <Text dimColor>{tag} </Text>
+          <Text color={colour(c.pct)}>{'█'.repeat(full)}</Text>
+          <Text dimColor>{'░'.repeat(10 - full)}</Text>
+          <Text color={colour(c.pct)} bold>{` ${String(Math.round(c.pct)).padStart(3)}%`}</Text>
+          <Text dimColor>{`  ${c.resets ? '↻ ' + when(c.resets, withDate) : 'not started'}`.padEnd(21)}</Text>
+        </Text>
+      )
+    }
+
+    return (
+      <Box flexDirection="column" borderStyle="round" borderColor="promptBorder" paddingX={1}>
+        <Box flexDirection="row" justifyContent="space-between">
+          <Text bold color="claude">LimitRelay <Text dimColor>· used % and reset time</Text></Text>
+          <Button key="fold" plain onPress={() => update($, folded, () => true)}>
+            <Text dimColor>hide ▴</Text>
+          </Button>
+        </Box>
+        {list.map((r, i) => {
+          const id = `${r.provider}|${r.label}`
+          return (
+            <Box flexDirection="column">
+              <Box flexDirection="row" gap={1}>
+                <Button key={id} plain hotkey={String(i + 1)} onPress={() => toggle($, r)}>
+                  <Text bold>{`${shown[id] ? '▾' : '▸'} ${title(r)}${many(r) && r.active ? ' ●' : ''}`.padEnd(26)}</Text>
+                  {r.note ? <Text dimColor>{r.note}</Text> : cell('5h', r.windows.five_hour, false)}
+                  {r.note ? <Text> </Text> : cell('week', r.windows.seven_day, true)}
+                </Button>
+                {r.account && many(r) && !r.active && (
+                  <Button key={`use:${id}`} onPress={() => act($, r.provider === 'claude' ? ['switch', r.account!] : ['use', r.provider, r.account!])}>
+                    <Text>{r.provider === 'claude' ? 'switch' : 'use'}</Text>
+                  </Button>
+                )}
+              </Box>
+              {shown[id] && (
+                <Box flexDirection="column" marginLeft={4} marginBottom={1}>
+                  {shown[id]!.map(line => <Text dimColor>{line}</Text>)}
+                </Box>
+              )}
+            </Box>
+          )
+        })}
+        {list.filter(r => r.active !== false).flatMap(r =>
+          Object.entries(r.windows)
+            .filter(([, w]) => w!.full && w!.full * 1000 > Date.now())
+            .map(([k, w]) => (
+              <Text color="warning">{`⚠ ${title(r)} ${k === 'five_hour' ? '5-hour' : 'weekly'} limit full around ${when(w!.full!, w!.full! * 1000 - Date.now() > 86400000)} at this pace`}</Text>
+            )),
+        )}
+        {about.targets.some(t => t.id !== 'claude') && (
+          <Box flexDirection="row" gap={1}>
+            <Text dimColor>move this work to</Text>
+            {about.targets.filter(t => t.id !== 'claude').map(t => (
+              <Button key={`move:${t.id}`} onPress={() => act($, ['relay', t.id])}>
+                <Text>{t.name}</Text>
+              </Button>
+            ))}
+          </Box>
+        )}
+        {message && <Text dimColor>{message}</Text>}
+      </Box>
+    )
+  })
+}

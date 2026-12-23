@@ -1,0 +1,32 @@
+# Configuration
+
+Settings are changed with [commands](commands.md) and stored in `~/.limitrelay/config.json`.
+
+| Key | Default | Meaning |
+|-----|---------|---------|
+| `theme` | `default` | `default`, `mono`, `colorblind` or `neon` (terminal only; Claude Code uses its own theme) |
+| `warn` | `70` | Warning threshold, percent |
+| `crit` | `90` | Critical threshold, percent |
+| `cap` | `95` | Treated as used up for switching |
+| `auto` | `"off"` | Automatic switching |
+| `notify` | `true` | Desktop notifications |
+| `bar` | `true` | Terminal panel |
+| `order` | `["claude","codex","antigravity","opencode","gemini"]` | Relay preference; edit the file to change it |
+
+## Environment variables
+
+| Variable | Use |
+|----------|-----|
+| `LIMITRELAY_HOME` | Where LimitRelay keeps its files (default `~/.limitrelay`) |
+| `DEEPSEEK_API_KEY` | Shows your DeepSeek balance |
+| `NO_COLOR` | Plain output from `limitrelay` |
+| `LIMITRELAY_NO_NOTIFY` | Silences notifications |
+
+## Files
+
+| Path | Holds |
+|------|-------|
+| `config.json` | Your settings |
+| `accounts.json`, `accounts/` | Account names and their logins |
+| `handoffs/` | Relay briefings |
+| `claude*.json`, `rows.json`, `history.json` | Recent readings |

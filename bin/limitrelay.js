@@ -1,0 +1,208 @@
+#!/usr/bin/env node
+import { spawnSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import path from 'node:path';
+import * as accounts from '../src/accounts.js';
+import { card } from '../src/card.js';
+import { config, current, readJson, setConfig, stateDir, writeJson } from '../src/core.js';
+import { prompt, transcript, writeHandoff } from '../src/handoff.js';
+import { providers, readAll } from '../src/index.js';
+import { perModel } from '../src/models.js';
+import { bar, modelTable, name, table, THEMES, when } from '../src/render.js';
+import { installed, next, request, spare, supervise, TOOLS, toolFor } from '../src/run.js';
+import { previous, previousAgy, setup, uninstall } from '../src/setup.js';
+
+const HELP = `limitrelay: your AI coding limits in one place, and your work moves on when one runs out
+
+  limitrelay                     usage and reset times
+  limitrelay watch               keep refreshing
+  limitrelay models [tool]       per-model figures from this computer (claude, codex)
+  limitrelay --json              the same data for scripts
+  limitrelay card [file.svg]     a shareable picture of your usage
+
+  limitrelay run <cli> [args]    open any CLI with the panel under it (also: limitrelay codex)
+      Ctrl+] then a key          switch account or move the work to another AI
+
+  limitrelay account add claude|codex <name>     sign in a second account
+  limitrelay account list | remove <tool> <name>
+  limitrelay use claude|codex <name>             the account the next window opens with
+  limitrelay switch [name]                       inside a chat: same conversation, other account
+  limitrelay relay [tool] [--note="..."]         move the work to another AI (claude, codex, agy, opencode, gemini)
+
+  limitrelay auto on|off         switch by itself at the cap      limitrelay cap 95
+  limitrelay theme default|mono|colorblind|neon                   limitrelay warn 70 · crit 90
+  limitrelay notify on|off       desktop notes at warn/crit/reset
+  limitrelay setup               panel in your terminals + status lines (undo: uninstall)
+  limitrelay --probe             read Claude now (sends one tiny Haiku request)`;
+
+async function stdinJson() {
+  let text = '';
+  for await (const chunk of process.stdin) text += chunk;
+  try { return [JSON.parse(text), text]; } catch { return [{}, text]; }
+}
+
+function passOn(old, text) {
+  const r = spawnSync(old.command, { shell: true, input: text, encoding: 'utf8', timeout: 4000, windowsHide: true });
+  process.stdout.write(r.stdout || '');
+}
+
+async function statusline(kind) {
+  const [input, text] = await stdinJson();
+  if (kind === 'agy') {
+    providers.antigravity.record(providers.antigravity.fromStatusLine(input));
+    if (input.transcript_path && input.workspace?.current_dir) {
+      const file = path.join(stateDir(), 'agy-sessions.json');
+      writeJson(file, { ...readJson(file, {}), [input.workspace.current_dir]: input.transcript_path });
+    }
+    if (previousAgy()?.command) passOn(previousAgy(), text);
+    else if (!process.env.LIMITRELAY_BAR) console.log(bar(providers.antigravity.fromStatusLine(input), 'antigravity', input.terminal_width || 100)[0]);
+    return;
+  }
+  providers.claude.record(providers.claude.fromStatusLine(input), 'status line');
+  if (previous()?.command) return passOn(previous(), text);
+  const row = providers.claude.read().find((r) => r.account === accounts.current('claude'));
+  const part = (tag, w, date) => (current(w) ? `${tag} ${Math.round(current(w).pct)}% ↻ ${when(current(w).resets, date) || '–'}` : '');
+  console.log(['Claude', part('5h', row?.windows.five_hour), part('week', row?.windows.seven_day, true)].filter(Boolean).join('  '));
+}
+
+/** What Ctrl+] offers under a running CLI. */
+function menu(rows, tool) {
+  const keys = [];
+  const have = installed();
+  const other = accounts.TOOLS[tool] ? accounts.names(tool).filter((n) => n !== accounts.current(tool)) : [];
+  if (tool && next(rows, tool)) keys.push({ key: 'r', label: `move to ${TOOLS[next(rows, tool)].name}`, request: { action: 'relay', target: next(rows, tool) } });
+  other.slice(0, 3).forEach((account, i) => keys.push({ key: 'abc'[i], label: `account ${account}`, request: { action: 'switch', account } }));
+  if (tool) config().order.filter((t) => t !== tool && have.includes(t)).forEach((target, i) => keys.push({ key: String(i + 1), label: TOOLS[target].name, request: { action: 'relay', target } }));
+  return keys;
+}
+
+const onOff = (v) => {
+  if (v !== 'on' && v !== 'off') throw new Error('say on or off');
+  return v === 'on';
+};
+const percent = (v) => {
+  const n = Number(v);
+  if (!(n > 0 && n <= 100)) throw new Error('give a number from 1 to 100');
+  return n;
+};
+
+async function relay(target, note) {
+  const to = target ? toolFor(target) : null;
+  if (target && !to) throw new Error(`unknown AI: ${target}`);
+  if (request({ action: 'relay', target: to, note, why: 'you asked' })) return console.log(`Moving to ${to ? TOOLS[to].name : 'the next AI with room'}…`);
+  const rows = await readAll(undefined, 30);
+  // from a plain terminal: the AI that was used last in this folder
+  const talks = await Promise.all(Object.keys(TOOLS).map(async (t) => [t, (await transcript(t, process.cwd()))?.mtime ?? 0]));
+  const [latest, at] = talks.sort((a, b) => b[1] - a[1])[0];
+  const from = process.env.CLAUDECODE ? 'claude' : at ? latest : config().order.find((t) => installed().includes(t));
+  const pick = to ?? next(rows, from);
+  if (!pick) throw new Error('no other AI with room is installed');
+  const file = await writeHandoff(from, pick, process.cwd(), { note });
+  if (process.stdin.isTTY && process.stdout.isTTY) process.exitCode = await supervise(pick, [], prompt(file, TOOLS[from].name));
+  else console.log(`Handoff written: ${file}\nRun in a terminal here: limitrelay run ${TOOLS[pick].exe}   then tell it to read that file.`);
+}
+
+async function main(args) {
+  // `run` hands every later argument to the CLI untouched
+  if (args[0] === 'run' || toolFor(args[0])) {
+    const [word, ...rest] = args[0] === 'run' ? args.slice(1) : args;
+    if (!word) throw new Error('use: limitrelay run <cli> [args]');
+    process.exitCode = await supervise(word, rest);
+    return;
+  }
+  const flags = new Set(args.filter((a) => a.startsWith('--')));
+  const value = (k) => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
+  const [command, target, extra] = args.filter((a) => !a.startsWith('--'));
+  if (flags.has('--help')) return console.log(HELP);
+
+  if (command === 'statusline') return statusline(target);
+  if (command === 'setup') return console.log(setup(target));
+  if (command === 'uninstall') return console.log(uninstall());
+  if (command === 'account') {
+    if (target === 'add') return console.log(await accounts.add(extra, args.filter((a) => !a.startsWith('--'))[3]));
+    if (target === 'remove') {
+      accounts.remove(extra, args.filter((a) => !a.startsWith('--'))[3]);
+      return console.log('Removed. Your chats and settings are untouched.');
+    }
+    for (const tool of Object.keys(accounts.TOOLS)) {
+      for (const n of accounts.names(tool)) console.log(`${accounts.selected(tool) === n ? '●' : ' '} ${tool.padEnd(7)}${n.padEnd(14)}${(await accounts.who(tool, n)) ?? 'not signed in'}`);
+    }
+    return;
+  }
+  if (command === 'use') {
+    accounts.use(target, extra);
+    return console.log(`${target} → ${extra}: the next window opens with it.`);
+  }
+  if (command === 'switch') {
+    if (request({ action: 'switch', account: target, why: 'you asked' })) return console.log('Switching account; the same conversation reopens…');
+    const tool = 'claude';
+    const account = target ?? spare(await readAll(undefined, 30), tool, accounts.current(tool));
+    if (!account) throw new Error('no other account with room; add one: limitrelay account add claude <name>');
+    accounts.use(tool, account);
+    return console.log(`claude → ${account}. Close this chat, then continue it with: limitrelay run claude --continue`);
+  }
+  if (command === 'relay') return relay(target, value('note'));
+  if (command === 'panel-info') {
+    const { warn, crit } = config();
+    return console.log(JSON.stringify({ warn, crit, targets: installed().map((t) => ({ id: t, name: TOOLS[t].name })) }));
+  }
+
+  if (command === 'auto') {
+    setConfig({ auto: onOff(target) ? 'on' : 'off' });
+    return console.log(target === 'on' ? `Auto switch on: at ${config().cap}% your work moves to another account or AI (in windows opened through LimitRelay). Check your providers' terms on using several accounts.` : 'Auto switch off.');
+  }
+  if (command === 'notify' || command === 'bar') {
+    setConfig({ [command]: onOff(target) });
+    return console.log(`${command}: ${target}`);
+  }
+  if (command === 'cap' || command === 'warn' || command === 'crit') {
+    setConfig({ [command]: percent(target) });
+    return console.log(`${command}: ${target}%`);
+  }
+  if (command === 'theme') {
+    if (!THEMES[target]) throw new Error(`themes: ${Object.keys(THEMES).join(', ')}`);
+    setConfig({ theme: target });
+    return console.log(`theme: ${target}`);
+  }
+
+  // the Claude Code panel passes this session's own limits in
+  const mine = value('claude');
+  if (mine) providers.claude.record(JSON.parse(mine), 'panel');
+
+  if (command === 'models') {
+    if (target && !providers[target]) throw new Error(`unknown tool: ${target}`);
+    for (const row of await readAll(target)) {
+      if (row.provider === 'antigravity') console.log(`${name(row)}: ${row.models || row.note || 'shared quota'} (no per-model figures)\n`);
+      else if (row.active) console.log(`${name(row)}\n${modelTable(await perModel(row.provider, row.windows))}\n`);
+    }
+    return;
+  }
+  if (command === 'watch') {
+    for (;;) {
+      const rows = await readAll();
+      process.stdout.write(`\x1b[2J\x1b[H${table(rows)}\n\nCtrl+C to stop · updated ${new Date().toLocaleTimeString()}\n`);
+      await new Promise((r) => setTimeout(r, 15000));
+    }
+  }
+  if (command === 'card') {
+    const file = path.resolve(target ?? 'limitrelay-card.svg');
+    writeFileSync(file, card(await readAll()));
+    return console.log(`Saved ${file}`);
+  }
+  if (command) throw new Error(`unknown command: ${command}\n${HELP}`);
+  if (flags.has('--probe') && !(await providers.claude.probe())) console.error('Claude did not report its limits.');
+  const rows = await readAll();
+  console.log(flags.has('--json') ? JSON.stringify(rows, null, 2) : table(rows));
+}
+
+/** Internal: the two panel lines and the menu, asked for by src/bridge.py. */
+async function panel(args) {
+  const get = (k) => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
+  const tool = toolFor(get('tool') || '') ?? '';
+  const rows = await readAll(undefined, 20);
+  const keys = menu(rows, tool);
+  console.log(JSON.stringify({ lines: bar(rows, tool, Number(get('cols')) || 100, keys), keys }));
+}
+
+const args = process.argv.slice(2);
+(args[0] === 'bar' && args.some((a) => a.startsWith('--cols=')) ? panel(args) : main(args)).catch((e) => { console.error(e.message); process.exitCode = 1; });

@@ -1,0 +1,115 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { forecast } from '../src/insights.js';
+import { redact, slug } from '../src/handoff.js';
+
+const bin = fileURLToPath(new URL('../bin/limitrelay.js', import.meta.url));
+const drive = fileURLToPath(new URL('./drive.py', import.meta.url));
+const python = spawnSync('python3', ['-c', 'import sys; print(sys.executable)'], { encoding: 'utf8' }).stdout?.trim();
+const skip = process.platform === 'win32' || !python;
+
+// a fake CLI: says which it is, how tall its terminal is and what it was given, then waits for "q"
+const fake = (name) => `#!${process.execPath}
+if (process.argv[2] === 'app-server') process.exit(0);
+console.log('I-AM ${name} rows=' + process.stdout.rows + ' home=' + (process.env.CODEX_HOME || 'main') + ' args=' + JSON.stringify(process.argv.slice(2)));
+process.stdout.write('\\x1b[r');
+console.log('READY-${name}');
+process.stdin.setRawMode(true);
+process.stdin.on('data', (d) => { if (String(d) === 'q') process.exit(3); });
+`;
+
+function sandbox(tools) {
+  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'lr-')));
+  const env = { PATH: path.join(dir, 'bin'), HOME: dir, USERPROFILE: dir, NO_COLOR: '1', LIMITRELAY_NO_NOTIFY: '1', TERM: 'xterm' };
+  mkdirSync(env.PATH);
+  if (python) symlinkSync(python, path.join(env.PATH, 'python3'));
+  for (const t of tools) {
+    writeFileSync(path.join(env.PATH, t), fake(t));
+    chmodSync(path.join(env.PATH, t), 0o755);
+  }
+  const cli = (args) => execFileSync(process.execPath, [bin, ...args], { env, cwd: dir, encoding: 'utf8' });
+  const run = (steps, args) => spawnSync(python, [drive, JSON.stringify(steps), process.execPath, bin, ...args], { env, cwd: dir, encoding: 'utf8', timeout: 60000 });
+  return { dir, env, cli, run };
+}
+
+test('a CLI gets a shorter terminal, the panel below it, and its exit code back', { skip }, () => {
+  const { run } = sandbox(['opencode']);
+  const r = run([['LimitRelay', ''], ['READY-opencode', 'q']], ['opencode']);
+  assert.match(r.stdout, /I-AM opencode rows=38/);
+  assert.match(r.stdout, /\x1b\[1;38r/); // its "reset the scroll region" was kept above the panel
+  assert.equal(r.status, 3);
+});
+
+test('Ctrl+] then a number moves the work to another AI with a handoff file', { skip }, () => {
+  const { dir, run } = sandbox(['opencode', 'gemini']);
+  const r = run([['READY-opencode', ''], ['Ctrl+]', '\x1d'], ['1 Gemini CLI', '1'], ['READY-gemini', 'q']], ['opencode']);
+  assert.equal(r.status, 3, r.stdout.slice(-2000));
+  assert.match(r.stdout, /I-AM gemini rows=38 .*args=\["-i","I switched to you from OpenCode\. Read /);
+  const files = readdirSync(path.join(dir, '.limitrelay', 'handoffs'));
+  assert.match(readFileSync(path.join(dir, '.limitrelay', 'handoffs', files[0]), 'utf8'), /# Handoff: opencode → gemini/);
+});
+
+test('switching account reopens the same conversation with only the login separate', { skip }, () => {
+  const { dir, cli, run } = sandbox(['codex']);
+  const session = path.join(dir, '.codex', 'sessions');
+  mkdirSync(session, { recursive: true });
+  writeFileSync(path.join(dir, '.codex', 'auth.json'), '{}');
+  writeFileSync(path.join(dir, '.codex', 'config.toml'), '');
+  // a conversation "said" while the run is going on
+  writeFileSync(path.join(session, 'a.jsonl'), [{ type: 'session_meta', payload: { id: 'abc', cwd: dir } },
+    { type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'hi' }] } }].map((e) => JSON.stringify(e)).join('\n'));
+  const later = new Date(Date.now() + 60000);
+  execFileSync(process.execPath, ['-e', `require('fs').utimesSync(${JSON.stringify(path.join(session, 'a.jsonl'))}, new Date(${+later}), new Date(${+later}))`]);
+  mkdirSync(path.join(dir, '.limitrelay'));
+  writeFileSync(path.join(dir, '.limitrelay', 'accounts.json'), JSON.stringify({ codex: { list: ['work'] } }));
+  const r = run([['READY-codex', ''], ['Ctrl+]', '\x1d'], ['a account work', 'a'], ['codex-main-work-done', ''], ['READY-codex', 'q']].filter(([w]) => w !== 'codex-main-work-done'), ['codex']);
+  assert.match(r.stdout, /home=.*codex-work args=\["resume","abc","We are now on the/, r.stdout.slice(-2000));
+  const work = path.join(dir, '.limitrelay', 'accounts', 'codex-work');
+  assert.ok(lstatSync(path.join(work, 'config.toml')).isSymbolicLink());
+  assert.throws(() => lstatSync(path.join(work, 'auth.json')));
+  assert.match(cli(['use', 'codex', 'main']), /codex → main/);
+});
+
+test('at the cap the work moves by itself', { skip }, () => {
+  const { dir, env, cli, run } = sandbox(['codex', 'gemini']);
+  // a codex whose limit is nearly used up
+  writeFileSync(path.join(env.PATH, 'codex'), fake('codex').replace("if (process.argv[2] === 'app-server') process.exit(0);", `if (process.argv[2] === 'app-server') {
+  require('readline').createInterface({ input: process.stdin }).on('line', (l) => {
+    const m = JSON.parse(l);
+    if (m.id === 1) console.log(JSON.stringify({ id: 1, result: {} }));
+    if (m.id === 2) { console.log(JSON.stringify({ id: 2, result: { rateLimits: { primary: { usedPercent: 99 } } } })); process.exit(0); }
+  });
+  return;
+}`));
+  env.LIMITRELAY_CHECK_MS = '1500';
+  assert.match(cli(['auto', 'on']), /Auto switch on/);
+  const r = run([['READY-gemini', 'q']], ['codex']);
+  assert.match(r.stdout, /I-AM gemini .*switched to you from Codex/, r.stdout.slice(-2000));
+});
+
+test('shell setup adds its block once and uninstall takes only that away', { skip }, () => {
+  const { dir, env, cli } = sandbox(['codex']);
+  env.SHELL = '/bin/zsh';
+  const rc = path.join(dir, '.zshrc');
+  writeFileSync(rc, 'export A=1\n');
+  cli(['setup', 'shell']);
+  cli(['setup', 'shell']);
+  const text = readFileSync(rc, 'utf8');
+  assert.equal(text.split('# >>> limitrelay >>>').length, 2);
+  assert.match(text, /function codex \{/);
+  cli(['uninstall']);
+  assert.equal(readFileSync(rc, 'utf8').trim(), 'export A=1');
+});
+
+test('forecast, redaction and folder names', () => {
+  assert.equal(forecast([[0, 50], [600, 60]], 99999, 600), 3000);
+  assert.equal(forecast([[0, 50], [600, 60]], 2000, 600), null); // resets first
+  assert.equal(forecast([[0, 50], [100, 60]], null, 100), null); // too short to tell
+  assert.equal(redact('key sk-abcdefghijklmnop1234 and password=hunter2hunter2'), 'key [secret removed] and password=[secret removed]');
+  assert.equal(slug('/a/b c'), '-a-b-c');
+});

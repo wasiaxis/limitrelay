@@ -1,0 +1,79 @@
+# LimitRelay
+
+**See your AI coding limits under whichever CLI you are using, and move your work on when one runs out.**
+
+LimitRelay shows 5-hour and weekly usage for Claude Code, Codex and Antigravity in one place, keeps that view on screen inside your terminal CLIs, and hands your conversation to another account or another AI with one key.
+
+> **Status: early release (0.1.0).** Developed and tried on macOS. See [what has and has not been verified](#project-status).
+
+```
+  … your AI CLI runs here, unchanged …
+
+  LimitRelay │ Codex 5h ░░░░░░░░ 0% ↻2:07pm wk █░░░░░░░ 12% ↻Sun 5:01pm │ Claude 5h 15% wk 92%
+  Ctrl+] then a key: switch account or move your work to another AI
+```
+*Illustration with sample figures.*
+
+## Highlights
+
+- **One panel, every CLI.** Claude Code, Codex, Antigravity, OpenCode and Gemini CLI all get the same two lines.
+- **Relay.** Move a conversation to another AI. It starts by reading your recent messages, the last replies and your git status.
+- **Multiple accounts.** Add a second Claude or Codex login and continue the same conversation on it.
+- **Automatic switching** (opt-in) when a limit reaches the cap you choose.
+- **Forecast and alerts.** "Full around 3:40pm at this pace", plus desktop notifications.
+- **Local only.** No server, no telemetry, no npm dependencies.
+
+## Quick start
+
+Requirements: Node.js 18+, at least one supported CLI, and Python 3 for the terminal panel (macOS and Linux).
+
+```bash
+npm install -g github:wasiaxis/limitrelay
+limitrelay setup        # undo at any time: limitrelay uninstall
+```
+
+Open a new terminal tab and start `claude`, `codex`, `agy`, `opencode` or `gemini` as usual.
+The [getting started guide](docs/getting-started.md) walks through it step by step.
+
+## Compatibility
+
+| Tool | Panel | 5-hour and weekly limits | Extra accounts | Relay from | Relay to |
+|------|:-----:|:------------------------:|:--------------:|:----------:|:--------:|
+| Claude Code | yes | yes | yes | yes | yes |
+| Codex | yes | yes | yes | yes | yes |
+| Antigravity (`agy`) | yes | yes | no | yes | yes |
+| OpenCode | yes | not reported by the tool | no | yes (Node 22.5+) | yes |
+| Gemini CLI | yes | not reported by the tool | no | folder state only | yes |
+| DeepSeek API | shown in the panel | balance, with `DEEPSEEK_API_KEY` | no | no | no |
+
+## Documentation
+
+| Guide | What it covers |
+|-------|----------------|
+| [Getting started](docs/getting-started.md) | Install, set up, first switch |
+| [Commands](docs/commands.md) | Every command and key |
+| [Accounts and relay](docs/accounts-and-relay.md) | Second logins, handoffs, automatic switching |
+| [Configuration](docs/configuration.md) | Themes, thresholds, files and environment variables |
+| [Troubleshooting](docs/troubleshooting.md) | Common problems and fixes |
+| [Architecture](docs/architecture.md) | How it works, for contributors |
+| [Highlights](docs/highlights.md) | Talking points and a demo script for tutorials |
+| [Privacy and security](SECURITY.md) | What is read, stored and sent |
+| [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Roadmap](docs/ROADMAP.md) | |
+
+## Project status
+
+**Verified on macOS:** usage readings; the panel under the five CLIs listed above; account switching and relay in automated tests with stand-in CLIs.
+
+**Not yet verified:** a real second account, a switch or relay in the middle of a live task, Linux (beyond the automated tests) and Windows. Windows has no terminal panel yet. Desktop apps are not supported.
+
+## A note on multiple accounts
+
+Using more than one account to work around usage limits may conflict with a provider's terms. Read your provider's current terms before you use the account features or automatic switching. LimitRelay is not affiliated with or endorsed by Anthropic, OpenAI, Google or DeepSeek.
+
+## Licence
+
+[MIT](LICENSE)
+
+---
+
+Built and maintained by [WasiAxis](https://www.wasiaxis.com/).

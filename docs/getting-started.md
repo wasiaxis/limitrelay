@@ -1,0 +1,78 @@
+# Getting started
+
+About five minutes from install to your first switch.
+
+## 1. Check the requirements
+
+| Need | Check |
+|------|-------|
+| Node.js 18 or newer | `node --version` |
+| Python 3 (terminal panel, macOS and Linux) | `python3 --version` |
+| At least one AI CLI, signed in | `claude`, `codex`, `agy`, `opencode` or `gemini` |
+
+## 2. Install
+
+```bash
+npm install -g github:wasiaxis/limitrelay
+limitrelay --help
+```
+
+## 3. Set up
+
+```bash
+limitrelay setup
+```
+
+This does three things, each reversible with `limitrelay uninstall`:
+
+| Step | Changes | Backup |
+|------|---------|--------|
+| Claude Code status line | `~/.claude/settings.json` | `settings.json.before-limitrelay` |
+| Antigravity status line | `~/.gemini/antigravity-cli/settings.json` | `settings.json.before-limitrelay` |
+| Terminal panel | a marked block in `~/.zshrc` or `~/.bashrc` | `.before-limitrelay` copy |
+
+An existing status line keeps working. To set up one part only, use `limitrelay setup claude`, `setup agy` or `setup shell`.
+
+## 4. See your limits
+
+```bash
+limitrelay
+```
+
+Claude Code reports its limits after its first reply. To read them straight away, `limitrelay --probe` sends one very small request.
+
+## 5. Work with the panel
+
+Open a **new** terminal tab and start a CLI as you always do:
+
+```bash
+codex
+```
+
+Two LimitRelay lines appear at the bottom. Without `setup`, run `limitrelay run codex`.
+
+Scripts, pipes and one-off commands such as `codex exec`, `claude -p` or `agy usage` run untouched.
+
+## 6. Move your work
+
+Press **Ctrl+]**. A menu appears:
+
+- `r` moves to the next AI that has room
+- `1` to `4` moves to the AI you pick
+- `a` to `c` switches account
+- any other key cancels
+
+## Optional: the panel inside Claude Code
+
+Claude Code supports a clickable panel of its own:
+
+```bash
+claude plugin marketplace add wasiaxis/limitrelay
+claude plugin install limitrelay@limitrelay
+```
+
+Restart Claude Code. `/limits` hides or shows the panel and `/relay codex` moves your work.
+
+## Next
+
+[Accounts and relay](accounts-and-relay.md) · [Configuration](configuration.md)

@@ -1,0 +1,31 @@
+{
+  "name": "limitrelay",
+  "version": "0.1.0",
+  "description": "See your AI coding limits under any CLI, and move your work on when one runs out",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "limitrelay": "bin/limitrelay.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "keywords": [
+    "claude-code",
+    "codex",
+    "antigravity",
+    "opencode",
+    "gemini-cli",
+    "usage-limits",
+    "cli"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/wasiaxis/limitrelay.git"
+  },
+  "homepage": "https://github.com/wasiaxis/limitrelay#readme"
+}
