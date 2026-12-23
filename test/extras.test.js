@@ -87,7 +87,7 @@ test('the demo tells its story and the widgets show the tightest figure', async 
 test('a provider outage is shown for the tools you use, and can be turned off', async () => {
   const status = await import('../src/status.js');
   const { setConfig, unsetConfig } = await import('../src/core.js');
-  await status.check(async (url) => ({ json: async () => ({ status: url.includes('//status.claude.com/') ? { indicator: 'major', description: 'Down\u001b[2J' } : { indicator: 'none' } }) }));
+  await status.check(async (url) => ({ json: async () => ({ status: new URL(url).host === 'status.claude.com' ? { indicator: 'major', description: 'Down\u001b[2J' } : { indicator: 'none' } }) }));
   const [p] = status.problems([{ provider: 'claude' }]);
   assert.equal(p.name, 'Claude');
   assert.doesNotMatch(p.text, /\u001b/);
