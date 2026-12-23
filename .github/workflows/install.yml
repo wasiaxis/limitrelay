@@ -33,7 +33,7 @@ jobs:
           npm install -g pnpm
           export PNPM_HOME="$RUNNER_TEMP/pnpm"
           export PATH="$PNPM_HOME/bin:$PNPM_HOME:$PATH"
-          pnpm add -g --global-bin-dir "$PNPM_HOME" "https://github.com/${{ github.repository }}/archive/refs/tags/v$(node -p "require('./package.json').version").tar.gz"
+          pnpm add -g "https://github.com/${{ github.repository }}/archive/refs/tags/v$(node -p "require('./package.json').version").tar.gz"
           limitrelay --help
       - name: yarn
         if: matrix.manager == 'yarn'

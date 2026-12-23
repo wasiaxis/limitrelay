@@ -1,4 +1,5 @@
 import { config, current, now, SUPPORT } from './core.js';
+import { tip } from './ui.js';
 
 const NAMES = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', deepseek: 'DeepSeek' };
 const colour = () => process.env.NO_COLOR === undefined && (process.stdout.isTTY || process.env.FORCE_COLOR);
@@ -83,7 +84,9 @@ export function bar(rows, tool, cols, keys = []) {
   }
   const warn = warnings(rows.filter((r) => r.active !== false))[0];
   const hint = keys.length ? 'Ctrl+] then a key: switch account or move your work to another AI' : 'Ctrl+] opens the LimitRelay menu';
-  const second = warn ? `${warn} · Ctrl+] to move` : hint;
+  // every other ten seconds the hint gives way to a tip about something else LimitRelay can do
+  const showTip = config().tips && Math.floor(Date.now() / 10000) % 4 === 3;
+  const second = warn ? `${warn} · Ctrl+] to move` : showTip ? `Tip: ${tip()}` : hint;
   const left = second.slice(0, Math.max(cols - 1, 0));
   const brand = 'by WasiAxis · Ctrl+] ? support';
   const space = cols - 1 - left.length - brand.length;

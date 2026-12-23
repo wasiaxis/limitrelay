@@ -29,7 +29,8 @@ Press **Ctrl+]**, then:
 | `r` | Move to the next AI with room |
 | `1`–`9` | Move to the listed AI |
 | `a` `b` `c` | Switch to the listed account |
-| `?` | Open the support page (your CLI keeps running) |
+| `?` | Open the repository, to star or get help (your CLI keeps running) |
+| `!` | Suggest a feature |
 | Ctrl+] again | Send Ctrl+] to the CLI itself |
 
 ## Accounts
@@ -48,6 +49,21 @@ Press **Ctrl+]**, then:
 |---------|------|
 | `limitrelay relay [tool]` | Move the work to another AI |
 | `limitrelay relay codex --note="finish the tests"` | Add a note to the handoff |
+
+## Housekeeping
+
+| Command | Does |
+|---------|------|
+| `limitrelay config` | Every setting and whether you changed it |
+| `limitrelay config get\|set\|unset <key> [value]` | Read, change or undo one setting |
+| `limitrelay config reset` · `config path` | Back to defaults · where the file is |
+| `limitrelay handoffs` | List handoff files |
+| `limitrelay handoffs show\|remove <n>` · `handoffs clear` | Read or delete them |
+| `limitrelay doctor` | Check the installation |
+| `limitrelay update [--check]` | Get the newest version |
+| `limitrelay about` · `version` | Copyright and version |
+| `limitrelay completion zsh\|bash\|powershell` | Tab completion, e.g. `eval "$(limitrelay completion zsh)"` |
+| `limitrelay suggest` | Where to ask for a feature |
 
 ## Settings and setup
 

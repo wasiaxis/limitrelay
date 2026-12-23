@@ -143,7 +143,10 @@ export const register: Register = on => {
         <Box flexDirection="row" justifyContent="space-between">
           <Text bold color="claude">LimitRelay <Text dimColor>by WasiAxis · used % and reset time</Text></Text>
           <Button key="support" plain onPress={() => act($, ['support', '--open'])}>
-            <Text dimColor>support</Text>
+            <Text dimColor>support us</Text>
+          </Button>
+          <Button key="suggest" plain onPress={() => act($, ['suggest', '--open'])}>
+            <Text dimColor>suggest a feature</Text>
           </Button>
           <Button key="fold" plain onPress={() => update($, folded, () => true)}>
             <Text dimColor>hide ▴</Text>

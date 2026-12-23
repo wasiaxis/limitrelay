@@ -1,14 +1,16 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import * as accounts from '../src/accounts.js';
 import { card } from '../src/card.js';
-import { config, current, openUrl, readJson, setConfig, stateDir, SUPPORT, writeJson } from '../src/core.js';
+import { config, current, openUrl, readJson, stateDir, SUPPORT, writeJson } from '../src/core.js';
 import { prompt, transcript, writeHandoff } from '../src/handoff.js';
 import { providers, readAll, readNow } from '../src/index.js';
 import { perModel } from '../src/models.js';
-import { bar, modelTable, name, table, THEMES, when } from '../src/render.js';
+import * as manage from '../src/manage.js';
+import { bar, modelTable, name, table, when } from '../src/render.js';
+import { about, goodbye, support, VERSION, welcome } from '../src/ui.js';
 import { installed, next, request, spare, supervise, TOOLS, toolFor } from '../src/run.js';
 import { previous, previousAgy, setup, uninstall } from '../src/setup.js';
 
@@ -33,7 +35,11 @@ const HELP = `limitrelay: your AI coding limits in one place, and your work move
   limitrelay theme default|mono|colorblind|neon                   limitrelay warn 70 · crit 90
   limitrelay notify on|off       desktop notes at warn/crit/reset
   limitrelay setup               panel in your terminals + status lines (undo: uninstall)
-  limitrelay support             help, bug reports and who makes this
+  limitrelay config list|get|set|unset|reset                      every setting
+  limitrelay handoffs [show|remove <n>|clear]                     what was passed on
+  limitrelay doctor              check your setup            limitrelay update [--check]
+  limitrelay support | suggest   help us, ask for a feature  limitrelay about | version
+  limitrelay completion zsh|bash|powershell
   limitrelay --probe             read Claude now (sends one tiny Haiku request)`;
 
 async function stdinJson() {
@@ -74,19 +80,9 @@ function menu(rows, tool) {
   if (tool && next(rows, tool)) keys.push({ key: 'r', label: `move to ${TOOLS[next(rows, tool)].name}`, request: { action: 'relay', target: next(rows, tool) } });
   other.slice(0, 3).forEach((account, i) => keys.push({ key: 'abc'[i], label: `account ${account}`, request: { action: 'switch', account } }));
   if (tool) config().order.filter((t) => t !== tool && have.includes(t)).forEach((target, i) => keys.push({ key: String(i + 1), label: TOOLS[target].name, request: { action: 'relay', target } }));
-  keys.push({ key: '?', label: 'support', request: { action: 'support' } });
+  keys.push({ key: '?', label: 'support us', request: { action: 'support' } }, { key: '!', label: 'suggest', request: { action: 'suggest' } });
   return keys;
 }
-
-const onOff = (v) => {
-  if (v !== 'on' && v !== 'off') throw new Error('say on or off');
-  return v === 'on';
-};
-const percent = (v) => {
-  const n = Number(v);
-  if (!(n > 0 && n <= 100)) throw new Error('give a number from 1 to 100');
-  return n;
-};
 
 async function relay(target, note) {
   const to = target ? toolFor(target) : null;
@@ -115,11 +111,15 @@ async function main(args) {
   const flags = new Set(args.filter((a) => a.startsWith('--')));
   const value = (k) => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
   const [command, target, extra] = args.filter((a) => !a.startsWith('--'));
-  if (flags.has('--help')) return console.log(HELP);
+  if (flags.has('--help') || args[0] === '-h') return console.log(HELP);
+  if (flags.has('--version') || args[0] === '-v') return console.log(VERSION);
 
   if (command === 'statusline') return statusline(target);
-  if (command === 'setup') return console.log(setup(target));
-  if (command === 'uninstall') return console.log(uninstall());
+  if (command === 'setup') {
+    const done = setup(target);
+    return console.log(target ? done : `${welcome()}\n${done}`);
+  }
+  if (command === 'uninstall') return console.log(`${uninstall()}\n${goodbye()}`);
   if (command === 'account') {
     if (target === 'add') return console.log(await accounts.add(extra, args.filter((a) => !a.startsWith('--'))[3]));
     if (target === 'remove') {
@@ -144,9 +144,9 @@ async function main(args) {
     return console.log(`claude → ${account}. Close this chat, then continue it with: limitrelay run claude --continue`);
   }
   if (command === 'relay') return relay(target, value('note'));
-  if (command === 'support') {
-    console.log(`LimitRelay by WasiAxis\n  help and bugs  ${SUPPORT.issues}\n  e-mail         ${SUPPORT.email}\n  website        ${SUPPORT.site}`);
-    if (flags.has('--open') || process.stdout.isTTY) openUrl(SUPPORT.issues);
+  if (command === 'support' || command === 'suggest') {
+    console.log(support());
+    if (flags.has('--open')) openUrl(command === 'suggest' ? SUPPORT.ideas : SUPPORT.repo);
     return;
   }
   if (command === 'refresh') return void (await readAll());
@@ -155,22 +155,18 @@ async function main(args) {
     return console.log(JSON.stringify({ warn, crit, targets: installed().map((t) => ({ id: t, name: TOOLS[t].name })) }));
   }
 
-  if (command === 'auto') {
-    setConfig({ auto: onOff(target) ? 'on' : 'off' });
-    return console.log(target === 'on' ? `Auto switch on: at ${config().cap}% your work moves to another account or AI (in windows opened through LimitRelay). Check your providers' terms on using several accounts.` : 'Auto switch off.');
-  }
-  if (command === 'notify' || command === 'bar') {
-    setConfig({ [command]: onOff(target) });
-    return console.log(`${command}: ${target}`);
-  }
-  if (command === 'cap' || command === 'warn' || command === 'crit') {
-    setConfig({ [command]: percent(target) });
-    return console.log(`${command}: ${target}%`);
-  }
-  if (command === 'theme') {
-    if (!THEMES[target]) throw new Error(`themes: ${Object.keys(THEMES).join(', ')}`);
-    setConfig({ theme: target });
-    return console.log(`theme: ${target}`);
+  if (command === 'config') return console.log(manage.configCommand(args.filter((a) => !a.startsWith('--')).slice(1)));
+  if (command === 'handoffs') return console.log(manage.handoffs([target, extra].filter(Boolean)));
+  if (command === 'doctor') return console.log(manage.doctor());
+  if (command === 'update') return console.log(await manage.update(!flags.has('--check')));
+  if (command === 'completion') return console.log(manage.completion(target));
+  if (command === 'about') return console.log(about());
+  if (command === 'version') return console.log(VERSION);
+  if (command === 'help') return console.log(HELP);
+  if (['auto', 'notify', 'bar', 'cap', 'warn', 'crit', 'theme'].includes(command)) {
+    const v = manage.set(command, target);
+    if (command !== 'auto') return console.log(`${command}: ${target}${['cap', 'warn', 'crit'].includes(command) ? '%' : ''}`);
+    return console.log(v === 'on' ? `Auto switch on: at ${config().cap}% your work moves to another account or AI (in windows opened through LimitRelay). Check your providers' terms on using several accounts.` : 'Auto switch off.');
   }
 
   // the Claude Code panel passes this session's own limits in
@@ -199,6 +195,13 @@ async function main(args) {
   }
   if (command) throw new Error(`unknown command: ${command}\n${HELP}`);
   if (flags.has('--probe') && !(await providers.claude.probe())) console.error('Claude did not report its limits.');
+  // the first time a person runs it, say hello; scripts and pipes never see this
+  const hello = path.join(stateDir(), 'welcomed');
+  if (process.stdout.isTTY && !flags.has('--json') && !existsSync(hello)) {
+    mkdirSync(stateDir(), { recursive: true });
+    writeFileSync(hello, '');
+    console.log(`${welcome()}\n  Turn on the panel with: limitrelay setup\n`);
+  }
   const rows = await readAll();
   console.log(flags.has('--json') ? JSON.stringify(rows, null, 2) : table(rows));
 }

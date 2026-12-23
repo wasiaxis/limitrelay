@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0
+
+- The panel draws at once from the last reading and refreshes every 3 seconds
+- `config`, `handoffs`, `doctor`, `update`, `about`, `version` and `completion` commands
+- Welcome and goodbye screens, and a short sign-off after each session
+- Tips, "support us" and "suggest a feature" in both panels; "by WasiAxis" branding
+
 ## 0.1.1
 
 - Install with Homebrew, Scoop, pnpm, yarn, bun or npm

@@ -113,6 +113,23 @@ test('setup writes paths that survive a Homebrew upgrade', () => {
   assert.equal(stable('C:\\Users\\a\\scoop\\apps\\limitrelay\\0.1.1\\bin\\x.js'), 'C:\\Users\\a\\scoop\\apps\\limitrelay\\current\\bin\\x.js');
 });
 
+test('settings can be listed, changed, undone and reset', () => {
+  const { cli } = sandbox([]);
+  assert.match(cli(['config', 'set', 'cap', '80']), /cap: 80/);
+  assert.equal(cli(['config', 'get', 'cap']).trim(), '80');
+  assert.match(cli(['config']), /cap\s+80\s+changed/);
+  cli(['config', 'unset', 'cap']);
+  assert.equal(cli(['config', 'get', 'cap']).trim(), '95');
+  assert.throws(() => cli(['config', 'set', 'theme', 'nope']));
+  assert.throws(() => cli(['config', 'set', 'nothing', '1']));
+  assert.match(cli(['handoffs']), /No handoffs yet/);
+  assert.match(cli(['version']), /^\d+\.\d+\.\d+/);
+  assert.match(cli(['about']), /WasiAxis/);
+  assert.match(cli(['doctor']), /Node /);
+  assert.match(cli(['setup']), /Welcome to LimitRelay/);
+  assert.match(cli(['uninstall']), /switched off/);
+});
+
 test('forecast, redaction and folder names', () => {
   assert.equal(forecast([[0, 50], [600, 60]], 99999, 600), 3000);
   assert.equal(forecast([[0, 50], [600, 60]], 2000, 600), null); // resets first

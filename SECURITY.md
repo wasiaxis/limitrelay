@@ -16,6 +16,7 @@ LimitRelay has no server and sends no telemetry. Data leaves only when:
 
 - you relay, and the next AI reads the handoff file
 - you use `--probe`, which sends one small request to Claude
+- you run `limitrelay update`, which asks GitHub for the newest release
 - `DEEPSEEK_API_KEY` is set, and your balance is requested from DeepSeek
 - the CLIs themselves talk to their providers, as they normally do
 

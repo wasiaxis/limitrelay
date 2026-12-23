@@ -6,9 +6,10 @@ import { fileURLToPath } from 'node:url';
 import * as accounts from './accounts.js';
 import { config, current as window, mainDir, now, openUrl, readJson, start, stateDir, SUPPORT, which, writeJson } from './core.js';
 import { prompt, transcript, writeHandoff } from './handoff.js';
-import { readAll } from './index.js';
+import { readAll, readNow } from './index.js';
 import { notify } from './insights.js';
 import { table } from './render.js';
+import { farewell } from './ui.js';
 
 const bin = fileURLToPath(new URL('../bin/limitrelay.js', import.meta.url));
 const bridge = fileURLToPath(new URL('./bridge.py', import.meta.url));
@@ -122,7 +123,7 @@ export async function supervise(word, args = [], first = null) {
       const r = readJson(requestFile, null);
       if (!r || asked) return;
       rmSync(requestFile, { force: true });
-      if (r.action === 'support') return openUrl(SUPPORT.issues); // the AI keeps running
+      if (r.action === 'support' || r.action === 'suggest') return openUrl(r.action === 'support' ? SUPPORT.repo : SUPPORT.ideas); // the AI keeps running
       asked = r;
       stop();
     }, 500);
@@ -151,7 +152,10 @@ export async function supervise(word, args = [], first = null) {
     clearInterval(poll);
     clearInterval(auto);
     rmSync(requestFile, { force: true });
-    if (closing || !asked || !tool) return code;
+    if (closing || !asked || !tool) {
+      if (!closing && process.stdout.isTTY && config().goodbye) console.log(farewell(readNow()));
+      return code;
+    }
 
     if (asked.action === 'switch') {
       const rows = await readAll(undefined, 60);

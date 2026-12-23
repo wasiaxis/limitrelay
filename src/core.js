@@ -56,7 +56,9 @@ export function current(w) {
   return { pct: w.pct, resets: w.resets ?? null };
 }
 
-export const SUPPORT = { site: 'https://www.wasiaxis.com/', issues: 'https://github.com/wasiaxis/limitrelay/issues', email: 'info@wasiaxis.com' };
+const REPO = 'https://github.com/wasiaxis/limitrelay';
+// sponsor stays empty until WasiAxis has a real sponsorship page; it shows everywhere once set
+export const SUPPORT = { site: 'https://www.wasiaxis.com/', repo: REPO, issues: `${REPO}/issues`, ideas: `${REPO}/issues/new?template=feature_request.md`, email: 'info@wasiaxis.com', sponsor: '' };
 
 export function openUrl(url) {
   const [cmd, args] = process.platform === 'darwin' ? ['open', [url]] : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]] : ['xdg-open', [url]];
@@ -75,10 +77,12 @@ export function mainDir(tool) {
   return set && !path.resolve(set).startsWith(path.resolve(accountsDir())) ? set : path.join(home(), dir);
 }
 
-const DEFAULTS = {
-  theme: 'default', warn: 70, crit: 90, cap: 95, auto: 'off', notify: true, bar: true,
+export const DEFAULTS = {
+  theme: 'default', warn: 70, crit: 90, cap: 95, auto: 'off', notify: true, bar: true, tips: true, goodbye: true,
   order: ['claude', 'codex', 'antigravity', 'opencode', 'gemini'],
 };
 const configFile = () => path.join(stateDir(), 'config.json');
 export const config = () => ({ ...DEFAULTS, ...readJson(configFile(), {}) });
 export const setConfig = (patch) => writeJson(configFile(), { ...readJson(configFile(), {}), ...patch });
+export const unsetConfig = (key) => { const { [key]: _, ...rest } = readJson(configFile(), {}); writeJson(configFile(), rest); };
+export const resetConfig = () => writeJson(configFile(), {});

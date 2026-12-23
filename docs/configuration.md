@@ -11,6 +11,8 @@ Settings are changed with [commands](commands.md) and stored in `~/.limitrelay/c
 | `auto` | `"off"` | Automatic switching |
 | `notify` | `true` | Desktop notifications |
 | `bar` | `true` | Terminal panel |
+| `tips` | `true` | Rotating tips on the panel |
+| `goodbye` | `true` | The one-line sign-off after a session |
 | `order` | `["claude","codex","antigravity","opencode","gemini"]` | Relay preference; edit the file to change it |
 
 ## Environment variables

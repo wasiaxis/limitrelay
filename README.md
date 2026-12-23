@@ -23,21 +23,28 @@ LimitRelay shows 5-hour and weekly usage for Claude Code, Codex and Antigravity 
 - **Forecast and alerts.** "Full around 3:40pm at this pace", plus desktop notifications.
 - **Local only.** No server, no telemetry, no npm dependencies.
 
-## Quick start
+## Install
 
 Requirements: Node.js 18+, at least one supported CLI, and Python 3 for the terminal panel (macOS and Linux).
 
+| Manager | System | Command |
+|---------|--------|---------|
+| Homebrew | macOS, Linux | `brew tap wasiaxis/tap && brew trust wasiaxis/tap && brew install limitrelay` |
+| Scoop | Windows | `scoop bucket add wasiaxis https://github.com/wasiaxis/scoop-bucket` then `scoop install limitrelay` |
+| pnpm | all | `pnpm add -g ARCHIVE` |
+| yarn (classic) | all | `yarn global add ARCHIVE` |
+| bun | all | `bun add -g ARCHIVE` |
+| npm | all | `git clone https://github.com/wasiaxis/limitrelay.git && cd limitrelay && npm install -g .` |
+
+`ARCHIVE` is `https://github.com/wasiaxis/limitrelay/archive/refs/tags/v0.2.0.tar.gz`. With npm, keep the cloned folder: the command runs from it.
+
+Then:
+
 ```bash
-git clone https://github.com/wasiaxis/limitrelay.git
-cd limitrelay
-npm install -g .
 limitrelay setup        # undo at any time: limitrelay uninstall
 ```
 
-Keep the cloned folder: the command runs from it. To update, run `git pull` there.
-
-Open a new terminal tab and start `claude`, `codex`, `agy`, `opencode` or `gemini` as usual.
-The [getting started guide](docs/getting-started.md) walks through it step by step.
+Open a new terminal tab and start `claude`, `codex`, `agy`, `opencode` or `gemini` as usual. The [getting started guide](docs/getting-started.md) walks through it, and `limitrelay update` keeps it current.
 
 ## Compatibility
 
@@ -55,6 +62,7 @@ The [getting started guide](docs/getting-started.md) walks through it step by st
 | Guide | What it covers |
 |-------|----------------|
 | [Getting started](docs/getting-started.md) | Install, set up, first switch |
+| [Features](docs/features.md) | Everything it does, and what to try first |
 | [Commands](docs/commands.md) | Every command and key |
 | [Accounts and relay](docs/accounts-and-relay.md) | Second logins, handoffs, automatic switching |
 | [Configuration](docs/configuration.md) | Themes, thresholds, files and environment variables |
@@ -74,9 +82,18 @@ The [getting started guide](docs/getting-started.md) walks through it step by st
 
 Using more than one account to work around usage limits may conflict with a provider's terms. Read your provider's current terms before you use the account features or automatic switching. LimitRelay is not affiliated with or endorsed by Anthropic, OpenAI, Google or DeepSeek.
 
+## Support LimitRelay
+
+If it saves you a stalled afternoon:
+
+- [Star the repository](https://github.com/wasiaxis/limitrelay)
+- [Suggest a feature](https://github.com/wasiaxis/limitrelay/issues/new?template=feature_request.md)
+- [Report a bug](https://github.com/wasiaxis/limitrelay/issues)
+- Work with us: [info@wasiaxis.com](mailto:info@wasiaxis.com) · [wasiaxis.com](https://www.wasiaxis.com/)
+
 ## Licence
 
-[MIT](LICENSE)
+[MIT](LICENSE) © 2026 WasiAxis (Waseem Saleem Samejo)
 
 ---
 
