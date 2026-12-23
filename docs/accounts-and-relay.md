@@ -46,7 +46,7 @@ A relay is a new conversation with a briefing, not a copy of the old one. Long, 
 
 ```bash
 limitrelay auto on
-limitrelay cap 95
+limitrelay cap week 98    # 5-hour default 97, weekly 98
 ```
 
 In windows opened through LimitRelay, when the current account reaches the cap and the CLI has been quiet for 20 seconds, LimitRelay:

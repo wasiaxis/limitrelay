@@ -25,42 +25,82 @@ LimitRelay shows 5-hour and weekly usage for Claude Code, Codex and Antigravity 
 
 ## Install
 
-Requirements: Node.js 18+, at least one supported CLI, and Python 3 for the terminal panel (macOS and Linux).
+Pick your system. **Not sure what to choose? Use the first option under your system.**
 
-**macOS and Linux**
+LimitRelay runs on [Node.js](https://nodejs.org) 18 or newer. Homebrew, Scoop, apt and dnf install it for you; for the other ways, install it first (the **LTS** button on nodejs.org).
 
+### macOS
+
+Open **Terminal** and paste one of these.
+
+**Installer**
 ```bash
 curl -fsSL https://raw.githubusercontent.com/wasiaxis/limitrelay/main/install.sh | bash
 ```
 
-**Windows** (PowerShell)
+**Homebrew**
+```bash
+brew tap wasiaxis/tap
+brew trust wasiaxis/tap
+brew install limitrelay
+```
 
+### Windows
+
+Open **PowerShell** and paste one of these.
+
+**Installer**
 ```powershell
 irm https://raw.githubusercontent.com/wasiaxis/limitrelay/main/install.ps1 | iex
 ```
 
-**Or your package manager**
+**Scoop**
+```powershell
+scoop bucket add wasiaxis https://github.com/wasiaxis/scoop-bucket
+scoop install limitrelay
+```
 
-| Manager | System | Command |
-|---------|--------|---------|
-| Homebrew | macOS, Linux | `brew tap wasiaxis/tap && brew trust wasiaxis/tap && brew install limitrelay` |
-| Scoop | Windows | `scoop bucket add wasiaxis https://github.com/wasiaxis/scoop-bucket` then `scoop install limitrelay` |
-| pnpm | all | `pnpm add -g ARCHIVE` |
-| yarn (classic) | all | `yarn global add ARCHIVE` |
-| bun | all | `bun add -g ARCHIVE` |
-| apt | Debian, Ubuntu | download the `.deb` from the [latest release](https://github.com/wasiaxis/limitrelay/releases/latest), then `sudo apt install ./limitrelay_*_all.deb` |
-| dnf | Fedora, RHEL | download the `.rpm`, then `sudo dnf install ./limitrelay-*.noarch.rpm` |
-| npm | all | `git clone https://github.com/wasiaxis/limitrelay.git && cd limitrelay && npm install -g .` |
+### Linux
+
+**Installer** (any distribution)
+```bash
+curl -fsSL https://raw.githubusercontent.com/wasiaxis/limitrelay/main/install.sh | bash
+```
+
+**Debian, Ubuntu, Mint:** download the `.deb` from the [latest release](https://github.com/wasiaxis/limitrelay/releases/latest), then
+```bash
+sudo apt install ./limitrelay_*_all.deb
+```
+
+**Fedora, RHEL:** download the `.rpm`, then
+```bash
+sudo dnf install ./limitrelay-*.noarch.rpm
+```
+
+**Homebrew on Linux:** the same three commands as on macOS.
+
+### JavaScript package managers (any system)
+
+| Manager | Command |
+|---------|---------|
+| pnpm | `pnpm add -g ARCHIVE` |
+| yarn (classic) | `yarn global add ARCHIVE` |
+| bun | `bun add -g ARCHIVE` |
+| npm | `git clone https://github.com/wasiaxis/limitrelay.git && cd limitrelay && npm install -g .` |
 
 `ARCHIVE` is `https://github.com/wasiaxis/limitrelay/archive/refs/tags/v0.3.0.tar.gz`. With npm, keep the cloned folder: the command runs from it.
 
-Then:
+### Then, on every system
 
 ```bash
-limitrelay setup        # undo at any time: limitrelay uninstall
+limitrelay setup       # turn on the panel
+limitrelay doctor      # check everything is in order
+limitrelay settings    # change limits, colours and alerts from a menu
 ```
 
-Open a new terminal tab and start `claude`, `codex`, `agy`, `opencode` or `gemini` as usual. The [getting started guide](docs/getting-started.md) walks through it, and `limitrelay update` keeps it current.
+Open a new terminal tab and start `claude`, `codex`, `agy`, `opencode` or `gemini` as usual. `limitrelay update` keeps LimitRelay current and `limitrelay uninstall` undoes the setup. On Windows the panel under terminal CLIs is not available yet.
+
+The [getting started guide](docs/getting-started.md) walks through it step by step.
 
 ## Compatibility
 

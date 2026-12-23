@@ -22,7 +22,7 @@ main() {
     ok "removed. Your settings in ~/.limitrelay were kept."; echo; return
   fi
 
-  command -v node >/dev/null || fail "Node.js 18 or newer is needed: https://nodejs.org"
+  command -v node >/dev/null || fail "Node.js 18 or newer is needed first. $(command -v brew >/dev/null && echo 'Run: brew install node' || echo 'Get the LTS version from https://nodejs.org') and then run this again."
   [ "$(node -p 'process.versions.node.split(".")[0]')" -ge 18 ] || fail "Node.js $(node -v) is too old; 18 or newer is needed"
   ok "Node.js $(node -v)"
   command -v python3 >/dev/null && ok "python3 (terminal panel)" || printf '  %s!%s python3 not found: commands work, the terminal panel needs it\n' "$R" "$N"

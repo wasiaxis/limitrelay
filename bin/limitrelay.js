@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { createInterface } from 'node:readline/promises';
 import path from 'node:path';
 import * as accounts from '../src/accounts.js';
 import { card } from '../src/card.js';
@@ -31,7 +32,8 @@ const HELP = `limitrelay: your AI coding limits in one place, and your work move
   limitrelay switch [name]                       inside a chat: same conversation, other account
   limitrelay relay [tool] [--note="..."]         move the work to another AI (claude, codex, agy, opencode, gemini)
 
-  limitrelay auto on|off         switch by itself at the cap      limitrelay cap 95
+  limitrelay auto on|off         switch by itself at the cap      limitrelay cap 97 · cap week 98
+  limitrelay settings            change any of this from a menu
   limitrelay theme default|mono|colorblind|neon                   limitrelay warn 70 · crit 90
   limitrelay notify on|off       desktop notes at warn/crit/reset
   limitrelay setup               panel in your terminals + status lines (undo: uninstall)
@@ -155,6 +157,14 @@ async function main(args) {
     return console.log(JSON.stringify({ warn, crit, targets: installed().map((t) => ({ id: t, name: TOOLS[t].name })) }));
   }
 
+  if (command === 'settings') {
+    if (!process.stdin.isTTY) return console.log(manage.configCommand(['list']));
+    const rl = createInterface({ input: process.stdin, output: process.stdout });
+    rl.on('SIGINT', () => process.exit(0));
+    console.log(await manage.settingsMenu((q) => rl.question(q)));
+    return rl.close();
+  }
+  if (command === 'cap') return console.log(manage.cap(target, extra));
   if (command === 'config') return console.log(manage.configCommand(args.filter((a) => !a.startsWith('--')).slice(1)));
   if (command === 'handoffs') return console.log(manage.handoffs([target, extra].filter(Boolean)));
   if (command === 'doctor') return console.log(manage.doctor());
@@ -163,10 +173,10 @@ async function main(args) {
   if (command === 'about') return console.log(about());
   if (command === 'version') return console.log(VERSION);
   if (command === 'help') return console.log(HELP);
-  if (['auto', 'notify', 'bar', 'cap', 'warn', 'crit', 'theme'].includes(command)) {
+  if (['auto', 'notify', 'bar', 'warn', 'crit', 'theme'].includes(command)) {
     const v = manage.set(command, target);
-    if (command !== 'auto') return console.log(`${command}: ${target}${['cap', 'warn', 'crit'].includes(command) ? '%' : ''}`);
-    return console.log(v === 'on' ? `Auto switch on: at ${config().cap}% your work moves to another account or AI (in windows opened through LimitRelay). Check your providers' terms on using several accounts.` : 'Auto switch off.');
+    if (command !== 'auto') return console.log(`${command}: ${target}${['warn', 'crit'].includes(command) ? '%' : ''}`);
+    return console.log(v === 'on' ? `Auto switch on: at the cap (5-hour ${config().cap5h}%, weekly ${config().capweek}%) your work moves to another account or AI (in windows opened through LimitRelay). Check your providers' terms on using several accounts.` : 'Auto switch off.');
   }
 
   // the Claude Code panel passes this session's own limits in

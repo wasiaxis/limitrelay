@@ -70,7 +70,9 @@ Press **Ctrl+]**, then:
 | Command | Does |
 |---------|------|
 | `limitrelay auto on\|off` | Automatic switching (off by default) |
-| `limitrelay cap 95` | Percentage that counts as used up |
+| `limitrelay settings` | A menu for every setting |
+| `limitrelay cap 97` | Set the cap for both windows |
+| `limitrelay cap 5h 97`, `cap week 98` | Set one of them |
 | `limitrelay warn 70`, `limitrelay crit 90` | Warning and critical colours and alerts |
 | `limitrelay theme default\|mono\|colorblind\|neon` | Terminal colours |
 | `limitrelay notify on\|off` | Desktop notifications |

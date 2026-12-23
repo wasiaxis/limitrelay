@@ -115,11 +115,16 @@ test('setup writes paths that survive a Homebrew upgrade', () => {
 
 test('settings can be listed, changed, undone and reset', () => {
   const { cli } = sandbox([]);
-  assert.match(cli(['config', 'set', 'cap', '80']), /cap: 80/);
-  assert.equal(cli(['config', 'get', 'cap']).trim(), '80');
-  assert.match(cli(['config']), /cap\s+80\s+changed/);
-  cli(['config', 'unset', 'cap']);
-  assert.equal(cli(['config', 'get', 'cap']).trim(), '95');
+  assert.match(cli(['config', 'set', 'cap5h', '80']), /cap5h: 80/);
+  assert.equal(cli(['config', 'get', 'cap5h']).trim(), '80');
+  assert.match(cli(['config']), /cap5h\s+80\s+changed/);
+  cli(['config', 'unset', 'cap5h']);
+  assert.equal(cli(['config', 'get', 'cap5h']).trim(), '97');
+  assert.equal(cli(['config', 'get', 'capweek']).trim(), '98');
+  cli(['cap', '90']);
+  cli(['cap', 'week', '99']);
+  assert.equal(cli(['config', 'get', 'cap5h']).trim(), '90');
+  assert.equal(cli(['config', 'get', 'capweek']).trim(), '99');
   assert.throws(() => cli(['config', 'set', 'theme', 'nope']));
   assert.throws(() => cli(['config', 'set', 'nothing', '1']));
   assert.match(cli(['handoffs']), /No handoffs yet/);

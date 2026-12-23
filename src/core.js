@@ -78,11 +78,14 @@ export function mainDir(tool) {
 }
 
 export const DEFAULTS = {
-  theme: 'default', warn: 70, crit: 90, cap: 95, auto: 'off', notify: true, bar: true, tips: true, goodbye: true,
+  theme: 'default', warn: 70, crit: 90, cap5h: 97, capweek: 98, auto: 'off', notify: true, bar: true, tips: true, goodbye: true,
   order: ['claude', 'codex', 'antigravity', 'opencode', 'gemini'],
 };
 const configFile = () => path.join(stateDir(), 'config.json');
-export const config = () => ({ ...DEFAULTS, ...readJson(configFile(), {}) });
+export function config() {
+  const { cap, ...mine } = readJson(configFile(), {});
+  return { ...DEFAULTS, ...(cap ? { cap5h: cap, capweek: cap } : {}), ...mine }; // `cap` is the one setting older versions had
+}
 export const setConfig = (patch) => writeJson(configFile(), { ...readJson(configFile(), {}), ...patch });
 export const unsetConfig = (key) => { const { [key]: _, ...rest } = readJson(configFile(), {}); writeJson(configFile(), rest); };
 export const resetConfig = () => writeJson(configFile(), {});

@@ -22,7 +22,7 @@ const percent = (v) => {
 };
 const CHECKS = {
   theme: (v) => { if (!THEMES[v]) throw new Error(`themes: ${Object.keys(THEMES).join(', ')}`); return v; },
-  warn: percent, crit: percent, cap: percent,
+  warn: percent, crit: percent, cap5h: percent, capweek: percent,
   auto: (v) => (bool(v) ? 'on' : 'off'),
   notify: bool, bar: bool, tips: bool, goodbye: bool,
   order: (v) => {
@@ -37,6 +37,44 @@ export function set(key, value) {
   const v = CHECKS[key](value);
   setConfig({ [key]: v });
   return v;
+}
+
+/** `cap 97` sets both windows; `cap 5h 97` or `cap week 98` sets one. */
+export function cap(which_, value) {
+  const keys = { '5h': ['cap5h'], week: ['capweek'] }[which_] ?? ['cap5h', 'capweek'];
+  if (keys.length === 2) unsetConfig('cap');
+  const v = keys.map((k) => set(k, keys.length === 2 ? which_ : value))[0];
+  return `${keys.length === 2 ? '5-hour and weekly cap' : which_ === '5h' ? '5-hour cap' : 'weekly cap'}: ${v}%`;
+}
+
+const MENU = [
+  ['cap5h', 'Switch when the 5-hour limit reaches (%)'],
+  ['capweek', 'Switch when the weekly limit reaches (%)'],
+  ['auto', 'Switch by itself (on/off)'],
+  ['warn', 'Warn me at (%)'],
+  ['crit', 'Warn me strongly at (%)'],
+  ['notify', 'Desktop notifications (on/off)'],
+  ['theme', `Colours (${Object.keys(THEMES).join('/')})`],
+  ['bar', 'Panel under the terminal (on/off)'],
+  ['tips', 'Tips on the panel (on/off)'],
+  ['goodbye', 'Goodbye line after a session (on/off)'],
+];
+
+/** A menu for people who would rather not remember commands. */
+export async function settingsMenu(ask) {
+  for (;;) {
+    const all = config();
+    const shown = (v) => (v === true ? 'on' : v === false ? 'off' : v);
+    console.log(`\nLimitRelay settings\n\n${MENU.map(([k, text], i) => `  ${String(i + 1).padStart(2)}  ${text.padEnd(48)}${shown(all[k])}`).join('\n')}\n\n   r  put everything back to the defaults\n`);
+    const pick = (await ask('Number to change (Enter to finish): ')).trim().toLowerCase();
+    if (!pick) return 'Saved.';
+    if (pick === 'r') { resetConfig(); continue; }
+    const item = MENU[Number(pick) - 1];
+    if (!item) continue;
+    const value = (await ask(`${item[1]} [${shown(all[item[0]])}]: `)).trim();
+    if (!value) continue;
+    try { set(item[0], value); } catch (e) { console.log(e.message); }
+  }
 }
 
 export function configCommand([action = 'list', key, value]) {
@@ -109,7 +147,7 @@ export async function update(run = true) {
 }
 
 export function completion(shell) {
-  const words = 'watch models card run account use switch relay handoffs config auto theme warn crit cap notify bar setup uninstall doctor update support about completion version help';
+  const words = 'watch models card run account use switch relay handoffs config settings auto theme warn crit cap notify bar setup uninstall doctor update support about completion version help';
   if (shell === 'bash') return `complete -W "${words}" limitrelay`;
   if (shell === 'zsh') return `compdef '_arguments "1:command:(${words})"' limitrelay`;
   if (shell === 'powershell') return `Register-ArgumentCompleter -Native -CommandName limitrelay -ScriptBlock { param($w) '${words}'.Split(' ') | Where-Object { $_ -like "$w*" } }`;

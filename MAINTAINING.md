@@ -16,6 +16,9 @@ A version tag runs the tests, builds `.deb`, `.rpm`, `.tar.gz` and `.zip`, insta
 ## If a release is bad
 Fix the problem and release the next patch version. Do not move or reuse a tag: package checksums depend on it.
 
+## Changing a default
+Defaults for caps, warnings and the rest live in `DEFAULTS` in `src/core.js`. Change them, add a changelog entry and release. People receive them when they update; anything they set themselves is kept.
+
 ## Versioning
 Patch for fixes, minor for features, major for a change that breaks commands or files. Before 1.0, a minor version may change either.
 

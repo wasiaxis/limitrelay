@@ -19,11 +19,15 @@ jobs:
           LIMITRELAY_NO_NOTIFY: '1'
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq rpm zip
       - run: packaging/build.sh
+      - name: release notes
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          { echo "## What changed"; awk -v h="## $v" '$0==h{f=1;next} /^## /{f=0} f' CHANGELOG.md; sed "s/VERSION/$v/g" packaging/install-notes.md; } > build/notes.md
       - name: the .deb installs and runs
         run: docker run --rm -v "$PWD/dist:/dist" ubuntu:24.04 bash -c 'apt-get update -qq && apt-get install -y -qq /dist/*.deb >/dev/null && limitrelay version && limitrelay doctor'
       - name: the .rpm installs and runs
         run: docker run --rm -v "$PWD/dist:/dist" fedora:latest bash -c 'dnf install -y -q /dist/*.rpm >/dev/null && limitrelay version && limitrelay doctor'
-      - run: gh release create "$GITHUB_REF_NAME" dist/* --title "LimitRelay ${GITHUB_REF_NAME#v}" --notes "See the CHANGELOG. Install instructions are in the README."
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --title "LimitRelay ${GITHUB_REF_NAME#v}" --notes-file build/notes.md
         env:
           GH_TOKEN: ${{ github.token }}
       - run: gh workflow run install.yml --ref "$GITHUB_REF_NAME"

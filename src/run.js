@@ -38,15 +38,12 @@ export function passthrough(tool, args, tty = Boolean(process.stdin.isTTY && pro
   return !tty || args.some((a) => flags.includes(a)) || Boolean(t?.subs.includes(args[0]));
 }
 
-/** How full the fullest window is; null when the tool reports no limit. Separate quota groups count as the emptiest. */
-export function used(rows, tool, account) {
-  const each = rows.filter((r) => r.provider === tool && (!account || !r.account || r.account === account))
-    .map((r) => Object.values(r.windows).map((w) => window(w).pct))
-    .filter((p) => p.length).map((p) => Math.max(...p));
-  return each.length ? Math.min(...each) : null;
+/** False once a window has reached its cap. A tool that reports no limit always has room; so does one with any free quota group. */
+export function hasRoom(rows, tool, account) {
+  const { cap5h, capweek } = config();
+  const groups = rows.filter((r) => r.provider === tool && (!account || !r.account || r.account === account) && Object.keys(r.windows).length);
+  return !groups.length || groups.some((r) => Object.entries(r.windows).every(([k, w]) => window(w).pct < (k === 'five_hour' ? cap5h : capweek)));
 }
-
-const hasRoom = (rows, tool, account) => (used(rows, tool, account) ?? 0) < config().cap;
 export const spare = (rows, tool, now_) => (accounts.TOOLS[tool] ? accounts.names(tool).find((n) => n !== now_ && hasRoom(rows, tool, n)) : undefined);
 export const next = (rows, tool) => {
   const have = installed();
@@ -137,8 +134,8 @@ export async function supervise(word, args = [], first = null) {
         if (t && now() - t.mtime < 20) return; // still answering
         const other = spare(rows, tool, account);
         const to = other ? null : next(rows, tool);
-        if (other) asked = { action: 'switch', account: other, why: `${account} reached ${config().cap}%` };
-        else if (to) asked = { action: 'relay', target: to, why: `${tool} reached ${config().cap}%` };
+        if (other) asked = { action: 'switch', account: other, why: `${account} reached its cap` };
+        else if (to) asked = { action: 'relay', target: to, why: `${tool} reached its cap` };
         else if (!told) { told = true; notify('Every AI is at its limit'); return; }
         else return;
         notify(other ? `Switching ${tool} to account "${other}"` : `Moving your work to ${TOOLS[to].name}`);

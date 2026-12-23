@@ -10,7 +10,7 @@
   Write-Host "`n  LimitRelay " -ForegroundColor Cyan -NoNewline; Write-Host 'by WasiAxis' -ForegroundColor DarkGray
   Write-Host "  AI coding limits in sight. Work that never stops at one.`n" -ForegroundColor DarkGray
 
-  if (-not (Get-Command node -ErrorAction SilentlyContinue)) { throw 'Node.js 18 or newer is needed: https://nodejs.org' }
+  if (-not (Get-Command node -ErrorAction SilentlyContinue)) { throw 'Node.js 18 or newer is needed first. Run: winget install OpenJS.NodeJS.LTS  (or get it from https://nodejs.org), open a new PowerShell and run this again.' }
   if ([int](node -p "process.versions.node.split('.')[0]") -lt 18) { throw 'Node.js 18 or newer is needed' }
   Ok "Node.js $(node -v)"
 

@@ -1,13 +1,14 @@
 # Configuration
 
-Settings are changed with [commands](commands.md) and stored in `~/.limitrelay/config.json`.
+The easiest way is the menu: run `limitrelay settings`. Settings can also be changed with [commands](commands.md), and are stored in `~/.limitrelay/config.json`. Your own settings always win over the defaults, including after updates.
 
 | Key | Default | Meaning |
 |-----|---------|---------|
 | `theme` | `default` | `default`, `mono`, `colorblind` or `neon` (terminal only; Claude Code uses its own theme) |
 | `warn` | `70` | Warning threshold, percent |
 | `crit` | `90` | Critical threshold, percent |
-| `cap` | `95` | Treated as used up for switching |
+| `cap5h` | `97` | The 5-hour window counts as used up at this percentage |
+| `capweek` | `98` | The same for the weekly window |
 | `auto` | `"off"` | Automatic switching |
 | `notify` | `true` | Desktop notifications |
 | `bar` | `true` | Terminal panel |
