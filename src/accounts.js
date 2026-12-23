@@ -118,19 +118,23 @@ export function share(tool, name) {
   writeJson(out, { mcpServers: m.mcpServers ?? {}, projects: m.projects ?? {}, hasCompletedOnboarding: true, theme: m.theme ?? 'dark' });
 }
 
-/** What the tool saved about the login in a folder: the email, and a key for comparing. Never stored by us. */
-function saved(tool, name) {
-  if (tool === 'claude') {
-    const own = process.env.CLAUDE_CONFIG_DIR && mainDir(tool) === process.env.CLAUDE_CONFIG_DIR ? mainDir(tool) : home();
-    const a = readJson(path.join(name === 'main' ? own : folder(tool, name), '.claude.json'), {}).oauthAccount;
-    return a?.accountUuid ? { email: a.emailAddress ?? '', key: `${a.accountUuid} ${a.organizationUuid}` } : null;
-  }
+// What each tool saved about the login in a folder: the email, and a key for comparing. Never stored by us.
+// Kept as two functions: only Codex's is ever used to say who is signed in.
+function claudeSaved(name) {
+  const own = process.env.CLAUDE_CONFIG_DIR && mainDir('claude') === process.env.CLAUDE_CONFIG_DIR ? mainDir('claude') : home();
+  const a = readJson(path.join(name === 'main' ? own : folder('claude', name), '.claude.json'), {}).oauthAccount;
+  return a?.accountUuid ? { email: a.emailAddress ?? '', key: `${a.accountUuid} ${a.organizationUuid}` } : null;
+}
+
+function codexSaved(name) {
   try {
-    const claims = JSON.parse(Buffer.from(readJson(path.join(folder(tool, name), 'auth.json'), {}).tokens.id_token.split('.')[1], 'base64url'));
+    const claims = JSON.parse(Buffer.from(readJson(path.join(folder('codex', name), 'auth.json'), {}).tokens.id_token.split('.')[1], 'base64url'));
     const about = claims['https://api.openai.com/auth'] ?? {};
     return claims.email && about.chatgpt_account_id ? { email: claims.email, plan: about.chatgpt_plan_type ?? '', key: `${claims.email} ${about.chatgpt_account_id}` } : null;
   } catch { return null; }
 }
+
+const saved = (tool, name) => (tool === 'claude' ? claudeSaved(name) : codexSaved(name));
 
 /** The email an account is signed in with, or ''. For showing on screen. */
 export const email = (tool, name) => (TOOLS[tool] && saved(tool, name)?.email) || '';
@@ -156,7 +160,7 @@ export async function who(tool, name) {
   const out = `${r.stdout ?? ''}${r.stderr ?? ''}`.trim();
   if (r.status !== 0 || !out || /not logged in/i.test(out)) return null;
   // Codex only says that someone is signed in; the email is what tells two accounts apart
-  const me = saved(tool, name);
+  const me = codexSaved(name);
   return me ? `${me.email}${me.plan ? ` (${me.plan})` : ''}` : out.split('\n').pop();
 }
 
