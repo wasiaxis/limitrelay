@@ -1,0 +1,50 @@
+name: install
+# Installs the released archive with each package manager, on each system.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        manager: [npm, pnpm, yarn, bun]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@v2
+        if: matrix.manager == 'bun'
+      - name: npm (from a clone)
+        if: matrix.manager == 'npm'
+        run: npm install -g . && limitrelay --help
+      - name: pnpm
+        if: matrix.manager == 'pnpm'
+        run: |
+          npm install -g pnpm
+          export PNPM_HOME="$RUNNER_TEMP/pnpm"
+          export PATH="$PNPM_HOME/bin:$PNPM_HOME:$PATH"
+          pnpm add -g --global-bin-dir "$PNPM_HOME" "https://github.com/${{ github.repository }}/archive/refs/tags/v$(node -p "require('./package.json').version").tar.gz"
+          limitrelay --help
+      - name: yarn
+        if: matrix.manager == 'yarn'
+        run: |
+          npm install -g yarn
+          yarn global add "https://github.com/${{ github.repository }}/archive/refs/tags/v$(node -p "require('./package.json').version").tar.gz"
+          export PATH="$(cygpath -u "$(yarn global bin)" 2>/dev/null || yarn global bin):$PATH"
+          limitrelay --help
+      - name: bun
+        if: matrix.manager == 'bun'
+        run: |
+          bun add -g "https://github.com/${{ github.repository }}/archive/refs/tags/v$(node -p "require('./package.json').version").tar.gz"
+          export PATH="$HOME/.bun/bin:$PATH"
+          limitrelay --help

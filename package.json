@@ -1,6 +1,6 @@
 {
   "name": "limitrelay",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "See your AI coding limits under any CLI, and move your work on when one runs out",
   "license": "MIT",
   "private": true,

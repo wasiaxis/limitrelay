@@ -110,6 +110,7 @@ test('shell setup adds its block once and uninstall takes only that away', { ski
 test('setup writes paths that survive a Homebrew upgrade', () => {
   assert.equal(stable('/opt/homebrew/Cellar/node/22.1.0/bin/node'), '/opt/homebrew/opt/node/bin/node');
   assert.equal(stable('/usr/local/bin/node'), '/usr/local/bin/node');
+  assert.equal(stable('C:\\Users\\a\\scoop\\apps\\limitrelay\\0.1.1\\bin\\x.js'), 'C:\\Users\\a\\scoop\\apps\\limitrelay\\current\\bin\\x.js');
 });
 
 test('forecast, redaction and folder names', () => {

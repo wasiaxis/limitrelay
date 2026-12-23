@@ -4,8 +4,9 @@ import { fileURLToPath } from 'node:url';
 import { home, mainDir, readJson, stateDir, which, writeJson } from './core.js';
 import { TOOLS } from './run.js';
 
-/** Homebrew keeps each version in its own folder and removes old ones: write down the path that stays. */
-export const stable = (p) => p.replace(/\/Cellar\/([^/]+)\/[^/]+\//, '/opt/$1/');
+/** Homebrew and Scoop keep each version in its own folder and remove old ones: write down the path that stays. */
+export const stable = (p) => p.replace(/\/Cellar\/([^/]+)\/[^/]+\//, '/opt/$1/')
+  .replace(/([\\/]scoop[\\/]apps[\\/][^\\/]+[\\/])\d[^\\/]*(?=[\\/])/i, '$1current');
 const bin = stable(fileURLToPath(new URL('../bin/limitrelay.js', import.meta.url)));
 const node = stable(process.execPath);
 const settingsFile = () => path.join(mainDir('claude'), 'settings.json');

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1
+
+- Install with Homebrew, Scoop, pnpm, yarn, bun or npm
+- Setup writes paths that survive Homebrew and Scoop upgrades
+
 ## 0.1.0
 
 First release.
