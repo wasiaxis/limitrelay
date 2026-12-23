@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0
+
+- New dashboard: larger meters, percentage left, time until reset, a 24-hour chart, and where there is most room
+- The same meters in the terminal panel, status line and Claude Code panel
+- Windows: setup no longer claims a panel it cannot show, finds the real PowerShell profile, says when scripts are blocked, and shows your limits as each CLI starts
+- Told when a new version is out, or `updates auto` to install it after a session
+- A test that runs every command
+
 ## 0.4.0
 
 - Separate caps for the 5-hour (97%) and weekly (98%) windows, replacing the single 95% cap

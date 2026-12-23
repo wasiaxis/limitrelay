@@ -10,6 +10,8 @@ import { readAll, readNow } from './index.js';
 import { notify } from './insights.js';
 import { table } from './render.js';
 import { farewell } from './ui.js';
+import { available, checkBehind } from './updates.js';
+import { update } from './manage.js';
 
 const bin = fileURLToPath(new URL('../bin/limitrelay.js', import.meta.url));
 const bridge = fileURLToPath(new URL('./bridge.py', import.meta.url));
@@ -69,7 +71,11 @@ const panelInClaude = () => Object.entries(readJson(path.join(mainDir('claude'),
 
 function launch(cmd, args, tool, env, requestFile) {
   const py = process.stdout.isTTY && config().bar ? python() : null;
-  if (!py) return start(cmd, args, { stdio: 'inherit', env, windowsHide: false });
+  if (!py) {
+    // no panel here (Windows, or no python3): show where the limits stand before the CLI takes the screen
+    if (tool && process.stdout.isTTY && config().bar) console.log(`${table(readNow())}\n\nThe live panel is not available here. Keep \`limitrelay watch\` open in a second window for live figures.\n`);
+    return start(cmd, args, { stdio: 'inherit', env, windowsHide: false });
+  }
   const rows = tool === 'claude' && panelInClaude() ? 0 : 2;
   const opts = { rows, request: requestFile, bar: [process.execPath, bin, 'bar', `--tool=${tool ?? ''}`] };
   return spawn(py, ['-I', bridge, JSON.stringify(opts), cmd, ...args], { stdio: 'inherit', env });
@@ -97,6 +103,7 @@ export async function supervise(word, args = [], first = null) {
     const child = start(cmd, args, { stdio: 'inherit', env, windowsHide: false });
     return new Promise((resolve) => child.on('close', (code) => resolve(code ?? 1)));
   }
+  checkBehind();
   const requestFile = path.join(stateDir(), 'requests', `${process.pid}.json`);
   mkdirSync(path.dirname(requestFile), { recursive: true });
   process.on('SIGINT', () => {}); // Ctrl+C belongs to the AI
@@ -151,6 +158,9 @@ export async function supervise(word, args = [], first = null) {
     rmSync(requestFile, { force: true });
     if (closing || !asked || !tool) {
       if (!closing && process.stdout.isTTY && config().goodbye) console.log(farewell(readNow()));
+      // updating waits until the session is over, so nothing changes under a running AI
+      const v = available();
+      if (v && !closing && process.stdout.isTTY) console.log(config().updates === 'auto' ? await update() : `LimitRelay ${v} is out · run: limitrelay update`);
       return code;
     }
 

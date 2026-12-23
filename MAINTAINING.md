@@ -19,6 +19,9 @@ Fix the problem and release the next patch version. Do not move or reuse a tag: 
 ## Changing a default
 Defaults for caps, warnings and the rest live in `DEFAULTS` in `src/core.js`. Change them, add a changelog entry and release. People receive them when they update; anything they set themselves is kept.
 
+## How it is doing
+`node packaging/stats.mjs` shows stars, forks, watchers, pull requests, clones, views and downloads per system, and keeps a history in `notes/stats.jsonl`. GitHub only keeps 14 days of clones and views, so run it at least that often. LimitRelay itself sends no usage data.
+
 ## Versioning
 Patch for fixes, minor for features, major for a change that breaks commands or files. Before 1.0, a minor version may change either.
 

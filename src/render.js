@@ -1,5 +1,6 @@
 import { config, current, now, SUPPORT } from './core.js';
 import { tip } from './ui.js';
+import { available } from './updates.js';
 
 const NAMES = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', deepseek: 'DeepSeek' };
 const colour = () => process.env.NO_COLOR === undefined && (process.stdout.isTTY || process.env.FORCE_COLOR);
@@ -17,25 +18,61 @@ export function when(ts, date) {
   return date ? `${d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '')} ${time}` : time;
 }
 
-function cell(tag, w, date) {
-  const c = current(w);
-  if (!c) return paint(2, `${tag} –`.padEnd(40));
-  const full = Math.min(10, Math.round(c.pct / 10));
-  return `${paint(2, tag)} ${paint(shade(c.pct), '█'.repeat(full))}${paint(2, '░'.repeat(10 - full))} ${paint(shade(c.pct), `${String(Math.round(c.pct)).padStart(3)}%`)}  ${paint(2, (c.resets ? `↻ ${when(c.resets, date)}` : 'not started').padEnd(21 - (tag.length - 2)))}`;
+/** The same meter everywhere: table, panel, status line. Plain blocks draw alike on macOS, Linux and Windows. */
+export function meter(pct, width) {
+  const full = Math.max(pct > 0 ? 1 : 0, Math.min(width, Math.round((pct / 100) * width)));
+  return [ '█'.repeat(full), '░'.repeat(width - full) ];
+}
+
+const SPARK = '▁▂▃▄▅▆▇█';
+/** Hourly readings, oldest first; an hour with no reading shows as a dot. */
+export const spark = (values) => values.map((v) => (v == null ? '·' : SPARK[Math.min(7, Math.floor(v / 12.5))])).join('');
+
+/** "2h 5m", "3d 4h": how long until a time. */
+export function until(ts, t = now()) {
+  const m = Math.max(0, Math.round((ts - t) / 60));
+  return m >= 1440 ? `${Math.floor(m / 1440)}d ${Math.floor((m % 1440) / 60)}h` : m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`;
 }
 
 export const name = (r) => `${NAMES[r.provider] ?? r.provider} ${r.label}`.trim();
+const TAGS = [['five_hour', '5-hour'], ['seven_day', 'weekly']];
 
-export function table(rows) {
+/** The two figures worth knowing before starting: where there is most room, and what frees up next. */
+export function summary(rows) {
+  const open = rows.filter((r) => r.active !== false).map((r) => ({ r, each: TAGS.map(([k, tag]) => ({ tag, ...current(r.windows?.[k]) })).filter((w) => w.pct != null) })).filter((x) => x.each.length);
+  if (!open.length) return [];
+  const room = open.map(({ r, each }) => [name(r), 100 - Math.max(...each.map((w) => w.pct))]).sort((a, b) => b[1] - a[1])[0];
+  const reset = open.flatMap(({ r, each }) => each.filter((w) => w.resets && w.pct > 0).map((w) => [`${name(r)} ${w.tag}`, w.resets])).sort((a, b) => a[1] - b[1])[0];
+  return [`Most room now: ${room[0]} (${Math.round(room[1])}% left)`, ...(reset ? [`Next reset: ${reset[0]} in ${until(reset[1])}`] : [])];
+}
+
+function line(r, k, tag, cols) {
+  const c = current(r.windows?.[k]);
+  if (!c) return null;
+  const [full, rest] = meter(c.pct, Math.max(10, Math.min(28, cols - 52)));
+  const pct = Math.round(c.pct);
+  const left = cols >= 72 ? paint(2, `${String(100 - pct).padStart(3)}% left  `) : '';
+  const date = k === 'seven_day';
+  const reset = c.resets ? `↻ ${when(c.resets, date)}${cols >= 90 ? ` (in ${until(c.resets)})` : ''}` : 'not started';
+  return `  ${paint(2, tag)}  ${paint(shade(c.pct), full)}${paint(2, rest)} ${paint(shade(c.pct), `${String(pct).padStart(3)}%`)}  ${left}${paint(2, reset)}`;
+}
+
+/** The dashboard: one block per tool or account. */
+export function table(rows, cols = process.stdout.columns || 90) {
   if (!rows.length) return 'No supported AI tool found (claude, codex, agy).';
   const many = (r) => rows.some((o) => o !== r && o.provider === r.provider && o.account !== r.account);
-  const lines = rows.map((r) => {
-    const who = `${name(r)}${r.active && r.account && many(r) ? ' ●' : ''}`;
-    if (r.note) return `${paint(1, who.padEnd(24))}${paint(2, r.note)}`;
-    const age = r.t && now() - r.t > 120 ? paint(33, `${Math.round((now() - r.t) / 60)} min old`) : '';
-    return `${paint(1, who.padEnd(24))}${cell('5h', r.windows.five_hour)} ${cell('week', r.windows.seven_day, true)}${age}`.trimEnd();
-  });
-  return [...lines, ...warnings(rows).map((w) => paint(33, w))].join('\n');
+  const out = [`${paint('1;36', 'LimitRelay')} ${paint(2, '· your AI coding limits')}  ${paint(2, 'by')} ${paint('1;35', 'WasiAxis')}`];
+  for (const r of rows) {
+    const age = r.t && now() - r.t > 120 ? paint(33, `  ${Math.round((now() - r.t) / 60)} min old`) : '';
+    out.push('', `${paint(1, name(r))}${r.active && r.account && many(r) ? ' ●' : ''}${age}`);
+    if (r.note) out.push(`  ${paint(2, r.note)}`);
+    else out.push(...TAGS.map(([k, tag]) => line(r, k, tag, cols)).filter(Boolean));
+    if (r.day?.filter((v) => v != null).length >= 3) out.push(`  ${paint(2, 'last 24h')}  ${paint(36, spark(r.day))}  ${paint(2, '5-hour use, hour by hour')}`);
+  }
+  const facts = summary(rows);
+  if (facts.length) out.push('', ...(facts.join('   ·   ').length < cols ? [facts.join('   ·   ')] : facts).map((t) => paint(36, t)));
+  const v = available();
+  return [...out, ...warnings(rows).map((w) => paint(33, w)), ...(v ? [paint('1;32', `⬆ LimitRelay ${v} is out · run: limitrelay update`)] : [])].join('\n');
 }
 
 /** "At this pace" warnings, one per window that will fill before it resets. */
@@ -70,11 +107,10 @@ export function bar(rows, tool, cols, keys = []) {
       const c = current(r.windows?.[k]);
       if (!c) continue;
       const pct = `${Math.round(c.pct)}%`;
-      const full = Math.min(8, Math.round(c.pct / 12.5));
-      const meter = r.provider === tool && cols >= 90 ? `${'█'.repeat(full)}${'░'.repeat(8 - full)} ` : '';
+      const gauge = r.provider === tool && cols >= 90 ? `${meter(c.pct, 8).join('')} ` : '';
       const day = k === 'seven_day' && c.resets ? `${new Date(c.resets * 1000).toLocaleDateString('en-US', { weekday: 'short' })} ` : '';
       const reset = r.provider === tool && c.resets ? ` ↻${day}${when(c.resets)}` : '';
-      bits.push([`${tag} ${meter}${pct}${reset}`, `${ansi(2, tag)} ${ansi(shade(c.pct), meter + pct)}${ansi(2, reset)}`]);
+      bits.push([`${tag} ${gauge}${pct}${reset}`, `${ansi(2, tag)} ${ansi(shade(c.pct), gauge + pct)}${ansi(2, reset)}`]);
     }
     if (bits.length === 1) {
       if (!r.note || (r.provider !== 'deepseek' && r.provider !== tool)) continue;
@@ -86,7 +122,8 @@ export function bar(rows, tool, cols, keys = []) {
   const hint = keys.length ? 'Ctrl+] then a key: switch account or move your work to another AI' : 'Ctrl+] opens the LimitRelay menu';
   // every other ten seconds the hint gives way to a tip about something else LimitRelay can do
   const showTip = config().tips && Math.floor(Date.now() / 10000) % 4 === 3;
-  const second = warn ? `${warn} · Ctrl+] to move` : showTip ? `Tip: ${tip()}` : hint;
+  const v = available();
+  const second = warn ? `${warn} · Ctrl+] to move` : v ? `LimitRelay ${v} is out · run: limitrelay update` : showTip ? `Tip: ${tip()}` : hint;
   const left = second.slice(0, Math.max(cols - 1, 0));
   const brand = 'by WasiAxis · Ctrl+] ? support';
   const space = cols - 1 - left.length - brand.length;
@@ -109,4 +146,17 @@ export function modelTable(usage) {
   }
   if (usage.skipped) out.push(`  ${usage.skipped} compressed session file(s) skipped: Node 22.15+ reads them`);
   return out.join('\n');
+}
+
+/** One line for a CLI's own status line, which is all the panel there is on Windows. */
+export function statusText(title, windows) {
+  const plain = process.env.NO_COLOR !== undefined;
+  const c = (code, text) => (plain ? text : ansi(code, text));
+  const parts = [['five_hour', '5h'], ['seven_day', 'week']].map(([k, tag]) => {
+    const w = current(windows?.[k]);
+    if (!w) return '';
+    const [full, rest] = meter(w.pct, 8);
+    return `${c(2, tag)} ${c(shade(w.pct), full)}${c(2, rest)} ${c(shade(w.pct), `${Math.round(w.pct)}%`)}${w.resets ? c(2, ` ↻ ${when(w.resets, k === 'seven_day')}`) : ''}`;
+  });
+  return [c(1, title), ...parts].filter(Boolean).join('  ');
 }

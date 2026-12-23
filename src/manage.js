@@ -5,8 +5,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config, DEFAULTS, home, mainDir, readJson, resetConfig, setConfig, stateDir, unsetConfig, which } from './core.js';
 import { THEMES } from './render.js';
+import { profileBlocked, profiles } from './setup.js';
 import { TOOLS } from './run.js';
 import { VERSION } from './ui.js';
+import { latest } from './updates.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url)).replace(/[\\/]$/, '');
 
@@ -25,6 +27,7 @@ const CHECKS = {
   warn: percent, crit: percent, cap5h: percent, capweek: percent,
   auto: (v) => (bool(v) ? 'on' : 'off'),
   notify: bool, bar: bool, tips: bool, goodbye: bool,
+  updates: (v) => { if (!['notify', 'auto', 'off'].includes(v)) throw new Error('say notify, auto or off'); return v; },
   order: (v) => {
     const list = String(v ?? '').split(',').filter(Boolean);
     if (!list.length || list.some((t) => !TOOLS[t])) throw new Error(`a comma list of: ${Object.keys(TOOLS).join(', ')}`);
@@ -58,6 +61,7 @@ const MENU = [
   ['bar', 'Panel under the terminal (on/off)'],
   ['tips', 'Tips on the panel (on/off)'],
   ['goodbye', 'Goodbye line after a session (on/off)'],
+  ['updates', 'New versions (notify/auto/off)'],
 ];
 
 /** A menu for people who would rather not remember commands. */
@@ -105,14 +109,18 @@ export function doctor() {
   const rows = [];
   const check = (ok, what, fix = '') => rows.push(`${ok ? '✓' : '✗'} ${what}${ok || !fix ? '' : `  → ${fix}`}`);
   check(Number(process.versions.node.split('.')[0]) >= 18, `Node ${process.versions.node}`, 'install Node 18 or newer');
-  if (process.platform === 'win32') rows.push('• terminal panel: not available on Windows yet');
+  if (process.platform === 'win32') {
+    rows.push('• live panel under the CLI: not on Windows yet (status line and `limitrelay watch` work)');
+    check(!profileBlocked(), 'PowerShell loads your profile', profileBlocked());
+    check(profiles().some(({ file }) => existsSync(file) && readFileSync(file, 'utf8').includes('# >>> limitrelay >>>')), 'CLIs show your limits as they start', 'limitrelay setup shell');
+  }
   else check(Boolean(which('python3')), 'python3 for the terminal panel', 'install Python 3');
   const found = Object.values(TOOLS).filter((t) => which(t.exe));
   check(found.length > 0, `AI CLIs: ${found.map((t) => t.exe).join(', ') || 'none'}`, 'install claude, codex, agy, opencode or gemini');
   const claude = readJson(path.join(mainDir('claude'), 'settings.json'), {});
   if (which('claude')) check(Boolean(claude.statusLine?.command?.includes('limitrelay')) || Object.keys(claude.enabledPlugins ?? {}).some((k) => k.startsWith('limitrelay@')), 'Claude Code reports its limits', 'limitrelay setup claude');
-  const profiles = ['.zshrc', '.bashrc'].map((f) => path.join(process.env.ZDOTDIR || home(), f));
-  if (process.platform !== 'win32') check(profiles.some((f) => existsSync(f) && readFileSync(f, 'utf8').includes('# >>> limitrelay >>>')), 'panel opens by itself in new terminals', 'limitrelay setup shell');
+  const rcs = ['.zshrc', '.bashrc'].map((f) => path.join(process.env.ZDOTDIR || home(), f));
+  if (process.platform !== 'win32') check(rcs.some((f) => existsSync(f) && readFileSync(f, 'utf8').includes('# >>> limitrelay >>>')), 'panel opens by itself in new terminals', 'limitrelay setup shell');
   return rows.join('\n');
 }
 
@@ -129,19 +137,15 @@ export function updater() {
 }
 
 export async function update(run = true) {
-  let latest = null;
-  try {
-    const res = await fetch('https://github.com/wasiaxis/limitrelay/releases/latest/download/SHA256SUMS', { signal: AbortSignal.timeout(10000) });
-    latest = /limitrelay-(\d+\.\d+\.\d+)\.tar\.gz/.exec(await res.text())?.[1] ?? null;
-  } catch { /* offline */ }
-  if (!latest) return `You have ${VERSION}. Could not ask GitHub for the newest version.`;
-  const newer = latest.localeCompare(VERSION, undefined, { numeric: true }) > 0;
+  const found = await latest();
+  if (!found) return `You have ${VERSION}. Could not ask GitHub for the newest version.`;
+  const newer = found.localeCompare(VERSION, undefined, { numeric: true }) > 0;
   if (!newer) return `LimitRelay ${VERSION} is up to date.`;
   const how = updater();
-  if (!how || !run) return `LimitRelay ${latest} is out (you have ${VERSION}). Update it with the package manager you installed it with.`;
+  if (!how || !run) return `LimitRelay ${found} is out (you have ${VERSION}). Update it with the package manager you installed it with.`;
   const exe = which(how[0]);
-  if (!exe) return `LimitRelay ${latest} is out. Run: ${how[0]} ${how[1].join(' ')}`;
-  console.log(`Updating ${VERSION} → ${latest}: ${how[0]} ${how[1].join(' ')}`);
+  if (!exe) return `LimitRelay ${found} is out. Run: ${how[0]} ${how[1].join(' ')}`;
+  console.log(`Updating ${VERSION} → ${found}: ${how[0]} ${how[1].join(' ')}`);
   const r = spawnSync(exe, how[1], { stdio: 'inherit', shell: /\.(cmd|bat)$/i.test(exe) });
   return r.status === 0 ? 'Updated. Run `limitrelay setup` again if the panel stops appearing.' : 'The update did not finish.';
 }

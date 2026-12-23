@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,6 +13,8 @@ const node = stable(process.execPath);
 const settingsFile = () => path.join(mainDir('claude'), 'settings.json');
 const previousFile = () => path.join(stateDir(), 'previous-statusline.json');
 export const previous = () => readJson(previousFile(), {}).statusLine ?? null;
+// Windows runs a status line through Git Bash or PowerShell; this form works in both
+const command = () => (process.platform === 'win32' ? `node "${bin.replace(/\\/g, '/')}" statusline` : `"${node}" "${bin}" statusline`);
 const ours = (s) => Boolean(s?.command?.includes('limitrelay') && s.command.endsWith(' statusline'));
 
 function settings(file = settingsFile()) {
@@ -22,10 +25,10 @@ function settings(file = settingsFile()) {
 /** Opt-in: makes Claude Code hand us its limits. An existing status line keeps showing. */
 export function setupClaude() {
   const s = settings();
-  if (ours(s.statusLine)) return 'Claude status line: already set up.';
+  if (s.statusLine?.command === command()) return 'Claude status line: already set up.';
   if (existsSync(settingsFile())) copyFileSync(settingsFile(), `${settingsFile()}.before-limitrelay`);
-  writeJson(previousFile(), { statusLine: s.statusLine ?? null });
-  s.statusLine = { type: 'command', command: `"${node}" "${bin}" statusline` };
+  if (!ours(s.statusLine)) writeJson(previousFile(), { statusLine: s.statusLine ?? null });
+  s.statusLine = { type: 'command', command: command() };
   writeJson(settingsFile(), s);
   return 'Claude status line: set up; limits update with each reply.';
 }
@@ -52,7 +55,7 @@ function setupAgy() {
   if (s.statusLine?.command?.includes('limitrelay') && s.statusLine.command.endsWith(' statusline agy')) return 'Antigravity status line: already set up.';
   if (existsSync(agyFile())) copyFileSync(agyFile(), `${agyFile()}.before-limitrelay`);
   writeJson(path.join(stateDir(), 'previous-agy-statusline.json'), { statusLine: s.statusLine ?? null });
-  s.statusLine = { type: 'command', command: `"${node}" "${bin}" statusline agy`, stack_with_default: true };
+  s.statusLine = { type: 'command', command: `${command()} agy`, stack_with_default: true };
   writeJson(agyFile(), s);
   return 'Antigravity status line: set up.';
 }
@@ -72,10 +75,21 @@ const START = '# >>> limitrelay >>>';
 const END = '# <<< limitrelay <<<';
 const BLOCK = new RegExp(`\\n?${START}[\\s\\S]*?${END}\\n?`);
 
-function profiles() {
+const powershell = (exe, script) => spawnSync(exe, ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8', timeout: 15000, windowsHide: true }).stdout?.trim() || null;
+
+/** A new Windows refuses to load profile scripts; says how to allow your own, or null when they already load. */
+export function profileBlocked() {
+  if (process.platform !== 'win32') return null;
+  const exe = which('powershell') ?? which('pwsh');
+  return exe && /^(restricted|allsigned)$/i.test(powershell(exe, 'Get-ExecutionPolicy') ?? '') ? 'Set-ExecutionPolicy -Scope CurrentUser RemoteSigned' : null;
+}
+
+export function profiles() {
   if (process.platform === 'win32') {
-    const docs = path.join(home(), 'Documents');
-    return ['PowerShell', 'WindowsPowerShell'].map((d) => ({ file: path.join(docs, d, 'Microsoft.PowerShell_profile.ps1'), powershell: true }));
+    // ask each PowerShell where its profile is: OneDrive often moves Documents
+    const asked = ['pwsh', 'powershell'].map((n) => which(n) && powershell(which(n), '$PROFILE.CurrentUserCurrentHost')).filter(Boolean);
+    const files = asked.length ? asked : ['PowerShell', 'WindowsPowerShell'].map((d) => path.join(home(), 'Documents', d, 'Microsoft.PowerShell_profile.ps1'));
+    return [...new Set(files)].map((file) => ({ file, powershell: true }));
   }
   const zsh = path.join(process.env.ZDOTDIR || home(), '.zshrc');
   const bash = path.join(home(), '.bashrc');
@@ -103,7 +117,12 @@ export function setupShell() {
     writeFileSync(file, `${old.replace(BLOCK, '\n').replace(/\n+$/, '')}\n\n${block}\n`.replace(/^\n+/, ''));
     done.push(file);
   }
-  return done.length ? `Terminal panel: on for ${found.join(', ')} (${done.join(', ')}). Open a new terminal tab.` : 'Terminal panel: no shell profile found; use `limitrelay run <tool>`.';
+  if (!done.length) return 'Terminal panel: no shell profile found; use `limitrelay run <tool>`.';
+  if (process.platform !== 'win32') return `Terminal panel: on for ${found.join(', ')} (${done.join(', ')}). Open a new terminal tab.`;
+  const blocked = profileBlocked();
+  return [`Terminal: ${found.join(', ')} now show your limits as they start (${done.join(', ')}).`,
+    'On Windows there is no live panel under the CLI yet. Claude Code shows your limits in its status line; for the others keep `limitrelay watch` open.',
+    blocked ? `ONE STEP LEFT: PowerShell is blocking profile scripts. Run:  ${blocked}` : 'Open a new PowerShell window.'].join('\n');
 }
 
 function uninstallShell() {

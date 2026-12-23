@@ -5,12 +5,13 @@ import { createInterface } from 'node:readline/promises';
 import path from 'node:path';
 import * as accounts from '../src/accounts.js';
 import { card } from '../src/card.js';
-import { config, current, openUrl, readJson, stateDir, SUPPORT, writeJson } from '../src/core.js';
+import { config, openUrl, readJson, stateDir, SUPPORT, writeJson } from '../src/core.js';
 import { prompt, transcript, writeHandoff } from '../src/handoff.js';
 import { providers, readAll, readNow } from '../src/index.js';
 import { perModel } from '../src/models.js';
 import * as manage from '../src/manage.js';
-import { bar, modelTable, name, table, when } from '../src/render.js';
+import { bar, modelTable, name, statusText, table } from '../src/render.js';
+import { available, check, checkBehind } from '../src/updates.js';
 import { about, goodbye, support, VERSION, welcome } from '../src/ui.js';
 import { installed, next, request, spare, supervise, TOOLS, toolFor } from '../src/run.js';
 import { previous, previousAgy, setup, uninstall } from '../src/setup.js';
@@ -40,6 +41,7 @@ const HELP = `limitrelay: your AI coding limits in one place, and your work move
   limitrelay config list|get|set|unset|reset                      every setting
   limitrelay handoffs [show|remove <n>|clear]                     what was passed on
   limitrelay doctor              check your setup            limitrelay update [--check]
+  limitrelay config set updates notify|auto|off                how you hear about new versions
   limitrelay support | suggest   help us, ask for a feature  limitrelay about | version
   limitrelay completion zsh|bash|powershell
   limitrelay --probe             read Claude now (sends one tiny Haiku request)`;
@@ -70,8 +72,7 @@ async function statusline(kind) {
   providers.claude.record(providers.claude.fromStatusLine(input), 'status line');
   if (previous()?.command) return passOn(previous(), text);
   const row = providers.claude.read().find((r) => r.account === accounts.current('claude'));
-  const part = (tag, w, date) => (current(w) ? `${tag} ${Math.round(current(w).pct)}% ↻ ${when(current(w).resets, date) || '–'}` : '');
-  console.log(['Claude', part('5h', row?.windows.five_hour), part('week', row?.windows.seven_day, true)].filter(Boolean).join('  '));
+  console.log(statusText('Claude', row?.windows));
 }
 
 /** What Ctrl+] offers under a running CLI. */
@@ -151,10 +152,12 @@ async function main(args) {
     if (flags.has('--open')) openUrl(command === 'suggest' ? SUPPORT.ideas : SUPPORT.repo);
     return;
   }
+  if (command === 'update-check') return check();
   if (command === 'refresh') return void (await readAll());
   if (command === 'panel-info') {
     const { warn, crit } = config();
-    return console.log(JSON.stringify({ warn, crit, targets: installed().map((t) => ({ id: t, name: TOOLS[t].name })) }));
+    checkBehind();
+    return console.log(JSON.stringify({ warn, crit, update: available(), targets: installed().map((t) => ({ id: t, name: TOOLS[t].name })) }));
   }
 
   if (command === 'settings') {
@@ -212,6 +215,7 @@ async function main(args) {
     writeFileSync(hello, '');
     console.log(`${welcome()}\n  Turn on the panel with: limitrelay setup\n`);
   }
+  if (!flags.has('--json')) checkBehind();
   const rows = await readAll();
   console.log(flags.has('--json') ? JSON.stringify(rows, null, 2) : table(rows));
 }
@@ -220,6 +224,7 @@ async function main(args) {
 async function panel(args) {
   const get = (k) => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
   const tool = toolFor(get('tool') || '') ?? '';
+  checkBehind();
   const rows = readNow();
   const keys = menu(rows, tool);
   console.log(JSON.stringify({ lines: bar(rows, tool, Number(get('cols')) || 100, keys), keys }));
