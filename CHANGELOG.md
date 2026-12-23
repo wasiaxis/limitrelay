@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0
+
+- Separate caps for the 5-hour (97%) and weekly (98%) windows, replacing the single 95% cap
+- `limitrelay settings`: change everything from a menu
+- Install guide by operating system, on the README and on every release
+- Installers and updaters no longer depend on the GitHub API
+
 ## 0.3.0
 
 - Licence changed from MIT to Apache 2.0. Earlier releases remain MIT
