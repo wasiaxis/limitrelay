@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0
+
+- Licence changed from MIT to Apache 2.0. Earlier releases remain MIT
+- Branding rules (`TRADEMARKS.md`) and `NOTICE`
+- Contributor guide, maintainer guide and one-command release
+
 ## 0.2.1
 
 - One-line installers for macOS, Linux and Windows, with checksum verification

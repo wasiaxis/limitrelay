@@ -52,7 +52,7 @@ irm https://raw.githubusercontent.com/wasiaxis/limitrelay/main/install.ps1 | iex
 | dnf | Fedora, RHEL | download the `.rpm`, then `sudo dnf install ./limitrelay-*.noarch.rpm` |
 | npm | all | `git clone https://github.com/wasiaxis/limitrelay.git && cd limitrelay && npm install -g .` |
 
-`ARCHIVE` is `https://github.com/wasiaxis/limitrelay/archive/refs/tags/v0.2.1.tar.gz`. With npm, keep the cloned folder: the command runs from it.
+`ARCHIVE` is `https://github.com/wasiaxis/limitrelay/archive/refs/tags/v0.3.0.tar.gz`. With npm, keep the cloned folder: the command runs from it.
 
 Then:
 
