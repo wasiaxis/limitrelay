@@ -9,7 +9,6 @@
 - `limitrelay report`: your last seven days, with long account names lined up
 - A word of warning when you start an AI that is nearly used up
 - `webhook` setting: be told on your phone or chat when a limit resets (off by default)
-- Native status lines: in Codex (choose **LimitRelay limits** in `/statusline`) and in OpenCode (home screen and sidebar); `limitrelay setup codex` or `setup opencode`
 - Fish shell completion
 - `limitrelay tools`, and **more AIs** in the panel: supported and popular CLIs; install, hide, show, reorder or add your own
 - `limitrelay setup` offers to install the AI tools you do not have

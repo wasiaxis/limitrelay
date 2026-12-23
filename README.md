@@ -89,7 +89,7 @@ sudo dnf install ./limitrelay-*.noarch.rpm
 | bun | `bun add -g ARCHIVE` |
 | npm | `git clone https://github.com/wasiaxis/limitrelay.git && cd limitrelay && npm install -g .` |
 
-`ARCHIVE` is `https://github.com/wasiaxis/limitrelay/archive/refs/tags/v0.5.0.tar.gz`. With npm, keep the cloned folder: the command runs from it.
+`ARCHIVE` is `https://github.com/wasiaxis/limitrelay/archive/refs/tags/v0.6.0.tar.gz`. With npm, keep the cloned folder: the command runs from it.
 
 ### Then, on every system
 
