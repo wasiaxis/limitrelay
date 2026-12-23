@@ -13,9 +13,13 @@ About five minutes from install to your first switch.
 ## 2. Install
 
 ```bash
-npm install -g github:wasiaxis/limitrelay
+git clone https://github.com/wasiaxis/limitrelay.git
+cd limitrelay
+npm install -g .
 limitrelay --help
 ```
+
+Keep the cloned folder, as the command runs from it. To update, run `git pull` inside it.
 
 ## 3. Set up
 

@@ -28,9 +28,13 @@ LimitRelay shows 5-hour and weekly usage for Claude Code, Codex and Antigravity 
 Requirements: Node.js 18+, at least one supported CLI, and Python 3 for the terminal panel (macOS and Linux).
 
 ```bash
-npm install -g github:wasiaxis/limitrelay
+git clone https://github.com/wasiaxis/limitrelay.git
+cd limitrelay
+npm install -g .
 limitrelay setup        # undo at any time: limitrelay uninstall
 ```
+
+Keep the cloned folder: the command runs from it. To update, run `git pull` there.
 
 Open a new terminal tab and start `claude`, `codex`, `agy`, `opencode` or `gemini` as usual.
 The [getting started guide](docs/getting-started.md) walks through it step by step.

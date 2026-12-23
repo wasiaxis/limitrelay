@@ -19,7 +19,7 @@
 ```bash
 limitrelay uninstall
 claude plugin uninstall limitrelay@limitrelay   # if you installed the plugin
-npm uninstall -g limitrelay
+npm uninstall -g limitrelay                     # then delete the cloned folder
 rm -rf ~/.limitrelay                            # also deletes extra account logins
 ```
 
