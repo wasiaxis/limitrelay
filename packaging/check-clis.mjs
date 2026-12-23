@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 const { TOOLS } = await import('../src/run.js');
 const WATCH = Object.fromEntries(JSON.parse(readFileSync(new URL('../src/catalog.json', import.meta.url), 'utf8')).tools.map((t) => [t.id, t]));
 const get = async (url) => {
-  const res = await fetch(url, { headers: { 'User-Agent': 'limitrelay-check', ...(process.env.GH_TOKEN && url.includes('api.github.com') ? { authorization: `Bearer ${process.env.GH_TOKEN}` } : {}) }, signal: AbortSignal.timeout(20000) });
+  const res = await fetch(url, { headers: { 'User-Agent': 'limitrelay-check', ...(process.env.GH_TOKEN && url.startsWith('https://api.github.com/') ? { authorization: `Bearer ${process.env.GH_TOKEN}` } : {}) }, signal: AbortSignal.timeout(20000) });
   return res.ok ? res.json() : null;
 };
 const problems = [];

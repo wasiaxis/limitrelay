@@ -180,7 +180,7 @@ export function box(rows, tool, cols, keys, height) {
   const facts = warn || summary(rows).join('   ·   ') || 'Waiting for the first reading…';
   const note = v ? `⬆ ${v} is out: limitrelay update   ${facts}` : facts;
   const tight = (t) => t.slice(0, Math.max(inner, 0));
-  const chips = fit([piece('Ctrl+] then', ansi('1;36', 'Ctrl+] then')), ...['r', 'a', 'b', 'c', 'd', 'm', '1', '2', '3', '4', '5', '6', '7', '8', '9', '?'].flatMap((x) => keys.filter((k) => k.key === x)).map((k) => chip(k.key, k.label.replace(/^move to /, 'move to ')))], inner + 1, piece(' '));
+  const chips = fit([piece('Ctrl+] then', ansi('1;36', 'Ctrl+] then')), ...['r', 'a', 'b', 'c', 'd', 'm', '1', '2', '3', '4', '5', '6', '7', '8', '9', '?'].flatMap((x) => keys.filter((k) => k.key === x)).map((k) => chip(k.key, k.label))], inner + 1, piece(' '));
   const body = height - 2;
   const list = shown.slice(0, Math.max(body - 2, 0)).map(line);
   while (list.length < body - 2) list.push(piece(''));

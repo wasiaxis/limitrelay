@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 const file = new URL('../src/catalog.json', import.meta.url);
 const data = JSON.parse(readFileSync(file, 'utf8'));
 const get = async (url) => {
-  const res = await fetch(url, { headers: { 'User-Agent': 'limitrelay-check', ...(process.env.GH_TOKEN && url.includes('api.github.com') ? { authorization: `Bearer ${process.env.GH_TOKEN}` } : {}) }, signal: AbortSignal.timeout(20000) });
+  const res = await fetch(url, { headers: { 'User-Agent': 'limitrelay-check', ...(process.env.GH_TOKEN && url.startsWith('https://api.github.com/') ? { authorization: `Bearer ${process.env.GH_TOKEN}` } : {}) }, signal: AbortSignal.timeout(20000) });
   return res.ok ? res.json() : null;
 };
 for (const t of data.tools) {
