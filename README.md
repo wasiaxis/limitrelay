@@ -30,6 +30,13 @@ Pick your system. **Not sure what to choose? Use the first option under your sys
 
 LimitRelay runs on [Node.js](https://nodejs.org) 18 or newer. Homebrew, Scoop, apt and dnf install it for you; for the other ways, install it first (the **LTS** button on nodejs.org).
 
+### Any system, with npm
+
+```bash
+npm install -g limitrelay
+```
+Then run `limitrelay setup`.
+
 ### macOS
 
 Open **Terminal** and paste one of these.

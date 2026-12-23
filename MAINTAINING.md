@@ -39,3 +39,7 @@ Patch for fixes, minor for features, major for a change that breaks commands or 
 
 ## People
 Invite maintainers from the organization's **People** page and list them in `.github/CODEOWNERS`.
+
+## npm
+
+`release.yml` publishes each tag to npm by trusted publishing, with no token stored anywhere. It is set up once on npmjs.com: package `limitrelay` → Settings → Trusted Publisher → GitHub Actions, organization `wasiaxis`, repository `limitrelay`, workflow `release.yml`. If the `npm` job fails, run `npm publish` by hand from the tagged commit.
