@@ -13,6 +13,14 @@
 - Desktop alerts at your warning and critical levels
 - Four colour themes, including a colour-blind safe one
 
+## The widget (`limitrelay widget`)
+- Every limit by the clock, in the menu bar, taskbar or tray, with a choice of layouts and colours
+- A clock and a month calendar
+- A warning when a weekly or monthly limit will not last at your pace, with a mark for an even pace
+- A focus timer and breaks that ring, with pause, +5 minutes and stop
+- A short task list; hand a task to the AI with the most room
+- A note when a high limit starts again
+
 ## Keep working
 - Relay a conversation to another AI
 - Continue the same conversation on a second account

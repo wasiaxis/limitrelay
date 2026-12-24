@@ -16,6 +16,7 @@ LimitRelay has no server and sends no telemetry. Data leaves only when:
 
 - you relay, and the next AI reads the handoff file
 - you use `--probe`, which sends one small request to Claude
+- you update a copy from a setup file or a `.run` installer: the new installer and its checksums are downloaded from GitHub
 - every hour while in use, and when the widget starts, LimitRelay asks GitHub whether there is a newer release (turn off: `limitrelay config set updates off`), and when you run `limitrelay update`
 - you run `limitrelay trending --fresh`, `tools install` or `tools update`, which talk to npm, GitHub or that tool's own updater
 - Copilot CLI is installed: `gh` asks GitHub for your Copilot allowance (`limitrelay tools hide copilot` stops this)

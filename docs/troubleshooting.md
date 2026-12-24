@@ -13,8 +13,13 @@
 | A second account shows the first one | Sign out in the browser, then run `limitrelay account add` again. |
 | Per-model figures are empty for Codex | Newer Codex versions keep history in their own database. |
 | You want the plain CLI once | `command codex` |
+| A timer ends without a sound | Check the volume, and that `"sound"` is not `false` in the configuration. On Linux one of `paplay`, `pw-play` or `canberra-gtk-play` is needed. |
+| No desktop note on macOS | System Settings, Notifications: allow **Script Editor**. |
+| Windows warns about the setup file | It is not code signed yet: **More info**, then **Run anyway**. You can check it against `SHA256SUMS`. |
 
 ## Removing LimitRelay
+
+Installed from a setup file: on Windows use Settings, Apps; on Linux run the `.run` file again with `--uninstall`. Otherwise:
 
 ```bash
 limitrelay uninstall

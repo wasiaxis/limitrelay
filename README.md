@@ -4,6 +4,8 @@
 
 LimitRelay shows 5-hour and weekly usage for Claude Code, Codex and Antigravity in one place, keeps that view on screen inside your terminal CLIs, and hands your conversation to another account or another AI with one key.
 
+**♥ [Sponsor LimitRelay](SPONSORS.md)** to keep it free and working on every system · bank transfer, any amount
+
 > **Status: early release.** Developed and tried mostly on macOS. See [what has and has not been verified](#project-status).
 
 ```
@@ -24,6 +26,7 @@ LimitRelay shows 5-hour and weekly usage for Claude Code, Codex and Antigravity 
 - **Multiple accounts.** Add a second Claude or Codex login and continue the same conversation on it.
 - **Automatic switching** (opt-in) when a limit reaches the cap you choose.
 - **Forecast and alerts.** "Full around 3:40pm at this pace", plus desktop notifications.
+- **A widget by the clock.** Your limits in the menu bar, taskbar or tray, with a clock and calendar, a focus timer with an alarm, a task list and alerts for when a limit is back.
 - **Local only.** No server, no telemetry, no npm dependencies.
 
 ## Install
@@ -64,6 +67,8 @@ Open **PowerShell** and paste one of these.
 irm https://raw.githubusercontent.com/wasiaxis/limitrelay/main/install.ps1 | iex
 ```
 
+**Setup file** (Node.js inside): download `LimitRelay-Setup-x64.exe` from the [latest release](https://github.com/wasiaxis/limitrelay/releases/latest) and run it. It is not code signed yet, so Windows may warn: **More info**, then **Run anyway**.
+
 **Scoop**
 ```powershell
 scoop bucket add wasiaxis https://github.com/wasiaxis/scoop-bucket
@@ -75,6 +80,11 @@ scoop install limitrelay
 **Installer** (any distribution)
 ```bash
 curl -fsSL https://raw.githubusercontent.com/wasiaxis/limitrelay/main/install.sh | bash
+```
+
+**Setup file** (Node.js inside): download `limitrelay-linux-x64.run` (`arm64` for ARM computers) from the [latest release](https://github.com/wasiaxis/limitrelay/releases/latest), then
+```bash
+sh limitrelay-linux-x64.run
 ```
 
 **Debian, Ubuntu, Mint:** download the `.deb` from the [latest release](https://github.com/wasiaxis/limitrelay/releases/latest), then
@@ -205,6 +215,12 @@ Use it within your providers' terms, especially with several accounts.
 ## Contributing
 
 Pull requests are welcome, and testing on your operating system helps as much as code. Start with [CONTRIBUTING.md](CONTRIBUTING.md) or a [good first issue](https://github.com/wasiaxis/limitrelay/labels/good%20first%20issue).
+
+## Code signing and privacy
+
+Release files are not code signed yet: see the [code signing policy](CODE_SIGNING.md). LimitRelay has no server and sends no telemetry; [what leaves your computer](SECURITY.md#what-leaves-your-computer) is listed in full.
+
+**Remove it:** `limitrelay uninstall`, then remove it the way you installed it (Windows setup: Settings, Apps; Linux `.run`: run it with `--uninstall`).
 
 ## Licence
 

@@ -7,7 +7,10 @@ permissions:
   contents: write
   actions: write
 jobs:
+  installers:
+    uses: ./.github/workflows/installers.yml
   release:
+    needs: installers
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -19,6 +22,13 @@ jobs:
           LIMITRELAY_NO_NOTIFY: '1'
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq rpm zip
       - run: packaging/build.sh
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: installer-*
+          path: dist
+          merge-multiple: true
+      - name: checksums, with the installers in them
+        run: cd dist && rm SHA256SUMS && sha256sum -- * > ../build/SHA256SUMS && mv ../build/SHA256SUMS .
       - name: release notes
         run: |
           v="${GITHUB_REF_NAME#v}"

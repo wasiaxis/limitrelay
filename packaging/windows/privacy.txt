@@ -1,0 +1,7 @@
+LimitRelay has no server and sends no telemetry. It keeps its files in your user folder.
+
+It does use the network for a few things, for example asking GitHub every hour whether there is a newer version (turn off: limitrelay config set updates off) and reading the public status pages of AI providers (turn off: limitrelay config set status off).
+
+The full list: https://github.com/wasiaxis/limitrelay/blob/main/SECURITY.md
+
+The installer adds LimitRelay to your user PATH, and its copy of Node.js only if you have none. Uninstall from Windows Settings, Apps; your settings are kept.

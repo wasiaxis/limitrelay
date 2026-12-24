@@ -257,6 +257,8 @@ const MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', '
 const CLOCK_HIGH = 72;
 // the focus timer, as last read
 let running = null;
+const secondsLeft = (f) => Math.max(0, f.paused ? f.left : f.until - Date.now() / 1000);
+let counting = null; // the figure on the timer bar
 const leftWords = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 /** The time as the system writes it, so a 24-hour Mac gets 24 hours. */
 const timeNow = () => {
@@ -291,11 +293,6 @@ const clockPicture = (width) => picture(width, CLOCK_HIGH, () => {
   write(digit, 82, 28, digits(27, 0.35), P.ink);
   if (half) write(half, 86 + widthOf(digit, digits(27, 0.35)), 33, font(12, 0.3), P.soft);
   write(fit(`${DAY[d.getDay()]}, ${d.getDate()} ${MONTH[d.getMonth()]}`, font(13, 0.3), width - 112), 82, 12, font(12.5, 0.3), rgb(...ACCENT));
-  const left = running ? running.until - Date.now() / 1000 : 0;
-  if (left > 0) {
-    writeRight(leftWords(left), width - 40, 37, digits(15, 0.4), rgb(...ACCENT));
-    writeRight(running.mode === 'break' ? 'break' : 'focus', width - 40, 24, font(10), P.faint);
-  }
   writeRight('›', width - 22, 26, font(20, 0.2), P.faint);
 });
 
@@ -345,7 +342,9 @@ const calendarPage = {
 };
 
 const focusPage = { title: 'Focus timer', single: true, rows: (v) => (v.focus
-  ? [{ title: `${v.focus.mode === 'break' ? 'Break' : 'Focus'} running: ends in ${leftWords(Math.max(0, v.focus.until - Date.now() / 1000))}`, plain: true },
+  ? [{ title: `${v.focus.mode === 'break' ? 'Break' : 'Focus'} ${v.focus.paused ? 'paused' : 'running'}: ${leftWords(secondsLeft(v.focus))} left`, plain: true },
+    { title: v.focus.paused ? 'Resume' : 'Pause', icon: v.focus.paused ? 'play.circle' : 'pause.circle', run: ['doing', `focus ${v.focus.paused ? 'resume' : 'pause'}`] },
+    { title: 'Add 5 minutes', icon: 'plus.circle', run: ['doing', 'focus add 5'] },
     { title: 'Stop the timer', icon: 'stop.circle', run: ['doing', 'focus stop'] }]
   : [{ title: 'Focus for 25 minutes', sub: 'then a 5 minute break', icon: 'timer', run: ['doing', 'focus focus 25'] },
     { title: 'Focus for 50 minutes', icon: 'timer', run: ['doing', 'focus focus 50'] },
@@ -559,6 +558,22 @@ function build(v, tallest, page, wideAs, tight = 0) {
       put(box, 8, top + 4, width - 16, CLOCK_HIGH - 8);
       targets.push({ box, x: 8, at: top + 4, w: width - 16, h: CLOCK_HIGH - 8, framed: false, fill: rgb(0, 0, 0, 0), hover: rgb(...ACCENT, 0.16), run: ['page', calendarPage], key: 'd' });
       top += CLOCK_HIGH;
+    }
+    counting = null;
+    if (mine.tools !== 'hidden' && v.focus) {
+      // the running timer, with its controls
+      const f = v.focus;
+      put(edged(tile(P.tile, 8)), 8, top, width - 16, 40);
+      text(f.paused ? 'Paused' : f.mode === 'break' ? 'Break' : 'Focus', font(12, 0.3), P.soft, 20, top + 12, 52);
+      counting = text(leftWords(secondsLeft(f)), digits(19, 0.4), rgb(...ACCENT), 74, top + 7, 70);
+      [[f.paused ? 'Resume' : 'Pause', `focus ${f.paused ? 'resume' : 'pause'}`], ['+5 min', 'focus add 5'], ['Stop', 'focus stop']].forEach(([words, command], n) => {
+        const x = width - 16 - (3 - n) * 62;
+        const box = edged(tile(P.tile, 7));
+        put(box, x, top + 7, 58, 26);
+        text(words, font(11.5, 0.3), P.ink, x + (58 - widthOf(words, font(11.5, 0.3))) / 2 - 2, top + 12, 56);
+        targets.push({ box, x, at: top + 7, w: 58, h: 26, framed: true, fill: P.tile, hover: rgb(...ACCENT, 0.24), run: ['doing', command] });
+      });
+      top += 46;
     }
     if (mine.tools !== 'hidden') {
       const open = (v.tasks || []).filter((t) => !t.done).length;
@@ -1270,6 +1285,7 @@ function run(argv) {
           // at once when a choice or a reading changes; every few seconds while open
           if (changed() !== stamp || figures() !== seen || (panel && ticks % 5 === 0)) refresh();
           if (panel && clock && !pages.length) clock.view.image = clockPicture(clock.width);
+          if (panel && counting && running && !pages.length) counting.stringValue = leftWords(secondsLeft(running));
           if (running && Date.now() / 1000 > running.until) { running = null; refresh(); }
         },
       },

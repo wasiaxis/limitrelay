@@ -5,6 +5,7 @@ The easiest way is the menu: run `limitrelay settings`. Settings can also be cha
 | Key | Default | Meaning |
 |-----|---------|---------|
 | `theme` | `default` | `default`, `mono`, `colorblind` or `neon` (terminal only; Claude Code uses its own theme) |
+| `sound` | `true` | Ring when a focus timer, a break or a reset alert is due |
 | `offer` | `50` | The widget offers to switch once the account in use is this percent used; `always` or `never` |
 | `warn` | `70` | Warning threshold, percent |
 | `crit` | `90` | Critical threshold, percent |

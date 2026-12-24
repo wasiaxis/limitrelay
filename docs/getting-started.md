@@ -6,7 +6,7 @@ About five minutes from install to your first switch.
 
 | Need | Check |
 |------|-------|
-| Node.js 18 or newer | `node --version` |
+| Node.js 18 or newer (the Windows setup file and the Linux `.run` bring their own) | `node --version` |
 | Python 3 (terminal panel, macOS and Linux) | `python3 --version` |
 | At least one AI CLI, signed in (`limitrelay setup` can install them) | `claude`, `codex`, `agy`, `opencode`, `copilot`, `cursor-agent` or `qwen` |
 
@@ -46,6 +46,15 @@ limitrelay
 ```
 
 Claude Code reports its limits after its first reply. To read them straight away, `limitrelay --probe` sends one very small request.
+
+## The widget
+
+```bash
+limitrelay widget          # show it
+limitrelay widget login    # and at every sign-in
+```
+
+Click it for your limits, the clock and calendar, **Focus**, **Tasks** and **Alerts**. Choose the look under **Style**.
 
 ## 5. Work with the panel
 
