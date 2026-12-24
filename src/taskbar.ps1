@@ -989,7 +989,7 @@ function New-Main($tallest, $tight, $cap) {
     $green = Paint 52 199 120
     $soft = Paint 52 199 120 0.16
     $ready = Box (Row @('*', 'auto') @((Text "$([char]0x2B06)  LimitRelay $($v.update) is ready" 12 $green 'SemiBold'), (Text 'Update now' 11.5 $script:C.ink 'SemiBold'))) $soft 10
-    $ready.Padding = Thick 12 7 12 7; $ready.Margin = Thick 0 0 0 6
+    $ready.Padding = Thick 12 7 12 7; $ready.Margin = Thick 8 0 8 6
     [void]$page.Children.Add((Target $ready @('terminal', 'update') 'u' $script:C.edge))
   }
 
