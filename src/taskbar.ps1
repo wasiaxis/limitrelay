@@ -617,9 +617,10 @@ function Get-Calendar {
 function Get-Focus {
   $f = $script:v.focus
   $rows = if ($f) {
-    $left = [Math]::Max(0, $f.until - [DateTimeOffset]::UtcNow.ToUnixTimeSeconds())
     $name = if ($f.mode -eq 'break') { 'Break' } else { 'Focus' }
-    @(@{ title = "$name running: ends in $([Math]::Floor($left / 60)) min"; plain = $true }
+    @(@{ title = "$name $(if ($f.paused) { 'paused' } else { 'running' }): $(Say-Left $f) left"; plain = $true }
+      @{ title = $(if ($f.paused) { 'Resume' } else { 'Pause' }); icon = 'clock'; run = @('doing', $(if ($f.paused) { 'focus resume' } else { 'focus pause' })) }
+      @{ title = 'Add 5 minutes'; icon = 'clock'; run = @('doing', 'focus add 5') }
       @{ title = 'Stop the timer'; icon = 'back'; run = @('doing', 'focus stop') })
   } else {
     @(@{ title = 'Focus for 25 minutes'; sub = 'then a 5 minute break'; icon = 'clock'; run = @('doing', 'focus focus 25') }
@@ -654,6 +655,28 @@ function Get-Reminders {
     @(@{ title = 'Pick one for a note when it starts again'; plain = $true }) + @($all | ForEach-Object { @{ title = $(if ($_.on) { "$([char]0x2713)  $($_.title)" } else { $_.title }); sub = $_.sub; icon = 'clock'; run = @('doing', "remind `"$($_.key)`"") } })
   } else { @(@{ title = 'Every limit has room right now'; plain = $true }) }
   @{ title = 'Tell me when it is back'; single = $true; rows = @($rows) }
+}
+
+function Get-Left($f) { if ($f.paused) { $f.left } else { [Math]::Max(0, $f.until - [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) } }
+
+function Say-Left($f) { $s = [int][Math]::Floor((Get-Left $f)); '{0}:{1:00}' -f [int][Math]::Floor($s / 60), ($s % 60) }
+
+# the running timer, with its controls
+function New-Timer {
+  $f = $script:v.focus
+  $name = Text $(if ($f.paused) { 'Paused' } elseif ($f.mode -eq 'break') { 'Break' } else { 'Focus' }) 12 $script:C.soft
+  $name.Margin = Thick 12 0 8 0
+  $script:counting = Text (Say-Left $f) 19 (Tint $script:accent) 'SemiBold'
+  $buttons = Even 3
+  $buttons.Width = 186
+  foreach ($one in @(@($(if ($f.paused) { 'Resume' } else { 'Pause' }), $(if ($f.paused) { 'focus resume' } else { 'focus pause' })), @('+5 min', 'focus add 5'), @('Stop', 'focus stop'))) {
+    $b = Box (Text $one[0] 11.5 $script:C.ink 'SemiBold' 'Center') $script:C.tile 7
+    $b.Height = 26; $b.Margin = Thick 2 0 2 0
+    [void]$buttons.Children.Add((Target $b @('doing', $one[1]) $null $script:C.edge))
+  }
+  $line = Box (Row @('auto', '*', 'auto') @($name, $script:counting, $buttons)) $script:C.tile 8
+  $line.Height = 40; $line.Margin = Thick 8 0 8 6
+  $line
 }
 
 function New-Tools($width) {
@@ -920,7 +943,7 @@ function New-Main($tallest, $tight, $cap) {
   $half = if ($layout -eq 'rings') { 128 } else { 84 }
   $longest = if ($tabs.Count) { ($tabs | ForEach-Object { @($lists[$_]).Count } | Measure-Object -Maximum).Maximum } else { 0 }
   $clockShown = -not ($v -and $v.look.clock -eq 'hidden')
-  $shortRoom = $tallest - 260 - $(if ($clockShown) { 88 } else { 0 }) - $(if ($v -and $v.look.tools -ne 'hidden') { 34 } else { 0 }) - $(if ($tabs.Count) { 102 + $longest * $rowHigh } else { 0 })
+  $shortRoom = $tallest - 260 - $(if ($clockShown) { 88 } else { 0 }) - $(if ($v -and $v.look.tools -ne 'hidden') { 34 } else { 0 }) - $(if ($v -and $v.focus) { 46 } else { 0 }) - $(if ($tabs.Count) { 102 + $longest * $rowHigh } else { 0 })
   $across = 2 # the cards scroll when they do not fit, so the layout chosen stays
   $columns = if ($halves) { 1 } elseif ($layout -eq 'wide') { [Math]::Min($(if ($every.Count -gt 6) { 3 } else { 2 }), [Math]::Max(1, $every.Count)) } else { 1 }
   $width = if ($halves) { 16 + 162 * $across } else { 340 * $columns }
@@ -939,7 +962,11 @@ function New-Main($tallest, $tight, $cap) {
   $top.Height = 62
   $script:clock = $null
   if ($clockShown) { [void]$page.Children.Add((New-Clock)) }
-  if ($v -and $v.look.tools -ne 'hidden') { [void]$page.Children.Add((New-Tools $width)) }
+  $script:counting = $null
+  if ($v -and $v.look.tools -ne 'hidden') {
+    if ($v.focus) { [void]$page.Children.Add((New-Timer)) }
+    [void]$page.Children.Add((New-Tools $width))
+  }
   [void]$page.Children.Add($top)
 
   if ($tabs.Count -gt 1) { [void]$page.Children.Add((New-Switcher $tabs $shownTab)) }
@@ -1621,6 +1648,7 @@ $watch.Interval = [TimeSpan]::FromSeconds(1)
 $watch.Add_Tick({
   $script:ticks++
   if ($script:panel.IsVisible) { Update-Clock }
+  if ($script:panel.IsVisible -and $script:counting -and $script:v.focus) { $script:counting.Text = Say-Left $script:v.focus }
   Receive-Who
   $now = Get-Stamp
   # at once when a choice or a reading changes; every few seconds while open, and every half minute

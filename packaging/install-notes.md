@@ -2,9 +2,10 @@
 
 | Your system | Easiest way | Also |
 |-------------|-------------|------|
+| **Windows** | download `LimitRelay-Setup-x64.exe` and run it | `irm https://raw.githubusercontent.com/wasiaxis/limitrelay/main/install.ps1 \| iex` · Scoop |
+| **Linux, any** | download `limitrelay-linux-x64.run` (or `arm64`), then `sh limitrelay-linux-x64.run` | the macOS installer command |
+| **Ubuntu, Debian** | download `limitrelay_VERSION_all.deb`, then `sudo apt install ./limitrelay_VERSION_all.deb` | |
+| **Fedora, RHEL** | download `limitrelay-VERSION.noarch.rpm`, then `sudo dnf install ./limitrelay-VERSION.noarch.rpm` | |
 | **macOS** | `curl -fsSL https://raw.githubusercontent.com/wasiaxis/limitrelay/main/install.sh \| bash` | `brew tap wasiaxis/tap && brew trust wasiaxis/tap && brew install limitrelay` |
-| **Windows** | `irm https://raw.githubusercontent.com/wasiaxis/limitrelay/main/install.ps1 \| iex` | Scoop: see the README |
-| **Ubuntu, Debian** | download `limitrelay_VERSION_all.deb`, then `sudo apt install ./limitrelay_VERSION_all.deb` | the macOS installer command |
-| **Fedora, RHEL** | download `limitrelay-VERSION.noarch.rpm`, then `sudo dnf install ./limitrelay-VERSION.noarch.rpm` | the macOS installer command |
 
-Then run `limitrelay setup`. Node.js 18 or newer is needed. `.tar.gz` and `.zip` are for manual installs; `SHA256SUMS` verifies downloads. Full guide: [README](https://github.com/wasiaxis/limitrelay#install).
+Then run `limitrelay setup`. The Windows setup and the `.run` installers bring their own Node.js; the other ways need Node.js 18 or newer. The Windows setup is not code signed yet, so Windows may warn: choose **More info**, then **Run anyway**. `SHA256SUMS` verifies downloads. Full guide: [README](https://github.com/wasiaxis/limitrelay#install).

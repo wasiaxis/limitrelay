@@ -432,6 +432,15 @@ export function updater() {
   const raw = 'https://raw.githubusercontent.com/wasiaxis/limitrelay/main';
   if (at.endsWith('/.local/share/limitrelay/current')) return ['bash', ['-c', `curl -fsSL ${raw}/install.sh | bash`]];
   if (/\/AppData\/Local\/limitrelay\/current$/i.test(at)) return ['powershell', ['-NoProfile', '-Command', `irm ${raw}/install.ps1 | iex`]];
+  const assets = 'https://github.com/wasiaxis/limitrelay/releases/latest/download';
+  // the installers with Node.js inside: get the new one, check it, run it
+  if (/\/AppData\/Local\/Programs\/LimitRelay\/app$/i.test(at)) {
+    return ['powershell', ['-NoProfile', '-Command', `$ErrorActionPreference='Stop'; $n='LimitRelay-Setup-x64.exe'; $f="$env:TEMP\\$n"; Invoke-WebRequest "${assets}/$n" -OutFile $f -UseBasicParsing; $s=(New-Object Net.WebClient).DownloadString('${assets}/SHA256SUMS'); $w=(($s -split "\`n" | Where-Object { $_ -like "* $n" }) -split ' ')[0]; if ((Get-FileHash $f -Algorithm SHA256).Hash -ne $w) { throw 'Checksum does not match' }; Start-Process $f '/SILENT','/SUPPRESSMSGBOXES'`]];
+  }
+  if (at.endsWith('/.local/share/limitrelay/app')) {
+    const name = `limitrelay-linux-${process.arch}.run`;
+    return ['bash', ['-c', `set -e; d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; cd "$d"; curl -fsSLO ${assets}/${name}; curl -fsSLO ${assets}/SHA256SUMS; grep " ${name}$" SHA256SUMS | sha256sum -c - >/dev/null; sh ${name}`]];
+  }
   return null;
 }
 

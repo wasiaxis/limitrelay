@@ -80,7 +80,8 @@ Four commands choose an account: `use` for new windows, `switch` for the chat yo
 | Command | Does |
 |---------|------|
 | `lmr focus` · `lmr focus 50` | A focus timer: 25 minutes (or what you give), then a 5 minute break |
-| `lmr focus break` · `lmr focus stop` | Start a break, or stop the timer |
+| `lmr focus break` | Start a break |
+| `lmr focus pause` · `resume` · `add 5` · `stop` | Control the running timer. It rings when it ends; turn that off with `"sound": false` in the configuration |
 | `lmr remind` · `lmr remind claude` | See which limits are high, and get a note when one starts again |
 | `lmr task` | The task list |
 | `lmr task add "write the release note"` | Add a task |

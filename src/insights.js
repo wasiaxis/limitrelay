@@ -40,6 +40,20 @@ export function pace(window, pct, resets, t = now()) {
   return full < resets ? Math.round(full) : null;
 }
 
+/** An alarm you can hear, with the system's own sound. Notes alone are silent, or easy to miss. */
+export function ring() {
+  if (process.env.LIMITRELAY_NO_NOTIFY || config().sound === false) return;
+  const [cmd, args] = {
+    darwin: ['/bin/sh', ['-c', 'for n in 1 2 3; do /usr/bin/afplay /System/Library/Sounds/Glass.aiff; done']],
+    linux: ['/bin/sh', ['-c', 'f=/usr/share/sounds/freedesktop/stereo/alarm-clock-elapsed.oga; paplay "$f" 2>/dev/null || pw-play "$f" 2>/dev/null || canberra-gtk-play -i alarm-clock-elapsed']],
+    win32: ['powershell', ['-NoProfile', '-Command', "$p = New-Object System.Media.SoundPlayer (Join-Path $env:WINDIR 'Media\\Alarm01.wav'); $p.PlaySync()"]],
+  }[process.platform] ?? [];
+  if (!cmd) return;
+  const child = spawn(cmd, args, { stdio: 'ignore', detached: true, windowsHide: true });
+  child.on('error', () => {});
+  child.unref();
+}
+
 export function notify(text) {
   if (process.env.LIMITRELAY_NO_NOTIFY) return;
   const q = JSON.stringify(text);

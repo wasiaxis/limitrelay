@@ -635,3 +635,16 @@ test('a week used faster than it can last says when it runs out', async () => {
   assert.equal(through('five_hour', t + 3600, t), null);
   assert.ok(pace('month', 90, t + 15 * day, t) > t);
 });
+
+test('a focus timer can be paused, given more time and taken up again', () => {
+  const code = `const f = await import(${JSON.stringify(new URL('../src/focus.js', import.meta.url).href)});
+    const t = 2e9, waits = [], wait = (u) => waits.push(u - t), got = [];
+    f.start('focus', 25, { wait, t });
+    f.pause(t + 600); got.push(f.status(t + 9000).left, f.finish(t + 1500, { say: () => got.push('rang'), t: t + 1500 }));
+    f.more(5, { wait, t: t + 9000 }); got.push(f.status(t + 9000).left);
+    f.resume({ wait, t: t + 9000 }); f.more(5, { wait, t: t + 9000 });
+    got.push(f.status(t + 9000).left, waits.join());
+    console.log(got.join('|'));`;
+  const out = execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, LIMITRELAY_HOME: temp() }, encoding: 'utf8', timeout: 60000 });
+  assert.equal(out.trim(), '900|false|1200|1500|1500,10200,10500');
+});

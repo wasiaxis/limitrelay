@@ -259,6 +259,30 @@ class View:
         page.pack_start(label(title, 'title'), False, False, 0)
         self.action(page, '‹  Back', None, lambda _: self.show(back))
 
+    def timer(self, page):
+        """The running timer, with its controls."""
+        f = self.v['focus']
+
+        def words():
+            left = f['left'] if f.get('paused') else max(0, f['until'] - datetime.datetime.now().timestamp())
+            return f'{int(left) // 60}:{int(left) % 60:02d}'
+
+        row = box(False, 6, 'tile')
+        row.pack_start(label('Paused' if f.get('paused') else 'Break' if f['mode'] == 'break' else 'Focus', 'soft'), False, False, 0)
+        count = label(words(), 'name')
+        row.pack_start(count, True, True, 0)
+        for said, how in (('Resume' if f.get('paused') else 'Pause', ('resume' if f.get('paused') else 'pause',)), ('+5 min', ('add', '5')), ('Stop', ('stop',))):
+            row.pack_start(button(said, lambda _, h=how: self.run(['widget', 'focus', *h])), False, False, 0)
+
+        def tick():
+            if not count.get_parent():
+                return False
+            count.set_text(words())
+            return True
+
+        GLib.timeout_add_seconds(1, tick)
+        page.pack_start(row, False, False, 0)
+
     def tools(self, page):
         v = self.v
         focus = v.get('focus')
@@ -276,10 +300,7 @@ class View:
         self.heading(page, 'Focus timer')
         focus = self.v.get('focus')
         if focus:
-            left = max(0, int(focus['until'] - datetime.datetime.now().timestamp()))
-            name = 'Break' if focus['mode'] == 'break' else 'Focus'
-            page.pack_start(label(f'{name} running: ends in {left // 60}:{left % 60:02d}', 'soft'), False, False, 4)
-            self.action(page, 'Stop the timer', None, lambda _: self.run(['widget', 'focus', 'stop']))
+            self.timer(page)
             return
         for words, sub, how in (('Focus for 25 minutes', 'then a 5 minute break', ('focus', '25')), ('Focus for 50 minutes', None, ('focus', '50')), ('Break for 5 minutes', None, ('break', '5'))):
             self.action(page, words, sub, lambda _, h=how: self.run(['widget', 'focus', *h]))
@@ -437,6 +458,8 @@ class View:
         if v.get('look', {}).get('clock') != 'hidden':
             self.clock(page)
         if v.get('look', {}).get('tools') != 'hidden':
+            if v.get('focus'):
+                self.timer(page)
             self.tools(page)
         self.header(page)
         if v.get('update'):

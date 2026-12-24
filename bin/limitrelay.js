@@ -222,10 +222,13 @@ async function main(args) {
   if (command === 'focus') {
     if (flags.has('--wait')) return focus.waitFor(target);
     if (target === 'stop') return console.log(focus.stop());
+    if (target === 'pause') return console.log(focus.pause());
+    if (target === 'resume') return console.log(focus.resume());
+    if (target === 'add') return console.log(focus.more(extra));
     if (target === 'break') return console.log(focus.start('break', extra));
     if (target) return console.log(focus.start('focus', target));
     const running = focus.status();
-    return console.log(running ? `${running.mode === 'break' ? 'Break' : 'Focus'}: ${focus.clockLeft(running.left)} left. Stop with: ${cli()} focus stop` : focus.start());
+    return console.log(running ? `${running.mode === 'break' ? 'Break' : 'Focus'}${running.paused ? ' (paused)' : ''}: ${focus.clockLeft(running.left)} left. ${cli()} focus ${running.paused ? 'resume' : 'pause'}, add or stop` : focus.start());
   }
   if (command === 'remind') {
     if (flags.has('--wait')) return remind.waitFor(target, args.filter((a) => !a.startsWith('--'))[2]);
@@ -349,7 +352,10 @@ async function main(args) {
     if (target === 'continue') return void (await widget.continueWhenFree(tool));
     if (target === 'move') return void (await widget.moveWork());
     if (target === 'remind') return void remind.toggle(await readAll(), tool);
-    if (target === 'focus') return void (tool === 'stop' ? focus.stop() : focus.start(tool === 'break' ? 'break' : 'focus', account));
+    if (target === 'focus') {
+      const act = { stop: () => focus.stop(), pause: () => focus.pause(), resume: () => focus.resume(), add: () => focus.more(account) }[tool];
+      return void (act ? act() : focus.start(tool === 'break' ? 'break' : 'focus', account));
+    }
     if (target === 'task') {
       if (tool === 'add') return void (await widget.addTask());
       if (tool === 'go') return void (await widget.giveTask(account));

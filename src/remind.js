@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config, current, now, readJson, stateDir, writeJson } from './core.js';
-import { notify } from './insights.js';
+import { notify, ring } from './insights.js';
 
 const file = () => path.join(stateDir(), 'reminders.json');
 const load = () => readJson(file(), {});
@@ -46,7 +46,7 @@ export function toggle(rows, key, { wait = waiter, t = now(), offer } = {}) {
 }
 
 /** Sends the notes whose time has come. The widget calls it too, so one survives a restart of the computer. */
-export function due({ say = notify, t = now() } = {}) {
+export function due({ say = (text) => { notify(text); ring(); }, t = now() } = {}) {
   const set = load();
   const ready = Object.entries(set).filter(([, r]) => r.until <= t);
   if (!ready.length) return 0;

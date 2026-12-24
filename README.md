@@ -77,6 +77,8 @@ scoop install limitrelay
 curl -fsSL https://raw.githubusercontent.com/wasiaxis/limitrelay/main/install.sh | bash
 ```
 
+**Setup files, with Node.js inside:** from the [latest release](https://github.com/wasiaxis/limitrelay/releases/latest), take `LimitRelay-Setup-x64.exe` on Windows and run it, or `limitrelay-linux-x64.run` (`arm64` for ARM) on Linux and run `sh limitrelay-linux-x64.run`. Nothing else needs to be installed first. The Windows setup is not code signed yet, so Windows may warn: **More info**, then **Run anyway**. These start with version 0.12.0.
+
 **Debian, Ubuntu, Mint:** download the `.deb` from the [latest release](https://github.com/wasiaxis/limitrelay/releases/latest), then
 ```bash
 sudo apt install ./limitrelay_*_all.deb

@@ -92,7 +92,7 @@ export function mainDir(tool) {
 }
 
 export const DEFAULTS = {
-  theme: 'default', warn: 70, crit: 90, offer: 50, cap5h: 97, capweek: 98, auto: 'off', notify: true, bar: true, tips: true, goodbye: true, updates: 'notify', webhook: '', panel: 'full', hidden: [], custom: {}, status: true, checkpoint: true, teamDir: '', teamName: '',
+  theme: 'default', warn: 70, crit: 90, sound: true, offer: 50, cap5h: 97, capweek: 98, auto: 'off', notify: true, bar: true, tips: true, goodbye: true, updates: 'notify', webhook: '', panel: 'full', hidden: [], custom: {}, status: true, checkpoint: true, teamDir: '', teamName: '',
   order: ['claude', 'codex', 'antigravity', 'opencode', 'copilot', 'cursor', 'qwen', 'pi'],
 };
 const configFile = () => path.join(stateDir(), 'config.json');

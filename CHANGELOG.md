@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.0
+
+- The focus timer, breaks and reset alerts now ring with the system's alarm sound. `"sound": false` in the configuration keeps them quiet.
+- A Windows setup file (`LimitRelay-Setup-x64.exe`) and one-file Linux installers (`.run`, x64 and arm64), with Node.js inside. `limitrelay update` updates them.
+- A running timer shows on the widget with Pause, +5 min and Stop, and as `lmr focus pause`, `resume`, `add` and `stop`.
+
 ## 0.11.0
 
 - The widget opens on a clock with the time and date. Click it for a calendar, month by month. Hide it under Style, or with `lmr widget clock hidden`.

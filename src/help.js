@@ -42,7 +42,7 @@ export const GROUPS = [
     ['profile', 'extra OpenCode, Copilot and Antigravity accounts', '', ['profile add opencode work', 'profile opencode work login', 'profile opencode work']],
   ]],
   ['Your day', [
-    ['focus [minutes|break|stop]', 'a focus timer: 25 minutes, then a 5 minute break', '', ['focus', 'focus 50', 'focus stop']],
+    ['focus [minutes|break|pause|resume|add|stop]', 'a focus timer: 25 minutes, then a 5 minute break', '', ['focus', 'focus 50', 'focus pause', 'focus add 5']],
     ['remind [name]', 'tell me when a high limit starts again', '', ['remind', 'remind claude']],
     ['task [add "..."|done|go|remove <n>|clear]', 'a short task list; go hands one to an AI', '', ['task add "write the release note"', 'task', 'task go 1']],
   ]],
