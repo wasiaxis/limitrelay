@@ -12,7 +12,8 @@ if [ "${1:-}" = "--uninstall" ]; then
   [ -L "$BIN/node" ] && [ "$(readlink "$BIN/node")" = "$DIR/node/bin/node" ] && rm -f "$BIN/node"
   [ -L "$BIN/lmr" ] && [ "$(readlink "$BIN/lmr")" = "$BIN/limitrelay" ] && rm -f "$BIN/lmr"
   rm -rf "$DIR/app" "$DIR/node"; rm -f "$BIN/limitrelay"
-  echo "LimitRelay removed. Your settings in ~/.limitrelay were kept."; exit 0
+  echo "LimitRelay removed. Your settings in ~/.limitrelay were kept."
+  echo "Would you tell us why? https://github.com/wasiaxis/limitrelay/issues/new?title=Why+I+uninstalled"; exit 0
 fi
 
 case "$(uname -m)" in x86_64|amd64) here=x64 ;; aarch64|arm64) here=arm64 ;; *) here="$(uname -m)" ;; esac

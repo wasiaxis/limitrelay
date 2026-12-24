@@ -59,6 +59,16 @@ jobs:
           # installing over itself is how an update goes
           Start-Process dist\LimitRelay-Setup-x64.exe '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
           & "$at\bin\limitrelay.cmd" widget stop
+          # removing it from Settings shows our own window
+          $remove = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*_is1' | Where-Object DisplayName -eq 'LimitRelay').UninstallString
+          if ($remove -notmatch '/FEEDBACK') { throw "uninstall does not ask: $remove" }
+          Start-Process "$at\unins000.exe" '/SILENT','/FEEDBACK'
+          Start-Sleep 8
+          $shot = New-Object System.Drawing.Bitmap $all.Width, $all.Height
+          [System.Drawing.Graphics]::FromImage($shot).CopyFromScreen($all.Location, [System.Drawing.Point]::Empty, $all.Size)
+          $shot.Save("$PWD\pictures\uninstall.png")
+          Get-Process unins000, _iu* -ErrorAction SilentlyContinue | Stop-Process -Force
+          if (-not (Test-Path "$at\app")) { throw 'removed without being asked' }
           Start-Process "$at\unins000.exe" '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
           Start-Sleep 5
           if (Test-Path "$at\app") { throw 'still there after removing' }

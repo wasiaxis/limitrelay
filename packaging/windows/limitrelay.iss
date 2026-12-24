@@ -139,6 +139,9 @@ end;
 procedure CurStepChanged(Step: TSetupStep);
 var Code: Integer;
 begin
+  if Step = ssDone then
+    RegWriteStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{7C1B0B2E-5B0E-4E0A-9D2B-5C9B7E3A1F4D}_is1', 'UninstallString',
+      '"' + ExpandConstant('{uninstallexe}') + '" /SILENT /FEEDBACK');
   if Step <> ssPostInstall then Exit;
   SetPath(ExpandConstant('{app}\bin'), True);
   // hooks and panels call `node`: offer ours only when there is none
@@ -150,6 +153,130 @@ end;
 procedure CurInstallProgressChanged(Progress, Max: Integer);
 begin
   WizardForm.StatusLabel.Caption := 'Installing LimitRelay and the Node.js it runs on...';
+end;
+
+// ---- removing: one window of our own that asks why; nothing is sent unless the person submits it ----
+
+var Reasons: array[0..5] of TNewRadioButton;
+    Note: TNewEdit;
+    Share: TNewCheckBox;
+    Feedback: String;
+
+function Encode(S: String): String;
+var N, C: Integer;
+  function Hex(B: Integer): String;
+  begin
+    Result := '%' + Copy('0123456789ABCDEF', B div 16 + 1, 1) + Copy('0123456789ABCDEF', B mod 16 + 1, 1);
+  end;
+begin
+  Result := '';
+  for N := 1 to Length(S) do begin
+    C := Ord(S[N]);
+    if ((C >= 48) and (C <= 57)) or ((C >= 65) and (C <= 90)) or ((C >= 97) and (C <= 122)) then Result := Result + S[N]
+    else if C < 128 then Result := Result + Hex(C)
+    else if C < 2048 then Result := Result + Hex(192 + C div 64) + Hex(128 + C mod 64)
+    else Result := Result + Hex(224 + C div 4096) + Hex(128 + (C div 64) mod 64) + Hex(128 + C mod 64);
+  end;
+end;
+
+function Line(Form: TSetupForm; Words: String; Top, Size: Integer; Bold: Boolean): TNewStaticText;
+begin
+  Result := TNewStaticText.Create(Form);
+  Result.Parent := Form;
+  Result.Left := ScaleX(28);
+  Result.Top := ScaleY(Top);
+  Result.AutoSize := False;
+  Result.Width := Form.ClientWidth - ScaleX(56);
+  Result.Height := ScaleY(Size * 2 + 2);
+  Result.WordWrap := True;
+  Result.Font.Size := Size;
+  if Bold then Result.Font.Style := [fsBold];
+  Result.Caption := Words;
+end;
+
+function AskWhy: Boolean;
+var Form: TSetupForm; Go, Keep: TNewButton; N: Integer; Words: array[0..5] of String;
+begin
+  Words[0] := 'It was hard to set up';
+  Words[1] := 'My limits did not show, or were wrong';
+  Words[2] := 'The widget looks or behaves badly';
+  Words[3] := 'I do not need it now';
+  Words[4] := 'Another tool does it better';
+  Words[5] := 'Something else';
+#if Ver >= EncodeVer(6,6,0)
+  Form := CreateCustomForm(ScaleX(480), ScaleY(440), False, False);
+#else
+  Form := CreateCustomForm;
+  Form.ClientWidth := ScaleX(480);
+  Form.ClientHeight := ScaleY(440);
+#endif
+  try
+    Form.Caption := 'Uninstall LimitRelay';
+    Form.Color := clWindow;
+    Form.Position := poScreenCenter;
+    Line(Form, 'Sorry to see you go', 22, 16, True);
+    Line(Form, 'Would you tell us why? It helps us put it right.', 60, 9, False);
+    for N := 0 to 5 do begin
+      Reasons[N] := TNewRadioButton.Create(Form);
+      Reasons[N].Parent := Form;
+      Reasons[N].SetBounds(ScaleX(28), ScaleY(90 + N * 27), ScaleX(424), ScaleY(22));
+      Reasons[N].Caption := Words[N];
+    end;
+    Line(Form, 'Anything we should know? (optional)', 260, 9, False);
+    Note := TNewEdit.Create(Form);
+    Note.Parent := Form;
+    Note.SetBounds(ScaleX(28), ScaleY(282), ScaleX(424), ScaleY(24));
+    Share := TNewCheckBox.Create(Form);
+    Share.Parent := Form;
+    Share.SetBounds(ScaleX(28), ScaleY(320), ScaleX(424), ScaleY(22));
+    Share.Caption := 'Open a page with my answer, for me to send';
+    Share.Checked := True;
+    Line(Form, 'It is a public GitHub page. Your settings are kept on this computer.', 346, 8, False);
+
+    Keep := TNewButton.Create(Form);
+    Keep.Parent := Form;
+    Keep.SetBounds(ScaleX(228), ScaleY(392), ScaleX(120), ScaleY(30));
+    Keep.Caption := 'Keep LimitRelay';
+    Keep.ModalResult := mrCancel;
+    Keep.Default := True;
+    Keep.Cancel := True;
+    Go := TNewButton.Create(Form);
+    Go.Parent := Form;
+    Go.SetBounds(ScaleX(356), ScaleY(392), ScaleX(96), ScaleY(30));
+    Go.Caption := 'Uninstall';
+    Go.ModalResult := mrOk;
+
+    Result := Form.ShowModal = mrOk;
+    Feedback := '';
+    if Result and Share.Checked then begin
+      for N := 0 to 5 do if Reasons[N].Checked then Feedback := Words[N];
+      if Trim(Note.Text) <> '' then Feedback := Feedback + #10 + Trim(Note.Text);
+    end;
+  finally
+    Form.Free;
+  end;
+end;
+
+// Settings runs the uninstaller with /FEEDBACK; scripts and updates do not, and see no window
+function Asked: Boolean;
+var N: Integer;
+begin
+  Result := False;
+  for N := 1 to ParamCount do
+    if CompareText(ParamStr(N), '/FEEDBACK') = 0 then Result := True;
+end;
+
+function InitializeUninstall: Boolean;
+begin
+  Result := True;
+  if Asked then Result := AskWhy;
+end;
+
+procedure DeinitializeUninstall;
+var Code: Integer;
+begin
+  if Feedback <> '' then
+    ShellExec('open', 'https://github.com/wasiaxis/limitrelay/issues/new?title=' + Encode('Why I uninstalled (Windows {#Version})') + '&body=' + Encode(Feedback), '', '', SW_SHOWNORMAL, ewNoWait, Code);
 end;
 
 procedure CurUninstallStepChanged(Step: TUninstallStep);
