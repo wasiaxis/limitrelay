@@ -1,4 +1,5 @@
 // What the numbers mean: when a window will fill at the current pace, and a desktop note when it nearly has.
+import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { config, current, now, readJson, stateDir, writeJson } from './core.js';
@@ -54,13 +55,15 @@ export function ring() {
   child.unref();
 }
 
+const ICON = fileURLToPath(new URL('./icon.png', import.meta.url));
+
 export function notify(text) {
   if (process.env.LIMITRELAY_NO_NOTIFY) return;
   const q = JSON.stringify(text);
   const cmd = {
     darwin: ['osascript', ['-e', `display notification ${q} with title "LimitRelay"`]],
-    linux: ['notify-send', ['LimitRelay', text]],
-    win32: ['powershell', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Windows.Forms; $n = New-Object System.Windows.Forms.NotifyIcon; $n.Icon = [System.Drawing.SystemIcons]::Information; $n.Visible = $true; $n.ShowBalloonTip(5000, 'LimitRelay', '${text.replace(/'/g, "''")}', 'Info'); Start-Sleep 6; $n.Dispose()`]],
+    linux: ['notify-send', ['-i', ICON, 'LimitRelay', text]],
+    win32: ['powershell', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Windows.Forms; $n = New-Object System.Windows.Forms.NotifyIcon; $n.Icon = [System.Drawing.Icon]::FromHandle((New-Object System.Drawing.Bitmap '${ICON.replace(/'/g, "''")}').GetHicon()); $n.Visible = $true; $n.ShowBalloonTip(5000, 'LimitRelay', '${text.replace(/'/g, "''")}', 'Info'); Start-Sleep 6; $n.Dispose()`]],
   }[process.platform];
   if (!cmd) return;
   const child = spawn(cmd[0], cmd[1], { stdio: 'ignore', detached: true, windowsHide: true });

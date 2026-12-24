@@ -114,6 +114,7 @@ A colour of your own: `lmr widget accent '#ff8800'`.
 | `lmr guide` | Set LimitRelay up one question at a time; it starts by itself the first time you run `lmr` |
 | `lmr setup [claude\|codex\|agy\|opencode\|shell]` | Turn integrations on |
 | `lmr copies` | List other installs of LimitRelay (npm, Homebrew, Scoop, the setup files…); `lmr copies remove` moves your status lines to this one and removes the others |
+| `lmr update --preview` | Show the "new version" card for ten minutes, to see what it looks like; installs nothing |
 | `lmr uninstall` | Turn them all off |
 | `lmr settings` | A menu for every setting |
 | `lmr doctor` | Check the installation |

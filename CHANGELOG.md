@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.4
+
+- A new version now announces itself: a card in the corner with **Update now**, **Later** (off for a day) and **What's new**, and a line under the name in the widget until you update. macOS, Windows and Linux. `limitrelay update --preview` shows the card without installing anything.
+
 ## 0.12.3
 
 - A copy installed from the `.deb` or `.rpm` package is now named as such, with the `apt` or `dnf` command that removes it.
