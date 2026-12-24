@@ -1,5 +1,5 @@
 # The Linux tray indicator (AppIndicator, as used by Ubuntu and others). Exit 3 when the desktop libraries are missing.
-import json, shutil, subprocess, sys, webbrowser
+import json, os, re, shutil, subprocess, sys, time, webbrowser
 
 try:
     import gi
@@ -40,8 +40,28 @@ def terminal(*words):
     open_terminal(NODE, CLI, *words)
 
 
+FOLDER = os.environ.get('LIMITRELAY_HOME') or os.path.join(os.path.expanduser('~'), '.limitrelay')
+FIGURES = re.compile(r'(claude.*|rows|antigravity|copilot|accounts|look)\.json$')
+shown = {'files': None, 'turn': None}  # what the figures on screen were read from, and when the next limit starts again
+
+
+def figures():
+    try:
+        return sorted((f.name, f.stat().st_mtime_ns) for f in os.scandir(FOLDER) if FIGURES.match(f.name))
+    except OSError:
+        return None
+
+
+def watch():
+    if figures() != shown['files'] or (shown['turn'] and time.time() > shown['turn']):
+        refresh()
+    return True
+
+
 def refresh(*_):
+    shown['files'] = figures()
     data = view()
+    shown['turn'] = data.get('turn')
     show(data)
     if panel.get_visible():
         panel.update(data)
@@ -148,4 +168,5 @@ indicator.set_status(Indicator.IndicatorStatus.ACTIVE)
 panel = Panel(NODE, CLI, view, show)
 refresh()
 GLib.timeout_add_seconds(30, refresh)
+GLib.timeout_add_seconds(1, watch)
 Gtk.main()

@@ -17,6 +17,7 @@ import tty
 
 PREFIXES = (b"\x1d", b"\x1b[93;5u", b"\x1b[27;5;93~")  # Ctrl+], plain and in the two extended keyboard modes
 REGION_RESET = re.compile(rb"\x1b\[(?:0?;0?)?r")
+FIGURES = re.compile(r"(claude.*|rows|antigravity|copilot|accounts)\.json$")
 UNFINISHED = re.compile(rb"\x1b(?:\[[0-9;?<>=:]*)?$")
 TTY_RESET = (b"\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1004l\x1b[?1006l\x1b[?1015l\x1b[?2004l\x1b[?1049l"
              b"\x1b[>4;0m\x1b[<u\x1b[?25h\x1b[0m")
@@ -57,8 +58,15 @@ def main():
             os.write(2, f"LimitRelay could not start {cmd[0]}: {ex}\n".encode())
             os._exit(127)
 
+    def figures():
+        try:
+            return sorted((f.name, f.stat().st_mtime_ns) for f in os.scandir(opts.get("dir", "")) if FIGURES.match(f.name))
+        except OSError:
+            return None
+
     def fetch():
         while not state["stop"]:
+            seen = figures()
             try:
                 r = subprocess.run(opts["bar"] + [f"--cols={size()[1]}", f"--height={layout()[3]}"], capture_output=True, timeout=90,
                                    stdin=subprocess.DEVNULL)
@@ -66,7 +74,10 @@ def main():
                 state["dirty"] = True
             except (OSError, ValueError, subprocess.TimeoutExpired):
                 pass
-            state["fetch"].wait(3)
+            # sooner when a reading is stored anywhere, or a limit starts again
+            until, turn = time.time() + 3, bar.get("turn")
+            while time.time() < until and figures() == seen and not (turn and time.time() > turn) and not state["fetch"].is_set():
+                state["fetch"].wait(0.2)
             state["fetch"].clear()
 
     def draw():

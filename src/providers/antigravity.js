@@ -1,5 +1,6 @@
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { turned } from '../live.js';
 import { now, readJson, run, stateDir, which, writeJson } from '../core.js';
 
 /** The `quota` object agy hands to its status line: bucket ids ending in -5h or -weekly. */
@@ -43,7 +44,7 @@ export async function read() {
   // asking takes about ten seconds, so an answer is reused for half a minute
   const cache = path.join(stateDir(), 'antigravity.json');
   const saved = readJson(cache, null);
-  if (saved && now() - saved.t < 30) return saved.rows;
+  if (saved && now() - saved.t < 30 && !turned(saved.rows, saved.t)) return saved.rows;
   const out = await run(exe, ['usage', '--json'], { cwd: tmpdir() });
   const rows = out ? parse(out) : null;
   if (!rows?.length) return [{ provider: 'antigravity', label: '', windows: {}, t: null, note: 'Antigravity did not answer (signed in?)' }];

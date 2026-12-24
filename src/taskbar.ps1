@@ -1729,6 +1729,11 @@ function Get-Figures {
   -join @(Get-ChildItem $folder -Filter *.json -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^(claude.*|rows|antigravity|copilot|accounts)\.json$' } | ForEach-Object { "$($_.Name)$($_.LastWriteTimeUtc.Ticks)" })
 }
 
+# a limit started again since the figures were read
+function Test-Turn {
+  $script:v -and $script:v.turn -and ([DateTime]::UtcNow - [DateTime]'1970-01-01').TotalSeconds -gt [double]$script:v.turn
+}
+
 $script:wait = New-Object Windows.Threading.DispatcherTimer
 $script:wait.Interval = [TimeSpan]::FromMilliseconds(100)
 $script:wait.Add_Tick({ Receive-View })
@@ -1751,7 +1756,7 @@ $watch.Add_Tick({
   if (Test-Path $asked) { Remove-Item $asked -Force; if (-not $script:panel.IsVisible) { $script:closedAt = [DateTime]::MinValue; Switch-Panel } }
   $now = Get-Stamp
   # at once when a choice or a reading changes; every few seconds while open, and every half minute
-  if ($now -ne $script:stamp -or (Get-Figures) -ne $script:seen -or ($script:panel.IsVisible -and $script:ticks % 5 -eq 0) -or $script:ticks % 30 -eq 0) {
+  if ($now -ne $script:stamp -or (Get-Figures) -ne $script:seen -or (Test-Turn) -or ($script:panel.IsVisible -and $script:ticks % 5 -eq 0) -or $script:ticks % 30 -eq 0) {
     if ($now -ne $script:stamp) { $script:stamp = $now; $script:shown = '' }
     Request-View
   }

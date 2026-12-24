@@ -1,7 +1,7 @@
 // A custom status line for Codex: a small MCP server that renders LimitRelay's limits in the footer.
 import { createInterface } from 'node:readline';
 import { config, current } from './core.js';
-import { readNow } from './index.js';
+import { readNow, refreshBehind } from './index.js';
 import { meter, name, until } from './render.js';
 import { VERSION } from './ui.js';
 
@@ -127,7 +127,8 @@ export function handleCodexRequest(request, getRows = () => []) {
 }
 
 /** Newline-delimited MCP over stdio, as Codex runs its custom statusline providers. */
-export function serveCodex({ input = process.stdin, output = process.stdout, getRows = () => readNow(60) } = {}) {
+export function serveCodex({ input = process.stdin, output = process.stdout, getRows = () => readNow(60), ask = () => refreshBehind('codex') } = {}) {
+  let own = '';
   return new Promise((resolve) => {
     output.on?.('error', () => {});
     const lines = createInterface({ input });
@@ -137,6 +138,12 @@ export function serveCodex({ input = process.stdin, output = process.stdout, get
       let reply;
       try { request = JSON.parse(line); } catch { reply = error(null, -32700, 'Parse error'); }
       if (!reply) reply = handleCodexRequest(request, getRows);
+      // this chat used some of the limit: ask Codex again, so that every other window hears of it
+      const used = codexWindows(request?.params?._meta?.['com.openai/codex-statusline-state']);
+      if (Object.keys(used).length && JSON.stringify(used) !== own) {
+        if (own) ask();
+        own = JSON.stringify(used);
+      }
       if (!reply || output.destroyed) return;
       try { output.write(`${JSON.stringify(reply)}\n`); } catch { /* Codex closed its end */ }
     });

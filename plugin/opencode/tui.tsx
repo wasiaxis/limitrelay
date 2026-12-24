@@ -1,7 +1,7 @@
 // OpenCode TUI plugin: LimitRelay's limits in the sidebar footer and on the home screen.
 import { Plugin } from "@opencode/plugin/tui"
 import { execFile } from "node:child_process"
-import { readFileSync } from "node:fs"
+import { readFileSync, readdirSync, statSync } from "node:fs"
 import { homedir } from "node:os"
 import path from "node:path"
 import * as format from "./format.js"
@@ -13,8 +13,19 @@ try {
   // Fall back to PATH when run from a copy without command.json.
 }
 
+const folder = process.env.LIMITRELAY_HOME || path.join(homedir(), ".limitrelay")
+
+// changes whenever any window, project or terminal stores a new reading
+function figures() {
+  try {
+    return readdirSync(folder).filter((n) => format.FIGURES.test(n)).map((n) => n + (statSync(path.join(folder, n), { throwIfNoEntry: false })?.mtimeMs ?? "")).join()
+  } catch {
+    return ""
+  }
+}
+
 function cutoffs() {
-  const file = path.join(process.env.LIMITRELAY_HOME || path.join(homedir(), ".limitrelay"), "config.json")
+  const file = path.join(folder, "config.json")
   try {
     const config = JSON.parse(readFileSync(file, "utf8"))
     return { warn: Number(config.warn) || 70, crit: Number(config.crit) || 90 }
@@ -30,16 +41,22 @@ export default Plugin.define({
     const limits = cutoffs()
     let disposed = false
     let busy = false
+    let seen = ""
+    let turn = null as number | null
+    let at = 0
 
     const refresh = () => {
       if (busy || disposed) return
       busy = true
+      seen = figures()
+      at = Date.now()
       execFile(command.node, [command.bin, "statusline", "opencode"], { timeout: 45000, maxBuffer: 4 * 1024 * 1024, windowsHide: true }, (err, stdout) => {
         busy = false
         if (disposed) return
         if (err) return update((draft) => { draft.loaded = true })
         try {
           const rows = JSON.parse(stdout)
+          turn = format.turn(rows)
           if (Array.isArray(rows)) update((draft) => { draft.rows = rows; draft.loaded = true })
         } catch {
           update((draft) => { draft.loaded = true })
@@ -91,7 +108,10 @@ export default Plugin.define({
       context.ui.slot({ append: "home.footer.status", render: () => <HomeStatus /> }),
     ]
     refresh()
-    const timer = setInterval(refresh, 30000)
+    // at once when a reading is stored anywhere or a limit starts again, and every half minute
+    const timer = setInterval(() => {
+      if (figures() !== seen || (turn && Date.now() / 1000 > turn) || Date.now() - at >= 30000) refresh()
+    }, 1000)
 
     return () => {
       disposed = true

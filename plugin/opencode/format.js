@@ -22,6 +22,12 @@ export function activeRows(rows, t = Date.now() / 1000) {
   }).filter((r) => r.name && r.windows.length);
 }
 
+/** The moment the next limit starts again: the figures are drawn again then. */
+export const turn = (rows, t = Date.now() / 1000) => (Array.isArray(rows) ? rows : [])
+  .flatMap((r) => Object.values(r?.windows ?? {}).map((w) => w?.resets)).filter((at) => at >= t).sort((a, b) => a - b)[0] ?? null;
+
+export const FIGURES = /^(claude.*|rows|antigravity|copilot|accounts)\.json$/;
+
 /** The AI with the most room in its fullest window. */
 export function best(rows, t = Date.now() / 1000) {
   return activeRows(rows, t).map((r) => ({ ...r, left: Math.round(100 - Math.max(...r.windows.map((w) => w.pct))) }))
