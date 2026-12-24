@@ -1,6 +1,6 @@
 # The Linux panel: the same cards, accounts and history as on the Mac and Windows, drawn with GTK 3.
 # Opened from the tray menu. `python3 panel.py --png out.png view.json [history]` draws it into a picture instead.
-import json, math, shutil, subprocess, sys, threading, webbrowser
+import calendar, datetime, json, math, shutil, subprocess, sys, threading, webbrowser
 
 import gi
 gi.require_version('Gtk', '3.0')
@@ -45,6 +45,9 @@ def style(colours, accent):
     .lr button.on {{ background: rgba(58,208,118,0.16); border-color: rgb(58,208,118); }}
     .lr button.row {{ background: transparent; }}
     .lr button.row:hover {{ background: rgba({r},{g},{b},0.24); }}
+    .lr .time {{ font-size: 28px; font-weight: bold; }}
+    .lr .date {{ color: rgb({r},{g},{b}); font-weight: bold; }}
+    .lr .today {{ background: rgb({r},{g},{b}); color: white; border-radius: 14px; font-weight: bold; }}
     """
     provider = Gtk.CssProvider()
     provider.load_from_data(css.encode())
@@ -69,6 +72,10 @@ def box(vertical=True, gap=0, klass=None):
     if klass:
         one.get_style_context().add_class(klass)
     return one
+
+
+MONTHS = ('January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December')
+DAYS = ('Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday')
 
 
 def button(child, action, klass=None):
@@ -114,8 +121,9 @@ def centred(cr, words, x, y, size):
 class View:
     """Everything inside the panel, made afresh from the figures each time they change."""
 
-    def __init__(self, data, run, show, page):
+    def __init__(self, data, run, show, page, month=0, shift=None):
         self.v, self.run, self.show, self.page = data, run, show, page
+        self.month, self.shift = month, shift
         look = data.get('look', {})
         self.colours = DARK if dark(look.get('theme')) else LIGHT
         self.accent = look.get('rgb') or (30, 158, 98)
@@ -125,7 +133,11 @@ class View:
         page = box(gap=6)
         page.set_size_request(WIDTH, -1)
         page.set_border_width(10)
-        (self.history if self.page == 'history' else self.main)(page)
+        pages = {'history': self.history, 'calendar': self.calendar, 'focus': self.focus, 'tasks': self.tasks, 'remind': self.reminders}
+        if self.page.startswith('task:'):
+            self.task(page, int(self.page[5:]))
+        else:
+            pages.get(self.page, self.main)(page)
         if self.v.get('credit'):
             page.pack_start(label(self.v['credit'], 'faint'), False, False, 2)
         outer = box(klass='lr')
@@ -155,6 +167,156 @@ class View:
                 cr.arc(22, 5, 4, 0, 2 * math.pi)
                 cr.fill()
         return canvas(27, 28, draw)
+
+    def ink(self, key):
+        code = self.colours[key]
+        return tuple(int(code[i:i + 2], 16) for i in (1, 3, 5)) if isinstance(code, str) else None
+
+    def clock(self, page):
+        """A dial with hands, the time and the date. Pressing it opens the calendar."""
+        def dial(cr, w, h):
+            now = datetime.datetime.now()
+            paint(cr, self.accent, 0.14)
+            cr.arc(30, 30, 29, 0, 2 * math.pi)
+            cr.fill()
+
+            def hand(turn, start, end, wide, colour):
+                angle = turn * 2 * math.pi
+                paint(cr, colour)
+                cr.set_line_width(wide)
+                cr.set_line_cap(1)  # round
+                cr.move_to(30 + math.sin(angle) * start, 30 - math.cos(angle) * start)
+                cr.line_to(30 + math.sin(angle) * end, 30 - math.cos(angle) * end)
+                cr.stroke()
+
+            ink = self.ink('ink') or (128, 128, 128)
+            for n in range(12):
+                hand(n / 12, 23 if n % 3 == 0 else 25, 27, 2 if n % 3 == 0 else 1, (140, 140, 150))
+            hand((now.hour % 12 + now.minute / 60) / 12, -3, 15, 3.5, ink)
+            hand((now.minute + now.second / 60) / 60, -4, 22, 2.5, ink)
+            hand(now.second / 60, -7, 24, 1, self.accent)
+
+        face = canvas(60, 60, dial)
+        time = label('', 'time')
+        date = label('', 'date')
+        words = box()
+        words.set_valign(Gtk.Align.CENTER)
+        words.pack_start(time, False, False, 0)
+        words.pack_start(date, False, False, 0)
+        row = box(False, 14)
+        row.pack_start(face, False, False, 0)
+        row.pack_start(words, True, True, 0)
+        row.pack_end(label('›', 'title'), False, False, 0)
+
+        def tick():
+            if not face.get_parent():
+                return False  # drawn again since: this one is gone
+            now = datetime.datetime.now()
+            time.set_text(now.strftime('%H:%M'))
+            date.set_text(f'{DAYS[now.weekday()]}, {now.day} {MONTHS[now.month - 1]}')
+            face.queue_draw()
+            return True
+
+        tick()
+        GLib.timeout_add_seconds(1, tick)
+        page.pack_start(button(row, lambda _: self.show('calendar')), False, False, 0)
+
+    def calendar(self, page):
+        today = datetime.date.today()
+        year, month = divmod(today.year * 12 + today.month - 1 + self.month, 12)
+        month += 1
+        page.pack_start(label('Calendar', 'title'), False, False, 0)
+        self.action(page, '‹  Back', None, lambda _: self.show('main'))
+        page.pack_start(label(f'{DAYS[today.weekday()]}, {today.day} {MONTHS[today.month - 1]} {today.year}', 'name'), False, False, 0)
+        page.pack_start(label(f"{datetime.datetime.now().strftime('%H:%M')}  ·  week {today.isocalendar()[1]}", 'soft'), False, False, 0)
+        card = box(gap=6, klass='tile')
+        card.pack_start(label(f'{MONTHS[month - 1]} {year}', 'name'), False, False, 0)
+        grid = Gtk.Grid(column_homogeneous=True, row_spacing=4)
+        for col, day in enumerate(DAYS):
+            head = label(day[:2], 'head')
+            head.set_xalign(0.5)
+            grid.attach(head, col, 0, 1, 1)
+        for row, week in enumerate(calendar.monthcalendar(year, month)):
+            for col, day in enumerate(week):
+                if not day:
+                    continue
+                cell = label(day, 'faint' if col > 4 else None)
+                cell.set_xalign(0.5)
+                cell.set_size_request(28, 26)
+                cell.set_halign(Gtk.Align.CENTER)
+                if (year, month, day) == (today.year, today.month, today.day):
+                    cell.get_style_context().add_class('today')
+                grid.attach(cell, col, row + 1, 1, 1)
+        card.pack_start(grid, False, False, 0)
+        page.pack_start(card, False, False, 0)
+        if self.shift:
+            self.action(page, '‹  Previous month', None, lambda _: self.shift(-1))
+            self.action(page, '›  Next month', None, lambda _: self.shift(1))
+            if self.month:
+                self.action(page, 'Back to today', None, lambda _: self.shift(0))
+
+    def heading(self, page, title, back='main'):
+        page.pack_start(label(title, 'title'), False, False, 0)
+        self.action(page, '‹  Back', None, lambda _: self.show(back))
+
+    def tools(self, page):
+        v = self.v
+        focus = v.get('focus')
+        waiting = sum(1 for r in v.get('reminders') or [] if r['on'])
+        left = sum(1 for t in v.get('tasks') or [] if not t['done'])
+        row = box(False, 4)
+        row.set_homogeneous(True)
+        for words, where in ((('Break' if focus['mode'] == 'break' else 'Focusing') if focus else 'Focus', 'focus'),
+                             (f'Tasks · {left}' if left else 'Tasks', 'tasks'),
+                             (f'Alerts · {waiting}' if waiting else 'Alerts', 'remind')):
+            row.pack_start(button(words, lambda _, w=where: self.show(w)), True, True, 0)
+        page.pack_start(row, False, False, 0)
+
+    def focus(self, page):
+        self.heading(page, 'Focus timer')
+        focus = self.v.get('focus')
+        if focus:
+            left = max(0, int(focus['until'] - datetime.datetime.now().timestamp()))
+            name = 'Break' if focus['mode'] == 'break' else 'Focus'
+            page.pack_start(label(f'{name} running: ends in {left // 60}:{left % 60:02d}', 'soft'), False, False, 4)
+            self.action(page, 'Stop the timer', None, lambda _: self.run(['widget', 'focus', 'stop']))
+            return
+        for words, sub, how in (('Focus for 25 minutes', 'then a 5 minute break', ('focus', '25')), ('Focus for 50 minutes', None, ('focus', '50')), ('Break for 5 minutes', None, ('break', '5'))):
+            self.action(page, words, sub, lambda _, h=how: self.run(['widget', 'focus', *h]))
+
+    def tasks(self, page):
+        self.heading(page, 'Tasks')
+        every = self.v.get('tasks') or []
+        if shutil.which('zenity'):
+            self.action(page, '+  Add a task…', None, lambda _: self.run(['widget', 'task', 'add']))
+        else:
+            page.pack_start(label('Add one in a terminal: limitrelay task add "..."', 'soft', wrap=True), False, False, 4)
+        for t in every:
+            self.action(page, f"{'✓' if t['done'] else '○'}  {t['text']}", None, lambda _, t=t: self.show(f"task:{t['id']}"))
+        if any(t['done'] for t in every):
+            self.action(page, 'Clear finished tasks', None, lambda _: self.run(['widget', 'task', 'clear']))
+
+    def task(self, page, number):
+        self.heading(page, 'Task', 'tasks')
+        one = next((t for t in self.v.get('tasks') or [] if t['id'] == number), None)
+        if not one:
+            return
+        page.pack_start(label(one['text'], 'name', wrap=True), False, False, 4)
+        self.action(page, 'Open it again' if one['done'] else 'Mark as done', None, lambda _: self.run(['widget', 'task', 'done', str(number)]))
+        if shutil.which('zenity'):
+            self.action(page, 'Give it to an AI…', 'the one with the most room, in a project you pick', lambda _: self.run(['widget', 'task', 'go', str(number)]))
+
+        def remove(_):
+            self.run(['widget', 'task', 'remove', str(number)])
+            self.show('tasks')
+        self.action(page, 'Remove', None, remove)
+
+    def reminders(self, page):
+        self.heading(page, 'Tell me when it is back')
+        every = self.v.get('reminders') or []
+        page.pack_start(label('Pick one for a note when it starts again' if every else 'Every limit has room right now', 'soft'), False, False, 4)
+        for r in every:
+            self.action(page, f"{'✓' if r['on'] else '○'}  {r['title']}", r['sub'], lambda _, key=r['key']: self.run(['widget', 'remind', key]))
 
     def header(self, page):
         v = self.v
@@ -272,6 +434,10 @@ class View:
     def main(self, page):
         v = self.v
         layout = v.get('look', {}).get('layout')
+        if v.get('look', {}).get('clock') != 'hidden':
+            self.clock(page)
+        if v.get('look', {}).get('tools') != 'hidden':
+            self.tools(page)
         self.header(page)
         if v.get('update'):
             self.action(page, f"⬆  Update to {v['update']}", None, lambda _: self.run(['update'], True))
@@ -371,7 +537,7 @@ class Panel(Gtk.Window):
     def __init__(self, node, cli, read, changed):
         super().__init__(title='LimitRelay')
         self.node, self.cli, self.read, self.changed = node, cli, read, changed
-        self.data, self.page = None, 'main'
+        self.data, self.page, self.month = None, 'main', 0
         self.set_decorated(False)
         self.set_skip_taskbar_hint(True)
         self.set_keep_above(True)
@@ -406,15 +572,19 @@ class Panel(Gtk.Window):
         if old:
             self.scroll.remove(old)
             old.destroy()
-        inside = View(data, self.run, self.show_page, self.page).widget()
+        inside = View(data, self.run, self.show_page, self.page, self.month, self.shift).widget()
         self.scroll.add(inside)
         self.scroll.show_all()
         # as tall as what is in it, and no taller than the screen: what is over scrolls
         self.scroll.set_min_content_height(min(inside.get_preferred_height_for_width(WIDTH)[1], self.limit))
         self.resize(WIDTH, 1)
 
+    def shift(self, step):
+        self.month = self.month + step if step else 0
+        self.update(self.data)
+
     def show_page(self, page):
-        self.page = page
+        self.page, self.month = page, 0
         self.update(self.data)
 
     def run(self, words, in_terminal=False):

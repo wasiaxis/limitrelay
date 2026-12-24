@@ -4,6 +4,8 @@ import { readJson, stateDir, writeJson } from './core.js';
 
 export const ACCENTS = { blue: [66, 133, 244], green: [30, 158, 98], purple: [137, 87, 229], orange: [224, 122, 40], pink: [219, 68, 140], graphite: [110, 116, 128] };
 export const CHOICES = {
+  clock: ['shown', 'hidden'], // the time and date at the top of the drop-down
+  tools: ['shown', 'hidden'], // the focus timer and task list under it
   figures: ['used', 'left'], // used is what the terminal, the panel and the AIs themselves show
   theme: ['system', 'light', 'dark'],
   accent: Object.keys(ACCENTS),

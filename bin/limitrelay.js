@@ -25,6 +25,9 @@ import * as manage from '../src/manage.js';
 import { bar, box, modelTable, name, statusText, table, thin, until, when } from '../src/render.js';
 import { available, check, checkBehind } from '../src/updates.js';
 import * as usage from '../src/usage.js';
+import * as focus from '../src/focus.js';
+import * as tasks from '../src/tasks.js';
+import * as remind from '../src/remind.js';
 import { cli, commandHelp, helpText, unknown, WORDS } from '../src/help.js';
 import { about, checklist, goodbye, header, help, nextSteps, support, VERSION, welcome } from '../src/ui.js';
 import { installed, next, preferred, request, spare, supervise, TOOLS, toolFor } from '../src/run.js';
@@ -216,6 +219,33 @@ async function main(args) {
     return guide();
   }
   if (command === 'wait') return waitAndResume(target, value('then'));
+  if (command === 'focus') {
+    if (flags.has('--wait')) return focus.waitFor(target);
+    if (target === 'stop') return console.log(focus.stop());
+    if (target === 'break') return console.log(focus.start('break', extra));
+    if (target) return console.log(focus.start('focus', target));
+    const running = focus.status();
+    return console.log(running ? `${running.mode === 'break' ? 'Break' : 'Focus'}: ${focus.clockLeft(running.left)} left. Stop with: ${cli()} focus stop` : focus.start());
+  }
+  if (command === 'remind') {
+    if (flags.has('--wait')) return remind.waitFor(target, args.filter((a) => !a.startsWith('--'))[2]);
+    const rows = await readAll();
+    const list = remind.choices(rows);
+    if (!target) return console.log(list.map((c) => `${c.on ? '✓' : '○'}  ${c.name}  ${c.used}% used, back in ${until(c.resets)}`).join('\n') || 'Every limit has room.');
+    const found = list.find((c) => c.name.toLowerCase().startsWith(args.filter((a) => !a.startsWith('--')).slice(1).join(' ').toLowerCase()));
+    if (!found) throw new Error('nothing to wait for there: that limit still has room');
+    return console.log(remind.toggle(rows, found.key));
+  }
+  if (command === 'task') {
+    const words = args.filter((a) => !a.startsWith('--')).slice(2);
+    if (!target) return console.log(tasks.show());
+    if (target === 'add') return console.log(tasks.add(words));
+    if (target === 'done') return console.log(tasks.toggle(words[0]));
+    if (target === 'remove') return console.log(tasks.remove(words[0]));
+    if (target === 'clear') return console.log(tasks.clear());
+    if (target === 'go') return main(['go', tasks.find(words[0]).text]);
+    throw new Error(commandHelp('task'));
+  }
   if (command === 'use') {
     // `use work` is enough when only one tool has an account of that name
     const owners = extra ? [] : Object.keys(accounts.TOOLS).filter((t) => accounts.names(t).includes(target));
@@ -318,6 +348,15 @@ async function main(args) {
     if (target === 'manage') return void (await widget.manageAccounts());
     if (target === 'continue') return void (await widget.continueWhenFree(tool));
     if (target === 'move') return void (await widget.moveWork());
+    if (target === 'remind') return void remind.toggle(await readAll(), tool);
+    if (target === 'focus') return void (tool === 'stop' ? focus.stop() : focus.start(tool === 'break' ? 'break' : 'focus', account));
+    if (target === 'task') {
+      if (tool === 'add') return void (await widget.addTask());
+      if (tool === 'go') return void (await widget.giveTask(account));
+      if (tool === 'done') return void tasks.toggle(account);
+      if (tool === 'remove') return void tasks.remove(account);
+      return void tasks.clear();
+    }
     if (target === 'offer') return void manage.set('offer', tool);
     if (target === 'apps') return void (await widget.manageDesktop());
     if (target === 'profile') return void (await widget.profile(tool, account, args.filter((a) => !a.startsWith('--'))[4]));

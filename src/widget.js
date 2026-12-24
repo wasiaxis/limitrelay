@@ -7,6 +7,9 @@ import * as logins from './accounts.js';
 import * as desktop from './desktop.js';
 import * as profiles from './profiles.js';
 import * as usage from './usage.js';
+import * as focus from './focus.js';
+import * as tasks from './tasks.js';
+import * as remind from './remind.js';
 import * as dialogs from './dialogs.js';
 import { ACCENTS, CHOICES, hex, look, reset, rgbOf, setLook, showInBar, toggleCard } from './look.js';
 import { blockedUntil, pick, rank } from './advice.js';
@@ -92,6 +95,21 @@ export async function moveWork(ui = dialogs) {
   return true;
 }
 
+export async function addTask(ui = dialogs) {
+  const text = await ui.ask('New task\n\nWhat needs doing?');
+  return text ? Boolean(tasks.add(text)) : false;
+}
+
+/** Opens the AI with the most room on a task, in the project picked. It asks before changing anything, as usual. */
+export async function giveTask(id, ui = dialogs) {
+  const { text } = tasks.find(id);
+  const dir = await ui.folder(`Which project is this task for?\n\n${text}`);
+  if (!dir) return false;
+  // a Windows terminal is started through a shell, which would read some characters as commands
+  await ui.terminal(cli, ['task', 'go', String(id)], dir);
+  return true;
+}
+
 /** What every widget draws. */
 export function view(rows) {
   const { warn, crit } = config();
@@ -141,7 +159,7 @@ export function view(rows) {
       for (const w of barred.windows) w.left = 100 - w.left;
     }
   }
-  return { warn, crit, switches: switches(rows), move: offerMove(rows), offer: config().offer, resume: dialogs.available() ? paused(rows) : null, usage: usage.summary(undefined, undefined, (a) => logins.label('claude', a)), choices: CHOICES, accents: ACCENTS, look: { ...mine, rgb: rgbOf(mine.accent) }, cards: all.map(({ id, name: text }) => ({ id, name: text.replace('  ✓', ''), shown: !mine.hidden.includes(id) })), credit: credit(), accounts: accounts(), profiles: profiles.installed(), desktop: desktop.installed(), problems: problems(rows), update: available(), atLogin: isLogin(), best: TOOLS[pick(rows, installed(), preferred())]?.name ?? null, owner: BRAND.owner, links: { support: SUPPORT.sponsor, star: SUPPORT.repo, site: SUPPORT.site, whatsapp: SUPPORT.whatsapp }, summary, left: barred?.left ?? null, level: barred?.level ?? 'ok', title: barred ? `${barred.name} ${barred.left}% ${mine.figures}` : 'no reading yet', bar: barred ? { provider: barred.provider, name: barred.name.replace('  ✓', ''), limits: barred.windows.map(({ short, left, level }) => ({ short, left, level })) } : null, items };
+  return { warn, crit, focus: focus.status(), reminders: (remind.due(), remind.choices(rows).map((c) => ({ key: c.key, on: c.on, title: c.name, sub: `${c.used}% used · back ${when(c.resets, c.resets - now() > 86400)}` }))), tasks: tasks.load().slice(0, 12).map(({ id, text, done }) => ({ id, text, done: Boolean(done) })), switches: switches(rows), move: offerMove(rows), offer: config().offer, resume: dialogs.available() ? paused(rows) : null, usage: usage.summary(undefined, undefined, (a) => logins.label('claude', a)), choices: CHOICES, accents: ACCENTS, look: { ...mine, rgb: rgbOf(mine.accent) }, cards: all.map(({ id, name: text }) => ({ id, name: text.replace('  ✓', ''), shown: !mine.hidden.includes(id) })), credit: credit(), accounts: accounts(), profiles: profiles.installed(), desktop: desktop.installed(), problems: problems(rows), update: available(), atLogin: isLogin(), best: TOOLS[pick(rows, installed(), preferred())]?.name ?? null, owner: BRAND.owner, links: { support: SUPPORT.sponsor, star: SUPPORT.repo, site: SUPPORT.site, whatsapp: SUPPORT.whatsapp }, summary, left: barred?.left ?? null, level: barred?.level ?? 'ok', title: barred ? `${barred.name} ${barred.left}% ${mine.figures}` : 'no reading yet', bar: barred ? { provider: barred.provider, name: barred.name.replace('  ✓', ''), limits: barred.windows.map(({ short, left, level }) => ({ short, left, level })) } : null, items };
 }
 
 /** For SwiftBar, xbar and Argos, for those who already use one. */
@@ -438,7 +456,7 @@ export async function customize(rows, ui = dialogs) {
   const word = (w) => w[0].toUpperCase() + w.slice(1);
   const lines = [['theme', 'Theme', 'circle.lefthalf.filled'], ['accent', 'Colour', 'paintpalette'], ['layout', 'Layout', 'rectangle.3.group'],
     ['order', 'Card order', 'arrow.up.arrow.down'], ['links', 'Links row', 'link'], ['accounts', 'Accounts shown', 'person.2'],
-    ['icon', `${BAR} icon`, 'menubar.rectangle'], ['text', `${BAR} text`, 'textformat'], ['figures', 'Figures show', 'percent'], ...(process.platform === 'linux' ? [] : [['border', 'Moving border', 'sparkles']]),
+    ['icon', `${BAR} icon`, 'menubar.rectangle'], ['text', `${BAR} text`, 'textformat'], ['figures', 'Figures show', 'percent'], ['clock', 'Clock and calendar', 'clock'], ['tools', 'Focus and tasks', 'timer'], ...(process.platform === 'linux' ? [] : [['border', 'Moving border', 'sparkles']]),
     ...(process.platform === 'win32' ? [['place', 'Taskbar position', 'menubar.rectangle']] : [])];
   let at = 0;
   for (;;) {
