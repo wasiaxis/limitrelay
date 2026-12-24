@@ -1,11 +1,12 @@
 // Every command answers, on every operating system.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { commandHelp, GROUPS, unknown, WORDS } from '../src/help.js';
 import { hourly } from '../src/insights.js';
 import { bar, box, meter, spark, table, until } from '../src/render.js';
 
@@ -28,7 +29,7 @@ test('every command answers', () => {
   assert.match(shown, /Next reset: Claude 5-hour in (2h|1h 59m)/);
   assert.equal(JSON.parse(cli(['--json']))[0].windows.seven_day.pct, 93);
   for (const [args, expected] of [
-    [['--help'], /limitrelay settings/], [['help'], /limitrelay watch/], [['version'], /^\d+\.\d+/], [['--version'], /^\d+\.\d+/], [['about'], /WasiAxis/],
+    [['--help'], /limitrelay settings/], [['help'], /(lmr|limitrelay) watch/], [['help', 'all'], /checkpoint/], [['help', 'account'], /account add/], [['watch', '--help'], /15 seconds/], [['version'], /^\d+\.\d+/], [['--version'], /^\d+\.\d+/], [['about'], /WasiAxis/],
     [['support'], /star it/], [['suggest'], /suggest/], [['doctor'], /Node /], [['config'], /capweek/], [['config', 'path'], /config\.json/],
     [['settings'], /cap5h/], [['cap', '5h', '96'], /96%/], [['warn', '60'], /60%/], [['crit', '85'], /85%/], [['theme', 'mono'], /mono/],
     [['auto', 'on'], /Auto switch on/], [['auto', 'off'], /off/], [['notify', 'off'], /off/], [['bar', 'on'], /on/],
@@ -168,4 +169,17 @@ test('the full panel lists every AI in a box of the asked size', async () => {
     for (const who of ['Claude', 'Antigravity']) assert.ok(lines.some((l) => l.includes(who)), who);
     assert.match(lines[5], /Ctrl\+\] then/);
   }
+});
+
+test('every command in help is in the command reference, and a mistyped one is suggested', () => {
+  const docs = readFileSync(new URL('../docs/commands.md', import.meta.url), 'utf8');
+  for (const word of WORDS.filter((w) => w !== 'help')) assert.match(docs, new RegExp(`lmr ${word}\\b`), word);
+  for (const [, rows] of GROUPS) {
+    for (const [usage] of rows) {
+      const word = usage.replace(/^\*/, '').split(' ')[0];
+      if (word) assert.ok(commandHelp(word, 'lmr'), word);
+    }
+  }
+  assert.match(unknown('wach', 'lmr'), /lmr watch/);
+  assert.equal(commandHelp('nothing', 'lmr'), null);
 });

@@ -1,0 +1,138 @@
+// What `help` prints. One list, so the short screen, the full list, help for one
+// command, typo suggestions and tab completion always name the same commands.
+import { which } from './core.js';
+
+/** The name to show: the short one where it is installed. */
+export const cli = () => (which('lmr') ? 'lmr' : 'limitrelay');
+
+/**
+ * Each row: what to type after the name, what it does, then (optional) more to
+ * say and examples for `help <command>`. A `*` marks the everyday ones.
+ */
+export const GROUPS = [
+  ['See your limits', [
+    ['*', 'usage and reset times of every AI'],
+    ['*watch', 'the same, refreshed every 15 seconds', 'With --fresh, every tool is asked now.'],
+    ['*best', 'which AI to use now'],
+    ['usage', 'tokens per project, and cost per account, over 7 days'],
+    ['report', 'your last 7 days'],
+    ['models [claude|codex]', 'replies and tokens per model'],
+    ['check <tool> [--max=80]', 'exit code 0 under, 1 over, 2 unknown', 'For scripts and scheduled jobs.', ['check claude --max=90 && npm run big-job']],
+    ['line', 'one line for tmux, Starship or your prompt', '', ["tmux: set -g status-right '#(limitrelay line)'"]],
+    ['card [file.svg]', 'a picture of your usage to share, without account names'],
+  ]],
+  ['Work with your AIs', [
+    ['*run <cli> [args]', 'open any AI CLI with the panel under it', 'The name of the CLI alone does the same. Inside, press Ctrl+] to switch or move your work.', ['run claude', 'codex', 'run claude --continue']],
+    ['*go ["task"]', 'start the AI with the most room', '', ['go "fix the failing tests"']],
+    ['*relay [tool] [--note="..."]', 'move this work to another AI', 'Tools: claude, codex, agy, opencode, copilot, cursor, qwen.', ['relay', 'relay codex --note="finish the tests"']],
+    ['wait [claude|codex]', 'continue the chat when the limit starts again', '', ['wait codex --then="carry on"']],
+    ['queue [add "task"|run|remove]', 'line up tasks; run them as limits allow', '', ['queue add "update the docs"', 'queue run']],
+    ['checkpoint [save|restore <id>]', 'undo what an AI did to your files (git folders)'],
+    ['handoffs [show|remove <n>|clear]', 'what was passed from one AI to another'],
+  ]],
+  ['Accounts', [
+    ['*accounts', 'see every account; add, rename, remove', 'A menu, so there is nothing to remember.'],
+    ['*use [claude|codex] <name>', 'the account new windows open with', '', ['use work']],
+    ['*switch [name]', 'inside a chat: same chat, other account'],
+    ['open claude|codex <name>', 'this one window on that account'],
+    ['account add claude|codex <name>', 'sign in another account', '', ['account add claude work']],
+    ['account list|rename|remove', 'see, rename or forget accounts', 'Removing an account keeps its chats and settings.', ['account rename claude work office', 'account remove claude office']],
+    ['account here claude|codex <name|none>', 'this folder always uses that account'],
+    ['app [claude|chatgpt|antigravity] [name]', 'open a desktop app on that account'],
+    ['profile', 'extra OpenCode, Copilot and Antigravity accounts', '', ['profile add opencode work', 'profile opencode work login', 'profile opencode work']],
+  ]],
+  ['Widget', [
+    ['*widget', 'your limits in the menu bar, taskbar or tray'],
+    ['widget login|logout|stop', 'start at login, stop doing so, or close it'],
+    ['widget customize', 'theme, colour, layout and cards'],
+  ]],
+  ['Set up and look after', [
+    ['*setup', 'turn on the panel and status lines', 'Undo with: uninstall.', ['setup', 'setup codex']],
+    ['*settings', 'change limits, colours and alerts from a menu'],
+    ['*doctor', 'check that everything works'],
+    ['*update [--check]', 'get the newest version'],
+    ['auto on|off', 'switch by itself at the cap (off to begin with)'],
+    ['cap [5h|week] <percent>', 'where automatic switching happens', '', ['cap 97', 'cap week 98']],
+    ['warn <percent>', 'where the colour warns you', 'crit <percent> is the stronger warning.', ['warn 70', 'crit 90']],
+    ['notify on|off', 'desktop notifications'],
+    ['theme default|mono|colorblind|neon', 'terminal colours'],
+    ['bar on|off', 'the panel under the terminal'],
+    ['config [get|set|unset <key>|reset]', 'every setting'],
+    ['completion zsh|bash|fish|powershell', 'tab completion', '', ['completion zsh   (then add to ~/.zshrc: eval "$(limitrelay completion zsh)")']],
+    ['uninstall', 'remove the panel, status lines and widget start-up'],
+  ]],
+  ['More', [
+    ['tools [install|update|hide|show <name>]', 'AI CLIs you have, and popular ones'],
+    ['trending [mcp|local|editor|helper|all]', 'what developers use most'],
+    ['mcp', 'let your agents ask what is left'],
+    ['team [join <folder> <name>|leave]', "your team's room, through a shared folder"],
+    ['demo', 'a tour with made-up figures'],
+    ['support', 'get help, report a bug, ask for a feature'],
+    ['about', 'who made it, and the version'],
+  ]],
+];
+
+const rows = () => GROUPS.flatMap(([, list]) => list.map((r) => [r[0].replace(/^\*/, ''), ...r.slice(1)]));
+const word = (usage) => usage.split(' ')[0];
+/** Every command word, for completion and suggestions. */
+export const WORDS = [...new Set([...rows().map((r) => word(r[0])).filter(Boolean), 'crit', 'suggest', 'version', 'help'])];
+const ALIASES = { crit: 'warn', suggest: 'support', version: 'about', menubar: 'widget', tray: 'widget' };
+
+const line = (name, [usage, text], pad) => `  ${`${name} ${usage}`.trimEnd().padEnd(pad)}  ${text}`;
+
+function list(groups, name) {
+  const pad = Math.max(...groups.flatMap(([, l]) => l.map((r) => `${name} ${r[0]}`.trimEnd().length)));
+  return groups.map(([title, l]) => `${title}\n${l.map((r) => line(name, r, pad)).join('\n')}`).join('\n\n');
+}
+
+const tail = (name) => (name === 'lmr' ? 'lmr is short for limitrelay: both work.' : '');
+
+/** The everyday commands on one screen, or all of them. */
+export function helpText(everything, name = cli()) {
+  const groups = GROUPS.map(([title, l]) => [title, l.filter((r) => everything || r[0].startsWith('*')).map((r) => [r[0].replace(/^\*/, ''), ...r.slice(1)])])
+    .filter(([, l]) => l.length);
+  return [
+    'LimitRelay: your AI coding limits in one place, and your work moves on when one runs out',
+    '',
+    list(groups, name),
+    '',
+    everything
+      ? `  ${name} --json gives the figures to scripts; ${name} --probe reads Claude now (one tiny Haiku request).`
+      : `  ${name} help all          every command`,
+    `  ${name} help <command>    one command, with examples`,
+    ...(tail(name) ? [`  ${tail(name)}`] : []),
+  ].join('\n');
+}
+
+/** Help for one command, or null when there is no such command. */
+export function commandHelp(command, name = cli()) {
+  const wanted = ALIASES[command] ?? command;
+  const found = rows().filter((r) => word(r[0]) === wanted);
+  if (!found.length) return null;
+  const notes = found.map((r) => r[2]).filter(Boolean);
+  const examples = found.flatMap((r) => r[3] ?? []);
+  const own = (e) => (e.includes(':') && /^\w+:/.test(e) ? e : `${name} ${e}`);
+  return [
+    list([['Usage', found]], name),
+    ...(notes.length ? ['', ...notes.map((n) => `  ${n}`)] : []),
+    ...(examples.length ? ['', 'Examples', ...examples.map((e) => `  ${own(e)}`)] : []),
+  ].join('\n');
+}
+
+/** Letters to change to turn one word into the other. */
+function distance(a, b) {
+  let prev = [...Array(b.length + 1).keys()];
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) next[j] = Math.min(next[j - 1] + 1, prev[j] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = next;
+  }
+  return prev[b.length];
+}
+
+/** What to say about a word that is not a command. */
+export function unknown(command, name = cli()) {
+  const [close] = WORDS.map((w) => [w.startsWith(command) && command.length > 1 ? 1 : distance(command, w), w]).sort((a, b) => a[0] - b[0]);
+  const hint = close[0] <= (command.length > 4 ? 2 : 1) ? ` Did you mean: ${name} ${close[1]}` : '';
+  return `unknown command: ${command}.${hint}\nSee the commands: ${name} help`;
+}

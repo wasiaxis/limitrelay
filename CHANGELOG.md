@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.0
+
+- `lmr` is a short name for `limitrelay`.
+- `help` fits one screen with the everyday commands; `help all` lists every command, and `help <command>` explains one with examples. `<command> --help` does the same.
+- A mistyped command suggests the right one.
+- The command reference is reorganised by task, and the README lists the everyday commands.
+
 ## 0.9.0
 
 - History and usage, in the widget on macOS, Windows and Linux: a chart of the last 24 hours and 7 days for each account, tokens per project, and Claude Code's own cost estimate per account. `limitrelay usage` prints the same.

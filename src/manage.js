@@ -4,6 +4,7 @@ import { existsSync, readFileSync, readdirSync, realpathSync, rmSync } from 'nod
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as accounts from './accounts.js';
+import { WORDS } from './help.js';
 import { config, current, DEFAULTS, home, mainDir, readJson, resetConfig, setConfig, stateDir, unsetConfig, which } from './core.js';
 import { meter, THEMES } from './render.js';
 import { profileBlocked, profiles } from './setup.js';
@@ -446,10 +447,10 @@ export async function update(run = true) {
 }
 
 export function completion(shell) {
-  const words = 'watch accounts wait queue checkpoint team demo widget go line check mcp best report usage tools trending models card run account use switch relay handoffs config settings auto theme warn crit cap notify bar setup uninstall doctor update support about completion version help';
-  if (shell === 'bash') return `complete -W "${words}" limitrelay`;
-  if (shell === 'zsh') return `compdef '_arguments "1:command:(${words})"' limitrelay`;
-  if (shell === 'powershell') return `Register-ArgumentCompleter -Native -CommandName limitrelay -ScriptBlock { param($w) '${words}'.Split(' ') | Where-Object { $_ -like "$w*" } }`;
-  if (shell === 'fish') return `complete -c limitrelay -f -a '${words}'`;
+  const words = WORDS.join(' ');
+  if (shell === 'bash') return `complete -W "${words}" limitrelay lmr`;
+  if (shell === 'zsh') return `compdef '_arguments "1:command:(${words})"' limitrelay lmr`;
+  if (shell === 'powershell') return `Register-ArgumentCompleter -Native -CommandName limitrelay,lmr -ScriptBlock { param($w) '${words}'.Split(' ') | Where-Object { $_ -like "$w*" } }`;
+  if (shell === 'fish') return `complete -c limitrelay -f -a '${words}'\ncomplete -c lmr -f -a '${words}'`;
   throw new Error('use: limitrelay completion zsh|bash|fish|powershell');
 }

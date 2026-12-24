@@ -6,7 +6,8 @@
   "type": "module",
   "files": ["bin", "src", "hooks/*.tsx", "hooks/*.json", "!hooks/*.test.tsx", "types", "plugin", ".claude-plugin", "docs", "NOTICE", "TRADEMARKS.md", "CHANGELOG.md"],
   "bin": {
-    "limitrelay": "bin/limitrelay.js"
+    "limitrelay": "bin/limitrelay.js",
+    "lmr": "bin/limitrelay.js"
   },
   "engines": {
     "node": ">=18"

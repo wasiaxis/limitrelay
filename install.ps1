@@ -43,6 +43,7 @@
     if (Test-Path "$dir\current") { Remove-Item "$dir\current" -Recurse -Force }
     Move-Item "$tmp\limitrelay-$version" "$dir\current"
     Set-Content "$dir\bin\limitrelay.cmd" '@node "%~dp0..\current\bin\limitrelay.js" %*' -Encoding Ascii
+    Set-Content "$dir\bin\lmr.cmd" '@node "%~dp0..\current\bin\limitrelay.js" %*' -Encoding Ascii
   } finally { Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue }
 
   $path = [Environment]::GetEnvironmentVariable('Path', 'User')
