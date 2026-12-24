@@ -51,5 +51,11 @@ case ":$PATH:" in *":$BIN:"*) ;; *) echo "Add this to your shell profile:  expor
 command -v python3 >/dev/null 2>&1 || echo "python3 is needed for the widget and the terminal panel."
 # installed some other way too (npm, Homebrew...): offer to keep one copy
 "$DIR/node/bin/node" "$DIR/app/bin/limitrelay.js" copies ask || true
+if [ -t 0 ] && [ -t 1 ]; then
+  printf '\n  Show your limits inside your AI tools and under them in the terminal? [Y/n]: '
+  read -r answer || answer=n
+  case "$answer" in ''|y|Y|yes) "$DIR/node/bin/node" "$DIR/app/bin/limitrelay.js" setup --quiet || true ;; esac
+  echo "Close and reopen any AI session or terminal that was already open."
+fi
 echo "Next:  limitrelay setup     then:  limitrelay widget login"
 exit 0

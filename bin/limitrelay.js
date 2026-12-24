@@ -189,6 +189,13 @@ async function main(args) {
     return statusline(target);
   }
   if (command === 'setup') {
+    // for a setup program: ask nothing, and never leave a profile that PowerShell would refuse to load
+    if (flags.has('--quiet')) {
+      const blocked = profileBlocked();
+      console.log(checklist(['claude', 'codex', 'agy', 'opencode', ...(blocked ? [] : ['shell'])].map((t) => setup(t)).filter(Boolean).join('\n')));
+      if (blocked) process.exitCode = 3;
+      return;
+    }
     const done = setup(target);
     console.log(target ? checklist(done) : `${welcome()}\n${checklist(done)}\n\n${nextSteps(profileBlocked())}\n`);
     if (!target) await keepOne('ask');

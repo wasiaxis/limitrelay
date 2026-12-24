@@ -39,11 +39,12 @@ UninstallDisplayIcon={app}\LimitRelay.exe
 WelcomeLabel1=Welcome to LimitRelay
 WelcomeLabel2=Your AI coding limits by the clock, and your work moves on when one runs out.%n%nVersion {#Version} installs for you only: no administrator, and nothing else to install first.
 FinishedHeadingLabel=LimitRelay is ready
-FinishedLabel=Your limits are on the taskbar. If you like it, please consider sponsoring the project.
+FinishedLabel=Your limits are on the taskbar. Close and reopen any AI session or terminal that was already open to see them there too. If you like it, please consider sponsoring the project.
 
 [Tasks]
 Name: "desktop"; Description: "Add a LimitRelay icon to the desktop"
 Name: "login"; Description: "Start LimitRelay when I sign in"
+Name: "connect"; Description: "Show my limits inside Claude Code, Codex, OpenCode, Antigravity and under them in the terminal"
 
 [InstallDelete]
 ; a new version has its own files: none of the old ones may stay behind
@@ -268,6 +269,18 @@ begin
     SuppressibleMsgBox('This copy could not be removed. Remove it with the tool that installed it:' + Failed, mbInformation, MB_OK, IDOK);
 end;
 
+// connect the AI tools; an update on its own leaves them as the person left them
+procedure Connect;
+var Code: Integer;
+begin
+  if not WizardIsTaskSelected('connect') or IsUpdate then Exit;
+  WizardForm.StatusLabel.Caption := 'Connecting your AI tools...';
+  Exec(ExpandConstant('{app}\node\node.exe'), '"' + ExpandConstant('{app}\app\bin\limitrelay.js') + '" setup --quiet', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  if Code = 3 then
+    SuppressibleMsgBox('PowerShell on this computer does not load profile scripts, so the panel under your tools is left off.' + #13#10#13#10 +
+      'To turn it on, open PowerShell and run:' + #13#10#13#10 + '   Set-ExecutionPolicy -Scope CurrentUser RemoteSigned' + #13#10 + '   limitrelay setup shell', mbInformation, MB_OK, IDOK);
+end;
+
 procedure CurStepChanged(Step: TSetupStep);
 var Code: Integer;
 begin
@@ -280,6 +293,7 @@ begin
   if not (Exec(ExpandConstant('{cmd}'), '/c where node', '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0)) then
     SetPath(ExpandConstant('{app}\node'), True);
   MoveOver;
+  Connect;
 end;
 
 procedure CurInstallProgressChanged(Progress, Max: Integer);

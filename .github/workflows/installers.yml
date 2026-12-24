@@ -47,12 +47,14 @@ jobs:
           }
           $quiet = '/VERYSILENT', '/SUPPRESSMSGBOXES'
           $at = "$env:LOCALAPPDATA\Programs\LimitRelay"
-          Run dist\LimitRelay-Setup-x64.exe ($quiet + '/TASKS=desktop')
+          Run dist\LimitRelay-Setup-x64.exe ($quiet + '/TASKS=desktop,connect')
           if (-not (Test-Path "$([Environment]::GetFolderPath('Desktop'))\LimitRelay.lnk")) { throw 'no desktop icon' }
           Start-Sleep 10
           $app = Get-StartApps | Where-Object Name -eq 'LimitRelay'
           $app | Format-List | Out-String
           if ($app.AppID -ne 'WasiAxis.LimitRelay') { throw 'not listed in the Start menu as LimitRelay' }
+          # the AI tools are connected by setup itself
+          if ((Get-Content "$env:USERPROFILE\.claude\settings.json" -Raw) -notmatch 'Programs/LimitRelay') { throw 'setup did not connect Claude Code' }
       - name: runs without any other Node.js
         timeout-minutes: 3
         shell: pwsh
