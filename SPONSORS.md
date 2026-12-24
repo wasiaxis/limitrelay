@@ -28,7 +28,20 @@ There is no minimum and no maximum, once or regularly.
 - Every sponsor is listed here with a name and link, if you want to be.
 - Our largest sponsors also have their logo in the README.
 
-## How to sponsor
+## Bank transfer
+
+| | |
+|---|---|
+| **Bank** | Faysal Bank Limited |
+| **Account name** | WASIAXIS |
+| **Account number** | 3398499000008797 |
+| **IBAN** | PK09FAYS3398499000008797 |
+| **SWIFT code** | FAYSPKKA |
+| **Branch** | IBB Commercial Area Satellite (code 3398) |
+
+After sending, email [info@wasiaxis.com](mailto:info@wasiaxis.com?subject=Sponsoring%20LimitRelay) with your name and the link you want shown, so we can thank you here. These details are only for sending money to us: we will never ask you for yours, or send a different account by message. If you receive other details, check them here.
+
+## Another way, or with an invoice
 
 1. Email **info@wasiaxis.com** or message us on [WhatsApp](https://wa.me/923156877105?text=I%20would%20like%20to%20sponsor%20LimitRelay) with the amount you have in mind, your name or company, and the link you want shown.
 2. We reply with an invoice and how to pay.

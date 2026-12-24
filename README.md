@@ -24,6 +24,7 @@ LimitRelay shows 5-hour and weekly usage for Claude Code, Codex and Antigravity 
 - **Multiple accounts.** Add a second Claude or Codex login and continue the same conversation on it.
 - **Automatic switching** (opt-in) when a limit reaches the cap you choose.
 - **Forecast and alerts.** "Full around 3:40pm at this pace", plus desktop notifications.
+- **A widget by the clock.** Your limits in the menu bar, taskbar or tray, with a clock and calendar, a focus timer with an alarm, a task list and alerts for when a limit is back.
 - **Local only.** No server, no telemetry, no npm dependencies.
 
 ## Install
@@ -64,6 +65,8 @@ Open **PowerShell** and paste one of these.
 irm https://raw.githubusercontent.com/wasiaxis/limitrelay/main/install.ps1 | iex
 ```
 
+**Setup file** (Node.js inside): download `LimitRelay-Setup-x64.exe` from the [latest release](https://github.com/wasiaxis/limitrelay/releases/latest) and run it. It is not code signed yet, so Windows may warn: **More info**, then **Run anyway**.
+
 **Scoop**
 ```powershell
 scoop bucket add wasiaxis https://github.com/wasiaxis/scoop-bucket
@@ -77,7 +80,10 @@ scoop install limitrelay
 curl -fsSL https://raw.githubusercontent.com/wasiaxis/limitrelay/main/install.sh | bash
 ```
 
-**Setup files, with Node.js inside:** from the [latest release](https://github.com/wasiaxis/limitrelay/releases/latest), take `LimitRelay-Setup-x64.exe` on Windows and run it, or `limitrelay-linux-x64.run` (`arm64` for ARM) on Linux and run `sh limitrelay-linux-x64.run`. Nothing else needs to be installed first. The Windows setup is not code signed yet, so Windows may warn: **More info**, then **Run anyway**. These start with version 0.12.0.
+**Setup file** (Node.js inside): download `limitrelay-linux-x64.run` (`arm64` for ARM computers) from the [latest release](https://github.com/wasiaxis/limitrelay/releases/latest), then
+```bash
+sh limitrelay-linux-x64.run
+```
 
 **Debian, Ubuntu, Mint:** download the `.deb` from the [latest release](https://github.com/wasiaxis/limitrelay/releases/latest), then
 ```bash
