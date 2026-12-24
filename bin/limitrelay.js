@@ -15,6 +15,7 @@ import * as status from '../src/status.js';
 import * as team from '../src/team.js';
 import * as looks from '../src/look.js';
 import * as widget from '../src/widget.js';
+import * as copies from '../src/copies.js';
 import { card } from '../src/card.js';
 import { notify } from '../src/insights.js';
 import { config, openUrl, readJson, stateDir, SUPPORT, writeJson } from '../src/core.js';
@@ -31,7 +32,7 @@ import * as remind from '../src/remind.js';
 import { cli, commandHelp, helpText, unknown, WORDS } from '../src/help.js';
 import { about, checklist, goodbye, header, help, nextSteps, support, VERSION, welcome } from '../src/ui.js';
 import { installed, next, preferred, request, spare, supervise, TOOLS, toolFor } from '../src/run.js';
-import { previous, previousAgy, profileBlocked, setup, uninstall } from '../src/setup.js';
+import { adopt, previous, previousAgy, profileBlocked, setup, uninstall } from '../src/setup.js';
 import { serveCodex } from '../src/statusline.js';
 
 async function stdinJson() {
@@ -124,6 +125,27 @@ async function waitAndResume(word, message) {
   process.exitCode = await supervise(tool, [...TOOLS[tool].resume(), message || 'The limit has started again. Continue exactly where you stopped.']);
 }
 
+/** `copies` lists other installs, `copies remove` keeps only this one, `copies ask` asks first. */
+async function keepOne(what) {
+  const found = copies.others();
+  const list = found.map((c) => `  ${c.kind}: ${c.root}`).join('\n');
+  if (!found.length) return what === 'ask' ? undefined : console.log('This is the only copy of LimitRelay here.');
+  console.log(`\nLimitRelay is also installed another way:\n${list}\n`);
+  if (what !== 'remove') {
+    if (what !== 'ask' || !process.stdin.isTTY || !process.stdout.isTTY) return console.log(`To keep only this one: ${cli()} copies remove`);
+    const rl = createInterface({ input: process.stdin, output: process.stdout });
+    rl.on('SIGINT', () => process.exit(0));
+    const answer = await rl.question('  1  Replace: move everything to this copy and remove the other (recommended)\n  2  Keep both\n  Choose [1]: ');
+    rl.close();
+    if (!['', '1'].includes(answer.trim())) return console.log('Both kept; they share your settings.');
+  }
+  // move what points at the old copy first, so that nothing is left pointing nowhere
+  widget.stop();
+  const moved = [adopt(), widget.startsAtLogin() && widget.login(true)].filter(Boolean);
+  const done = found.map((c) => (copies.remove(c) ? `Removed the copy from ${c.kind}.` : `Not removed, ${c.kind}: ${copies.howTo(c)}`));
+  console.log(checklist([...moved, ...done].join('\n')));
+}
+
 async function main(args) {
   // `help watch` and `watch --help`; after `run <cli>` or `queue run --`, --help is the CLI's own
   const cut = args.indexOf('--');
@@ -167,8 +189,16 @@ async function main(args) {
     return statusline(target);
   }
   if (command === 'setup') {
+    // for a setup program: ask nothing, and never leave a profile that PowerShell would refuse to load
+    if (flags.has('--quiet')) {
+      const blocked = profileBlocked();
+      console.log(checklist(['claude', 'codex', 'agy', 'opencode', ...(blocked ? [] : ['shell'])].map((t) => setup(t)).filter(Boolean).join('\n')));
+      if (blocked) process.exitCode = 3;
+      return;
+    }
     const done = setup(target);
     console.log(target ? checklist(done) : `${welcome()}\n${checklist(done)}\n\n${nextSteps(profileBlocked())}\n`);
+    if (!target) await keepOne('ask');
     if (target || !process.stdin.isTTY || !process.stdout.isTTY) return;
     const rl = createInterface({ input: process.stdin, output: process.stdout });
     rl.on('SIGINT', () => process.exit(0));
@@ -177,6 +207,12 @@ async function main(args) {
     // a new tool needs its shortcut too
     if (added) console.log(checklist(`${added}\n${added.includes('is installed') ? setup('shell') : ''}`));
     return;
+  }
+  // other installs of LimitRelay: list them, or keep only this one
+  if (command === 'copies') return keepOne(target);
+  // for the setup program: what another copy set up now comes from this one
+  if (command === 'adopt') {
+    return console.log([adopt(), widget.startsAtLogin() && widget.login(true)].filter(Boolean).join('\n'));
   }
   if (command === 'uninstall') {
     widget.stop();
@@ -351,6 +387,7 @@ async function main(args) {
     if (target === 'manage') return void (await widget.manageAccounts());
     if (target === 'continue') return void (await widget.continueWhenFree(tool));
     if (target === 'move') return void (await widget.moveWork());
+    if (target === 'launch') return void (await widget.launch());
     if (target === 'remind') return void remind.toggle(await readAll(), tool);
     if (target === 'focus') {
       const act = { stop: () => focus.stop(), pause: () => focus.pause(), resume: () => focus.resume(), add: () => focus.more(account) }[tool];

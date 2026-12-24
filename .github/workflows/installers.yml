@@ -9,25 +9,182 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - shell: pwsh
         run: packaging/windows/build.ps1
-      - name: installs, runs without any other Node.js, and goes away again
+      - name: what the setup looks like
         shell: pwsh
         run: |
-          $setup = Start-Process dist\LimitRelay-Setup-x64.exe '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait -PassThru
-          if ($setup.ExitCode) { throw "setup ended with $($setup.ExitCode)" }
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          New-Item -ItemType Directory pictures -Force | Out-Null
+          $p = Start-Process dist\LimitRelay-Setup-x64.exe -PassThru
+          Start-Sleep 8
+          $all = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $shot = New-Object System.Drawing.Bitmap $all.Width, $all.Height
+          [System.Drawing.Graphics]::FromImage($shot).CopyFromScreen($all.Location, [System.Drawing.Point]::Empty, $all.Size)
+          $shot.Save("$PWD\pictures\welcome.png")
+          Get-Process LimitRelay-Setup* -ErrorAction SilentlyContinue | Stop-Process -Force
+      - name: installs, with the desktop icon, and Windows lists it as LimitRelay
+        timeout-minutes: 3
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          function Shot($name) {
+            Start-Sleep 8
+            New-Item -ItemType Directory pictures -Force | Out-Null
+            $all = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bit = New-Object System.Drawing.Bitmap $all.Width, $all.Height
+            [System.Drawing.Graphics]::FromImage($bit).CopyFromScreen($all.Location, [System.Drawing.Point]::Empty, $all.Size)
+            $bit.Save("$PWD\pictures\$name.png")
+          }
+          # only the setup itself is waited for: -Wait would also wait for the widget it starts
+          function Run($exe, $options) {
+            $p = Start-Process $exe $options -PassThru
+            if (-not $p.WaitForExit(120000)) { $p.Kill(); throw "$exe did not finish" }
+            if ($p.ExitCode) { throw "$exe ended with $($p.ExitCode)" }
+          }
+          $quiet = '/VERYSILENT', '/SUPPRESSMSGBOXES'
+          $at = "$env:LOCALAPPDATA\Programs\LimitRelay"
+          Run dist\LimitRelay-Setup-x64.exe ($quiet + '/TASKS=desktop,connect')
+          if (-not (Test-Path "$([Environment]::GetFolderPath('Desktop'))\LimitRelay.lnk")) { throw 'no desktop icon' }
+          Start-Sleep 10
+          $app = Get-StartApps | Where-Object Name -eq 'LimitRelay'
+          $app | Format-List | Out-String
+          if ($app.AppID -ne 'WasiAxis.LimitRelay') { throw 'not listed in the Start menu as LimitRelay' }
+          # the AI tools are connected by setup itself
+          if ((Get-Content "$env:USERPROFILE\.claude\settings.json" -Raw) -notmatch 'Programs/LimitRelay') { throw 'setup did not connect Claude Code' }
+      - name: runs without any other Node.js
+        timeout-minutes: 3
+        shell: pwsh
+        run: |
           $at = "$env:LOCALAPPDATA\Programs\LimitRelay"
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
           & "$at\bin\limitrelay.cmd" version; if ($LASTEXITCODE) { throw 'does not run' }
           & "$at\bin\lmr.cmd" help; if ($LASTEXITCODE) { throw 'lmr does not run' }
-          # installing over itself is how an update goes
-          Start-Process dist\LimitRelay-Setup-x64.exe '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
+      - name: opening it starts the widget
+        timeout-minutes: 3
+        shell: pwsh
+        run: |
+          $at = "$env:LOCALAPPDATA\Programs\LimitRelay"
+          Start-Process "$at\LimitRelay.exe"
+          $state = "$env:USERPROFILE\.limitrelay\widget.json"
+          foreach ($n in 1..60) { if (Test-Path $state) { break }; Start-Sleep 1 }
+          if ((Get-Content $state -Raw) -notmatch 'Programs') { throw 'the widget did not start from the installed copy' }
+      - name: with a copy from npm too, it asks what to do, and Replace moves everything over
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          function Shot($name) {
+            Start-Sleep 8
+            New-Item -ItemType Directory pictures -Force | Out-Null
+            $all = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bit = New-Object System.Drawing.Bitmap $all.Width, $all.Height
+            [System.Drawing.Graphics]::FromImage($bit).CopyFromScreen($all.Location, [System.Drawing.Point]::Empty, $all.Size)
+            $bit.Save("$PWD\pictures\$name.png")
+          }
+          npm pack --silent; npm install -g (Get-Item limitrelay-*.tgz).FullName
+          if ($LASTEXITCODE) { throw 'npm copy did not install' }
+          $copy = "$(npm prefix -g)\limitrelay.cmd"
+          & $copy setup claude
+          $settings = "$env:USERPROFILE\.claude\settings.json"
+          if ((Get-Content $settings -Raw) -notmatch 'node_modules') { throw 'the npm copy did not set up its status line' }
+          Start-Process dist\LimitRelay-Setup-x64.exe
+          Start-Sleep 8
+          $keys = New-Object -ComObject WScript.Shell
+          $keys.AppActivate('Setup - LimitRelay') | Out-Null
+          $keys.SendKeys('{ENTER}')
+          Shot 'choices'
+          Get-Process LimitRelay-Setup* -ErrorAction SilentlyContinue | Stop-Process -Force
+          $p = Start-Process dist\LimitRelay-Setup-x64.exe '/VERYSILENT', '/SUPPRESSMSGBOXES', '/OTHER=replace' -PassThru
+          if (-not $p.WaitForExit(180000)) { $p.Kill(); throw 'setup did not finish' }
+          if (Test-Path $copy) { throw 'the npm copy is still there' }
+          Get-Content $settings
+          if ((Get-Content $settings -Raw) -notmatch 'Programs/LimitRelay') { throw 'the status line did not move to this copy' }
+      - name: installs over itself, as an update does
+        timeout-minutes: 3
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          function Shot($name) {
+            Start-Sleep 8
+            New-Item -ItemType Directory pictures -Force | Out-Null
+            $all = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bit = New-Object System.Drawing.Bitmap $all.Width, $all.Height
+            [System.Drawing.Graphics]::FromImage($bit).CopyFromScreen($all.Location, [System.Drawing.Point]::Empty, $all.Size)
+            $bit.Save("$PWD\pictures\$name.png")
+          }
+          # only the setup itself is waited for: -Wait would also wait for the widget it starts
+          function Run($exe, $options) {
+            $p = Start-Process $exe $options -PassThru
+            if (-not $p.WaitForExit(120000)) { $p.Kill(); throw "$exe did not finish" }
+            if ($p.ExitCode) { throw "$exe ended with $($p.ExitCode)" }
+          }
+          $quiet = '/VERYSILENT', '/SUPPRESSMSGBOXES'
+          $at = "$env:LOCALAPPDATA\Programs\LimitRelay"
+          Run dist\LimitRelay-Setup-x64.exe $quiet
+      - name: removing it from Settings asks why, first
+        timeout-minutes: 3
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          function Shot($name) {
+            Start-Sleep 8
+            New-Item -ItemType Directory pictures -Force | Out-Null
+            $all = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bit = New-Object System.Drawing.Bitmap $all.Width, $all.Height
+            [System.Drawing.Graphics]::FromImage($bit).CopyFromScreen($all.Location, [System.Drawing.Point]::Empty, $all.Size)
+            $bit.Save("$PWD\pictures\$name.png")
+          }
+          # only the setup itself is waited for: -Wait would also wait for the widget it starts
+          function Run($exe, $options) {
+            $p = Start-Process $exe $options -PassThru
+            if (-not $p.WaitForExit(120000)) { $p.Kill(); throw "$exe did not finish" }
+            if ($p.ExitCode) { throw "$exe ended with $($p.ExitCode)" }
+          }
+          $quiet = '/VERYSILENT', '/SUPPRESSMSGBOXES'
+          $at = "$env:LOCALAPPDATA\Programs\LimitRelay"
           & "$at\bin\limitrelay.cmd" widget stop
-          Start-Process "$at\unins000.exe" '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
-          Start-Sleep 5
-          if (Test-Path "$at\app") { throw 'still there after removing' }
+          $remove = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*_is1' | Where-Object DisplayName -eq 'LimitRelay').UninstallString
+          if ($remove -notmatch '/FEEDBACK') { throw "uninstall does not ask: $remove" }
+          Start-Process "$at\unins000.exe" '/SILENT', '/FEEDBACK'
+          Shot 'uninstall'
+          # the question is asked by a copy of the uninstaller in the temporary folder: close that one too
+          Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'unins000|_unins|_iu' -and $_.ProcessId -ne $PID -and $_.Name -notmatch 'pwsh' } | ForEach-Object { $_.Name; Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+          Start-Sleep 3
+          if (-not (Test-Path "$at\app")) { throw 'removed without being asked' }
+      - name: goes away again
+        timeout-minutes: 3
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          function Shot($name) {
+            Start-Sleep 8
+            New-Item -ItemType Directory pictures -Force | Out-Null
+            $all = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bit = New-Object System.Drawing.Bitmap $all.Width, $all.Height
+            [System.Drawing.Graphics]::FromImage($bit).CopyFromScreen($all.Location, [System.Drawing.Point]::Empty, $all.Size)
+            $bit.Save("$PWD\pictures\$name.png")
+          }
+          # only the setup itself is waited for: -Wait would also wait for the widget it starts
+          function Run($exe, $options) {
+            $p = Start-Process $exe $options -PassThru
+            if (-not $p.WaitForExit(120000)) { $p.Kill(); throw "$exe did not finish" }
+            if ($p.ExitCode) { throw "$exe ended with $($p.ExitCode)" }
+          }
+          $quiet = '/VERYSILENT', '/SUPPRESSMSGBOXES'
+          $at = "$env:LOCALAPPDATA\Programs\LimitRelay"
+          Run "$at\unins000.exe" $quiet
+          # the uninstaller hands the work to a copy of itself, so it may still be going
+          foreach ($n in 1..60) { if (-not (Test-Path "$at\app")) { break }; Start-Sleep 1 }
+          if (Test-Path "$at\app") { Get-ChildItem $at -Recurse | Select-Object -First 20 FullName; throw 'still there after removing' }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: setup-pictures
+          path: pictures
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: installer-windows

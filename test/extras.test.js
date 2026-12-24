@@ -648,3 +648,16 @@ test('a focus timer can be paused, given more time and taken up again', () => {
   const out = execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, LIMITRELAY_HOME: temp() }, encoding: 'utf8', timeout: 60000 });
   assert.equal(out.trim(), '900|false|1200|1500|1500,10200,10500');
 });
+
+test('the newest copy takes the widget; an older one does not take it back', async () => {
+  const { renew } = await import('../src/widget.js');
+  const { stateDir, writeJson } = await import('../src/core.js');
+  const file = path.join(stateDir(), 'widget.json');
+  let started = 0;
+  writeJson(file, { pid: process.pid, version: '999.0.0', cli: '/another/copy' });
+  assert.equal(renew(() => { started += 1; }), false);
+  writeJson(file, { pid: process.pid, version: '0.0.1', cli: '/another/copy' });
+  assert.equal(renew(() => { started += 1; }), true);
+  assert.equal(started, 1);
+  writeJson(file, {});
+});

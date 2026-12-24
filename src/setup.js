@@ -257,4 +257,33 @@ export const setup = (only) => [
   (!only || only === 'shell') && setupShell(),
 ].filter(Boolean).join('\n');
 
+/** Point what an earlier copy set up at this one, before that copy is removed. Adds nothing new. */
+export function adopt() {
+  const done = [];
+  const attempt = (what, fn) => {
+    try { done.push(fn()); } catch (e) { done.push(`${what}: ${e.message}`); }
+  };
+  attempt('Claude status line', () => ours(settings().statusLine) && setupClaude());
+  attempt('Antigravity status line', () => {
+    if (!existsSync(agyFile())) return null;
+    const s = settings(agyFile());
+    const line = s.statusLine?.command;
+    if (!line?.includes('limitrelay') || !line.endsWith(' statusline agy') || line === `${command()} agy`) return null;
+    s.statusLine.command = `${command()} agy`;
+    writeJson(agyFile(), s);
+    return 'Antigravity status line: now from this copy.';
+  });
+  attempt('OpenCode status line', () => readJson(path.join(opencodePluginDir(), 'command.json'), null)?.plugin === 'limitrelay' && setupOpenCode());
+  attempt('Codex status line', () => codexOurs(codexServer()) && setupCodex());
+  attempt('Terminal panel', () => profiles().some(({ file }) => existsSync(file) && BLOCK.test(readFileSync(file, 'utf8'))) && setupShell());
+  // the Claude panel is added from a folder: move it, unless it was switched off
+  attempt('Claude panel', () => {
+    if (!readJson(pluginMark(), null)?.added || !which('claude') || settings().enabledPlugins?.[PLUGIN] !== true) return null;
+    claude(['plugin', 'marketplace', 'remove', 'limitrelay']);
+    claude(['plugin', 'marketplace', 'add', stable(fileURLToPath(new URL('..', import.meta.url))).replace(/[\\/]$/, '')]);
+    return claude(['plugin', 'install', PLUGIN]).status === 0 ? 'Claude panel: now from this copy.' : 'Claude panel: run limitrelay setup claude.';
+  });
+  return done.filter(Boolean).join('\n');
+}
+
 export const uninstall = () => [uninstallClaude(), uninstallPlugin(), uninstallCodex(), uninstallAgy(), uninstallOpenCode(), uninstallShell()].filter(Boolean).join('\n');

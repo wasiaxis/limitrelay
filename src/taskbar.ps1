@@ -956,7 +956,23 @@ function New-Main($tallest, $tight, $cap) {
   $head = Stack
   $head.VerticalAlignment = 'Center'; $head.Margin = Thick 0 0 16 0
   $direction = Text $(if ($v.look.figures -eq 'used') { 'used' } else { 'room left' }) 10 $script:C.faint
-  [void]$head.Children.Add((Row @('*', 'auto') @((Text 'LimitRelay' 16 $script:C.ink 'SemiBold'), $direction)))
+  $named = Stack 'Horizontal'
+  $direction.Margin = Thick 7 4 0 0
+  [void]$named.Children.Add((Text 'LimitRelay' 16 $script:C.ink 'SemiBold')); [void]$named.Children.Add($direction)
+  $ask = $null
+  if ($v -and $v.look.links -ne 'hidden') {
+    # a soft pink pill: a heart and a word, out of the way of the figures
+    $pink = Paint 232 90 150
+    $said = Stack 'Horizontal'
+    $said.HorizontalAlignment = 'Center'
+    $heart = Text ([string][char]0x2665) 13 $pink; $heart.Margin = Thick 0 0 5 0
+    [void]$said.Children.Add($heart); [void]$said.Children.Add((Text 'Sponsor' 11.5 $pink 'SemiBold'))
+    $soft = $pink.Clone(); $soft.Opacity = 0.16
+    $pill = Box $said $soft 12
+    $pill.Height = 24; $pill.Width = 86
+    $ask = Target $pill @('visit', $v.links.support) $null $script:C.edge
+  }
+  [void]$head.Children.Add($(if ($ask) { Row @('*', 'auto') @($named, $ask) } else { $named }))
   [void]$head.Children.Add((Text $(if (-not $v) { "Reading your limits$([char]0x2026)" } elseif ($v.summary) { $v.summary } else { 'Waiting for the first reading' }) 11 $script:C.soft))
   $top = Row @('auto', '*') @($ring, $head)
   $top.Height = 62
@@ -1650,6 +1666,9 @@ $watch.Add_Tick({
   if ($script:panel.IsVisible) { Update-Clock }
   if ($script:panel.IsVisible -and $script:counting -and $script:v.focus) { $script:counting.Text = Say-Left $script:v.focus }
   Receive-Who
+  # the Start menu asked for the panel to be seen
+  $asked = Join-Path $folder 'widget.show'
+  if (Test-Path $asked) { Remove-Item $asked -Force; if (-not $script:panel.IsVisible) { $script:closedAt = [DateTime]::MinValue; Switch-Panel } }
   $now = Get-Stamp
   # at once when a choice or a reading changes; every few seconds while open, and every half minute
   if ($now -ne $script:stamp -or (Get-Figures) -ne $script:seen -or ($script:panel.IsVisible -and $script:ticks % 5 -eq 0) -or $script:ticks % 30 -eq 0) {

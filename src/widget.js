@@ -202,9 +202,13 @@ export const running = () => {
 };
 
 /** The widget asks for figures all the time, so this is where an update made any way at all is noticed. */
+const newer = (a, b) => a.localeCompare(b, undefined, { numeric: true }) > 0;
+
 export function renew(again = () => spawn(process.execPath, [cli, 'widget', 'restart'], { detached: true, stdio: 'ignore', windowsHide: true }).unref()) {
   const saved = readJson(pidFile(), {});
   if (!saved.pid || !alive(saved.pid) || saved.version === VERSION) return false;
+  // an older copy installed somewhere else never takes the widget back from a newer one
+  if (saved.cli && saved.cli !== cli && saved.version && newer(saved.version, VERSION)) return false;
   writeJson(pidFile(), { ...saved, version: VERSION }); // asked for once only
   again();
   return true;
@@ -231,7 +235,7 @@ async function startWindows(exe, args) {
   if (!pid) return `The widget did not start. ${r.stderr?.trim() ?? ''}`.trim();
   for (let i = 0; i < 90; i++) {
     if (existsSync(ready)) {
-      writeJson(pidFile(), { pid, version: VERSION });
+      writeJson(pidFile(), { pid, version: VERSION, cli });
       return `${args.some((a) => a.endsWith('tray.ps1')) ? 'Widget on: a round icon with a number, by the clock. If you do not see it, open the ^ arrow there and drag it onto the taskbar.' : 'Widget on: your figures are on the taskbar, at the left (a small ring when there is little room). Rest the pointer on them to see the panel, click to keep it open.'}\nAt every login: limitrelay widget login   close: limitrelay widget stop`;
     }
     if (!alive(pid)) break;
@@ -241,9 +245,22 @@ async function startWindows(exe, args) {
   return `The widget did not start.${existsSync(log) ? `\n${readFileSync(log, 'utf8').trim()}` : ''}`;
 }
 
+/** From the Start menu: the widget, with its panel open, so that something is seen. */
+export async function launch() {
+  const said = await start();
+  mkdirSync(stateDir(), { recursive: true });
+  writeFileSync(path.join(stateDir(), 'widget.show'), '');
+  return said;
+}
+
 export async function start() {
-  const { pid } = readJson(pidFile(), {});
-  if (pid && alive(pid)) return 'The widget is already running.';
+  const saved = readJson(pidFile(), {});
+  if (saved.pid && alive(saved.pid)) {
+    // one widget only, the newest: one left running by another copy, or an older version, is replaced
+    if (saved.version && newer(saved.version, VERSION)) return `The widget is already running, from a newer LimitRelay (${saved.version})${saved.cli ? `: ${saved.cli}` : ''}`;
+    if (saved.version === VERSION && saved.cli === cli) return 'The widget is already running.';
+    stop();
+  }
   const [exe, args] = command();
   if (process.platform === 'win32' && exe) {
     const said = await startWindows(exe, args);
@@ -266,7 +283,7 @@ export async function start() {
   }
   child.unref();
   mkdirSync(stateDir(), { recursive: true });
-  writeJson(pidFile(), { pid: child.pid, version: VERSION });
+  writeJson(pidFile(), { pid: child.pid, version: VERSION, cli });
   return `Widget on: look ${process.platform === 'darwin' ? 'in the menu bar' : 'in the notification area, by the clock'}.\nAt every login: limitrelay widget login   close: limitrelay widget stop`;
 }
 
@@ -283,9 +300,16 @@ export function isLogin() {
   return existsSync(loginFile());
 }
 
+export const startsAtLogin = () => (process.platform === 'win32'
+  ? spawnSync('reg', ['query', RUN, '/v', 'LimitRelay'], { windowsHide: true }).status === 0
+  : existsSync(loginFile()));
+
 export function login(on = true) {
   if (process.platform === 'win32') {
-    const r = spawnSync('reg', on ? ['add', RUN, '/v', 'LimitRelay', '/t', 'REG_SZ', '/d', `"${process.execPath}" "${cli}" widget start`, '/f'] : ['delete', RUN, '/v', 'LimitRelay', '/f'], { windowsHide: true });
+    // the setup file's own program opens no console window at sign-in
+    const own = path.join(path.dirname(cli), '..', '..', 'LimitRelay.exe');
+    const line = existsSync(own) ? `"${own}" --quiet` : `"${process.execPath}" "${cli}" widget start`;
+    const r = spawnSync('reg', on ? ['add', RUN, '/v', 'LimitRelay', '/t', 'REG_SZ', '/d', line, '/f'] : ['delete', RUN, '/v', 'LimitRelay', '/f'], { windowsHide: true });
     return r.status === 0 ? (on ? 'The widget starts at every login.' : 'The widget no longer starts at login.') : (on ? 'Could not add it to login.' : null);
   }
   const file = loginFile();

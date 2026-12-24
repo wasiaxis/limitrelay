@@ -77,13 +77,22 @@ function picture(width, height, draw) {
   return image;
 }
 
+const PINK = [232, 90, 150];
+const PILL = 84;
+const asks = (v) => v.look.links === 'shown' && Boolean(v.links.support);
 const header = (v, width = WIDTH) => picture(width, 62, () => {
   const colour = METER[v.level]();
   ring(34, 31, 19, 5, v.left === null ? 0 : v.left, colour);
   const mid = v.left === null ? '–' : String(v.left);
   write(mid, 34 - widthOf(mid, digits(13, 0.4)) / 2, 23, digits(13, 0.4), P.ink);
   write('LimitRelay', 66, 32, font(16, 0.4), P.ink);
-  writeRight(v.look.figures === 'used' ? 'used' : 'room left', width - 16, 35, font(10), P.faint);
+  write(v.look.figures === 'used' ? 'used' : 'room left', 72 + widthOf('LimitRelay', font(16, 0.4)), 33, font(10), P.faint);
+  if (asks(v)) {
+    // a soft pink pill: a heart and a word, out of the way of the figures
+    rounded(width - PILL - 14, 31, PILL, 23, 11.5, rgb(...PINK, 0.16));
+    write('♥', width - PILL - 2, 35.5, font(12.5, 0.4), rgb(...PINK));
+    write('Sponsor', width - PILL + 13, 36, font(11.5, 0.3), rgb(...PINK));
+  }
   const said = v.summary || 'Waiting for the first reading';
   // when both halves do not fit, keep the one that is about to matter
   const short = widthOf(said, font(11)) > width - 82 ? said.split('  ·  ').pop() : said;
@@ -591,6 +600,11 @@ function build(v, tallest, page, wideAs, tight = 0) {
       top += 38;
     }
     image(header(v, width), 0, top);
+    if (asks(v)) {
+      const box = tile(rgb(0, 0, 0, 0), 11.5);
+      put(box, width - PILL - 14, top + 8, PILL, 23);
+      targets.push({ box, x: width - PILL - 14, at: top + 8, w: PILL, h: 23, framed: false, fill: rgb(0, 0, 0, 0), hover: rgb(...PINK, 0.2), run: ['visit', v.links.support] });
+    }
     top += 62;
     if (tabs.length > 1) {
       // two halves of one pill, across the whole drop-down

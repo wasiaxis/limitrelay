@@ -66,6 +66,7 @@ export const GROUPS = [
     ['bar on|off', 'the panel under the terminal'],
     ['config [get|set|unset <key>|reset]', 'every setting'],
     ['completion zsh|bash|fish|powershell', 'tab completion', '', ['completion zsh   (then add to ~/.zshrc: eval "$(limitrelay completion zsh)")']],
+    ['copies [remove]', 'other installs of LimitRelay; remove keeps only this one'],
     ['uninstall', 'remove the panel, status lines and widget start-up'],
   ]],
   ['More', [
