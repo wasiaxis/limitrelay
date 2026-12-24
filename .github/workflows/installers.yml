@@ -70,8 +70,8 @@ jobs:
           $state = "$env:USERPROFILE\.limitrelay\widget.json"
           foreach ($n in 1..60) { if (Test-Path $state) { break }; Start-Sleep 1 }
           if ((Get-Content $state -Raw) -notmatch 'Programs') { throw 'the widget did not start from the installed copy' }
-      - name: run by hand again, it says it is already there
-        timeout-minutes: 3
+      - name: with a copy from npm too, it asks what to do, and Replace moves everything over
+        timeout-minutes: 5
         shell: pwsh
         run: |
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -83,17 +83,24 @@ jobs:
             [System.Drawing.Graphics]::FromImage($bit).CopyFromScreen($all.Location, [System.Drawing.Point]::Empty, $all.Size)
             $bit.Save("$PWD\pictures\$name.png")
           }
-          # only the setup itself is waited for: -Wait would also wait for the widget it starts
-          function Run($exe, $options) {
-            $p = Start-Process $exe $options -PassThru
-            if (-not $p.WaitForExit(120000)) { $p.Kill(); throw "$exe did not finish" }
-            if ($p.ExitCode) { throw "$exe ended with $($p.ExitCode)" }
-          }
-          $quiet = '/VERYSILENT', '/SUPPRESSMSGBOXES'
-          $at = "$env:LOCALAPPDATA\Programs\LimitRelay"
-          $p = Start-Process dist\LimitRelay-Setup-x64.exe -PassThru
-          Shot 'again'
+          npm pack --silent; npm install -g (Get-Item limitrelay-*.tgz).FullName
+          if ($LASTEXITCODE) { throw 'npm copy did not install' }
+          $copy = "$(npm prefix -g)\limitrelay.cmd"
+          & $copy setup claude
+          $settings = "$env:USERPROFILE\.claude\settings.json"
+          if ((Get-Content $settings -Raw) -notmatch 'node_modules') { throw 'the npm copy did not set up its status line' }
+          Start-Process dist\LimitRelay-Setup-x64.exe
+          Start-Sleep 8
+          $keys = New-Object -ComObject WScript.Shell
+          $keys.AppActivate('Setup - LimitRelay') | Out-Null
+          $keys.SendKeys('{ENTER}')
+          Shot 'choices'
           Get-Process LimitRelay-Setup* -ErrorAction SilentlyContinue | Stop-Process -Force
+          $p = Start-Process dist\LimitRelay-Setup-x64.exe '/VERYSILENT', '/SUPPRESSMSGBOXES', '/OTHER=replace' -PassThru
+          if (-not $p.WaitForExit(180000)) { $p.Kill(); throw 'setup did not finish' }
+          if (Test-Path $copy) { throw 'the npm copy is still there' }
+          Get-Content $settings
+          if ((Get-Content $settings -Raw) -notmatch 'Programs/LimitRelay') { throw 'the status line did not move to this copy' }
       - name: installs over itself, as an update does
         timeout-minutes: 3
         shell: pwsh

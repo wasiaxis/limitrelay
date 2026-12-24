@@ -2,7 +2,7 @@
 
 ## 0.12.2
 
-- Windows setup: LimitRelay is its own app (`LimitRelay.exe`) with its own icon, listed in the Start menu, with an optional desktop icon, a branded setup and an optional link to sponsor. Opening it shows the panel, and setup says when another copy, or this one, is already installed.
+- Windows setup: LimitRelay is its own app (`LimitRelay.exe`) with its own icon, listed in the Start menu, with an optional desktop icon, a branded setup and an optional link to sponsor. Opening it shows the panel, and when LimitRelay is already there, setup asks what to do: repair, update or uninstall it; or replace a copy from npm, Scoop, pnpm, Yarn, Bun or the PowerShell command, moving your status lines over first.
 - Uninstalling on Windows shows LimitRelay's own window, which asks why. Nothing is sent unless you submit the page it opens.
 - One widget only, the newest: a widget left running by an older or different copy is replaced instead of blocking the new one.
 - A "♥ Sponsor" button beside the name at the top of the widget (hidden with the links, under Style).

@@ -71,20 +71,6 @@ Filename: "{app}\node\node.exe"; Parameters: """{app}\app\bin\limitrelay.js"" un
 [Code]
 var Updating: Boolean;
 
-// run by hand over a copy that is already there: say so first
-function InitializeSetup: Boolean;
-var Have, Question: String;
-begin
-  Result := True;
-  if WizardSilent then Exit;
-  if not RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{7C1B0B2E-5B0E-4E0A-9D2B-5C9B7E3A1F4D}_is1', 'DisplayVersion', Have) then Exit;
-  if Have = '{#Version}' then
-    Question := 'LimitRelay ' + Have + ' is already installed.' + #13#10#13#10 + 'Install it again?'
-  else
-    Question := 'LimitRelay ' + Have + ' is installed.' + #13#10#13#10 + 'Replace it with version {#Version}? Your settings are kept.';
-  Result := MsgBox(Question, mbConfirmation, MB_YESNO) = IDYES;
-end;
-
 // the progress page says what is happening, not the name of every file
 procedure CurPageChanged(Page: Integer);
 begin
@@ -121,20 +107,163 @@ begin
 end;
 
 // a copy installed from a terminal would still answer `limitrelay`: say where it is and how to remove it
-procedure TellOtherCopy;
-var Code, N: Integer; List: String; Found: TArrayOfString; Others: String;
+// ---- what is already here: one page that asks what to do with it ----
+
+const UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{7C1B0B2E-5B0E-4E0A-9D2B-5C9B7E3A1F4D}_is1';
+
+var
+  Choices: TWizardPage;
+  Have, Here: String;                     // the version and folder this setup installed before
+  Folders, Kinds: TArrayOfString;         // other copies, and the tool each came from
+  Repair, Remove, Replace, Keep: TNewRadioButton;
+  Leaving: Boolean;
+
+procedure FindCopies;
+var Code, N, M, Count: Integer; List, Folder, Low, Kind: String; Found: TArrayOfString; Seen: Boolean;
 begin
   List := ExpandConstant('{tmp}\copies.txt');
   Exec(ExpandConstant('{cmd}'), '/c where limitrelay > "' + List + '"', '', SW_HIDE, ewWaitUntilTerminated, Code);
   if not LoadStringsFromFile(List, Found) then Exit;
-  Others := '';
-  for N := 0 to GetArrayLength(Found) - 1 do
-    if Pos(Lowercase(ExpandConstant('{app}')), Lowercase(Found[N])) = 0 then Others := Others + #13#10 + '   ' + Found[N];
-  if Others <> '' then
-    MsgBox('LimitRelay is also installed another way on this computer:' + Others + #13#10#13#10 +
-      'The widget now runs from this setup, and both use the same settings and figures. To keep one copy only, remove the other with the tool that installed it, for example:' + #13#10 +
-      '   npm uninstall -g limitrelay' + #13#10 + '   scoop uninstall limitrelay' + #13#10 +
-      'For the PowerShell install command, delete the folder %LOCALAPPDATA%\limitrelay.', mbInformation, MB_OK);
+  for N := 0 to GetArrayLength(Found) - 1 do begin
+    Folder := ExtractFileDir(Found[N]);
+    Low := Lowercase(Folder) + '\';
+    if (Folder = '') or ((Here <> '') and (Pos(Lowercase(Here), Low) = 1)) or (Pos(Lowercase(ExpandConstant('{localappdata}\Programs\LimitRelay\')), Low) = 1) then Continue;
+    Seen := False;
+    for M := 0 to GetArrayLength(Folders) - 1 do
+      if CompareText(Folders[M], Folder) = 0 then Seen := True;
+    if Seen then Continue;
+    if Pos('\scoop\', Low) > 0 then Kind := 'Scoop'
+    else if Pos('\pnpm\', Low) > 0 then Kind := 'pnpm'
+    else if Pos('\.bun\', Low) > 0 then Kind := 'Bun'
+    else if Pos('\yarn\', Low) > 0 then Kind := 'Yarn'
+    else if CompareText(Folder, ExpandConstant('{localappdata}\limitrelay\bin')) = 0 then Kind := 'the PowerShell command'
+    else if FileExists(Folder + '\node_modules\limitrelay\package.json') then Kind := 'npm'
+    else Kind := 'another tool';
+    Count := GetArrayLength(Folders);
+    SetArrayLength(Folders, Count + 1);
+    SetArrayLength(Kinds, Count + 1);
+    Folders[Count] := Folder;
+    Kinds[Count] := Kind;
+  end;
+end;
+
+function Words(Parent: TWinControl; Text: String; Top, Height: Integer; Bold: Boolean): TNewStaticText;
+begin
+  Result := TNewStaticText.Create(Choices);
+  Result.Parent := Parent;
+  Result.AutoSize := False;
+  Result.WordWrap := True;
+  Result.SetBounds(0, ScaleY(Top), Parent.Width, ScaleY(Height));
+  if Bold then Result.Font.Style := [fsBold];
+  Result.Caption := Text;
+end;
+
+// a panel of its own for each question, so that their round buttons do not switch each other off
+function Question(Title: String; Top: Integer; var First, Second: TNewRadioButton; FirstText, SecondText: String): TPanel;
+begin
+  Result := TPanel.Create(Choices);
+  Result.Parent := Choices.Surface;
+  Result.SetBounds(0, ScaleY(Top), Choices.SurfaceWidth, ScaleY(78));
+  Result.BevelOuter := bvNone;
+  Words(Result, Title, 0, 20, True);
+  First := TNewRadioButton.Create(Choices);
+  First.Parent := Result;
+  First.SetBounds(ScaleX(8), ScaleY(24), Result.Width - ScaleX(8), ScaleY(22));
+  First.Caption := FirstText;
+  First.Checked := True;
+  Second := TNewRadioButton.Create(Choices);
+  Second.Parent := Result;
+  Second.SetBounds(ScaleX(8), ScaleY(48), Result.Width - ScaleX(8), ScaleY(22));
+  Second.Caption := SecondText;
+end;
+
+procedure InitializeWizard;
+var Top, N: Integer; Doing, Names, Where: String;
+begin
+  if not RegQueryStringValue(HKCU, UninstallKey, 'DisplayVersion', Have) then Have := '';
+  if not RegQueryStringValue(HKCU, UninstallKey, 'InstallLocation', Here) then Here := '';
+  FindCopies;
+  if (Have = '') and (GetArrayLength(Folders) = 0) then Exit;
+  Choices := CreateCustomPage(wpWelcome, 'LimitRelay is already on this computer', 'Choose what to do, then press Next.');
+  Top := 0;
+  if Have <> '' then begin
+    if Have = '{#Version}' then Doing := 'Repair it (your settings are kept)'
+    else Doing := 'Update it to {#Version} (your settings are kept)';
+    Question('Version ' + Have + ' is installed by this setup.', Top, Repair, Remove, Doing, 'Uninstall it');
+    Top := Top + 92;
+  end;
+  if GetArrayLength(Folders) > 0 then begin
+    Names := '';
+    Where := '';
+    for N := 0 to GetArrayLength(Folders) - 1 do begin
+      if Pos(Kinds[N], Names) = 0 then begin
+        if Names <> '' then Names := Names + ' and ';
+        Names := Names + Kinds[N];
+      end;
+      Where := Where + Folders[N] + #13#10;
+    end;
+    Question('Another copy, installed with ' + Names + ', is here too.', Top, Replace, Keep,
+      'Replace it: move everything to this setup, then remove that one', 'Keep both (they share your settings)');
+    Words(Choices.Surface, Where, Top + 84, 48, False).Font.Color := clGray;
+  end;
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+var Code: Integer;
+begin
+  Result := True;
+  if (Choices = nil) or (CurPageID <> Choices.ID) or (Remove = nil) then Exit;
+  if not Remove.Checked then Exit;
+  // the uninstaller asks in its own window; this one steps aside
+  if Exec(Here + 'unins000.exe', '/SILENT /FEEDBACK', '', SW_SHOWNORMAL, ewNoWait, Code) then begin
+    Leaving := True;
+    WizardForm.Close;
+  end else
+    MsgBox('The uninstaller could not be started. Remove LimitRelay from Windows Settings, Apps.', mbError, MB_OK);
+  Result := False;
+end;
+
+procedure CancelButtonClick(CurPageID: Integer; var Cancel, Confirm: Boolean);
+begin
+  if Leaving then Confirm := False;
+end;
+
+// run by hand, the page decides; scripts and updates leave other copies alone unless told /OTHER=replace
+function Replacing: Boolean;
+begin
+  if WizardSilent then Result := CompareText(ExpandConstant('{param:other|keep}'), 'replace') = 0
+  else Result := (Replace <> nil) and Replace.Checked;
+end;
+
+procedure MoveOver;
+var Code, N: Integer; Tool, Command, Failed: String;
+begin
+  Tool := ExpandConstant('{app}\node\node.exe');
+  // nothing to move when both are kept, or when an update runs on its own
+  if (GetArrayLength(Folders) > 0) and not Replacing then Exit;
+  if WizardSilent and not Replacing then Exit;
+  WizardForm.StatusLabel.Caption := 'Pointing your status lines and sign-in at this copy...';
+  Exec(Tool, '"' + ExpandConstant('{app}\app\bin\limitrelay.js') + '" adopt', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  if GetArrayLength(Folders) = 0 then Exit;
+  Exec(Tool, '"' + ExpandConstant('{app}\app\bin\limitrelay.js') + '" widget stop', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Failed := '';
+  for N := 0 to GetArrayLength(Folders) - 1 do begin
+    WizardForm.StatusLabel.Caption := 'Removing the copy installed with ' + Kinds[N] + '...';
+    Command := '';
+    if Kinds[N] = 'npm' then Command := 'npm uninstall -g limitrelay'
+    else if Kinds[N] = 'pnpm' then Command := 'pnpm remove -g limitrelay'
+    else if Kinds[N] = 'Bun' then Command := 'bun remove -g limitrelay'
+    else if Kinds[N] = 'Yarn' then Command := 'yarn global remove limitrelay'
+    else if Kinds[N] = 'Scoop' then Command := 'scoop uninstall limitrelay';
+    if Command <> '' then Exec(ExpandConstant('{cmd}'), '/c ' + Command, '', SW_HIDE, ewWaitUntilTerminated, Code)
+    else if (Kinds[N] = 'the PowerShell command') and FileExists(ExpandConstant('{localappdata}\limitrelay\current\bin\limitrelay.js')) then begin
+      DelTree(ExpandConstant('{localappdata}\limitrelay'), True, True, True);
+      SetPath(Folders[N], False);
+    end;
+    if FileExists(Folders[N] + '\limitrelay.cmd') then Failed := Failed + #13#10 + '   ' + Folders[N];
+  end;
+  if Failed <> '' then
+    SuppressibleMsgBox('This copy could not be removed. Remove it with the tool that installed it:' + Failed, mbInformation, MB_OK, IDOK);
 end;
 
 procedure CurStepChanged(Step: TSetupStep);
@@ -148,7 +277,7 @@ begin
   // hooks and panels call `node`: offer ours only when there is none
   if not (Exec(ExpandConstant('{cmd}'), '/c where node', '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0)) then
     SetPath(ExpandConstant('{app}\node'), True);
-  if not WizardSilent then TellOtherCopy;
+  MoveOver;
 end;
 
 procedure CurInstallProgressChanged(Progress, Max: Integer);

@@ -31,7 +31,7 @@ import * as remind from '../src/remind.js';
 import { cli, commandHelp, helpText, unknown, WORDS } from '../src/help.js';
 import { about, checklist, goodbye, header, help, nextSteps, support, VERSION, welcome } from '../src/ui.js';
 import { installed, next, preferred, request, spare, supervise, TOOLS, toolFor } from '../src/run.js';
-import { previous, previousAgy, profileBlocked, setup, uninstall } from '../src/setup.js';
+import { adopt, previous, previousAgy, profileBlocked, setup, uninstall } from '../src/setup.js';
 import { serveCodex } from '../src/statusline.js';
 
 async function stdinJson() {
@@ -177,6 +177,10 @@ async function main(args) {
     // a new tool needs its shortcut too
     if (added) console.log(checklist(`${added}\n${added.includes('is installed') ? setup('shell') : ''}`));
     return;
+  }
+  // for the setup program: what another copy set up now comes from this one
+  if (command === 'adopt') {
+    return console.log([adopt(), widget.startsAtLogin() && widget.login(true)].filter(Boolean).join('\n'));
   }
   if (command === 'uninstall') {
     widget.stop();

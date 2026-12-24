@@ -300,6 +300,10 @@ export function isLogin() {
   return existsSync(loginFile());
 }
 
+export const startsAtLogin = () => (process.platform === 'win32'
+  ? spawnSync('reg', ['query', RUN, '/v', 'LimitRelay'], { windowsHide: true }).status === 0
+  : existsSync(loginFile()));
+
 export function login(on = true) {
   if (process.platform === 'win32') {
     // the setup file's own program opens no console window at sign-in
