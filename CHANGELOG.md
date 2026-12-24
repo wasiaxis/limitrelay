@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.1
+
+- The npm page links to the sponsor page.
+
 ## 0.12.0
 
 - The focus timer, breaks and reset alerts now ring with the system's alarm sound. `"sound": false` in the configuration keeps them quiet.

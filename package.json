@@ -28,5 +28,9 @@
     "type": "git",
     "url": "git+https://github.com/wasiaxis/limitrelay.git"
   },
-  "homepage": "https://github.com/wasiaxis/limitrelay#readme"
+  "homepage": "https://github.com/wasiaxis/limitrelay#readme",
+  "funding": {
+    "type": "individual",
+    "url": "https://github.com/wasiaxis/limitrelay/blob/main/SPONSORS.md"
+  }
 }
