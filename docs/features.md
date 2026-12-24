@@ -1,45 +1,70 @@
 # Features
 
-## See
-- 5-hour and weekly usage with reset times, for every account
-- Per-model figures from your own session files
-- A forecast of when a window will fill at your current pace
-- A usage card you can share, without account names
+![The LimitRelay widget with limits, accounts, history and an update card](widget.png)
 
-## Stay in your terminal
-- A boxed panel under Claude Code, Codex, Antigravity, OpenCode, Copilot CLI, Cursor CLI and Qwen Code
-- A clickable panel inside Claude Code
-- Native status lines: a LimitRelay footer in Codex, and an OpenCode sidebar and home-screen plugin
-- Desktop alerts at your warning and critical levels
-- Four colour themes, including a colour-blind safe one
-
-## The widget (`limitrelay widget`)
-- Every limit by the clock, in the menu bar, taskbar or tray, with a choice of layouts and colours
-- A clock and a month calendar
-- A warning when a weekly or monthly limit will not last at your pace, with a mark for an even pace
-- A focus timer and breaks that ring, with pause, +5 minutes and stop
-- A short task list; hand a task to the AI with the most room
-- A note when a high limit starts again
+## See your limits
+- 5-hour, weekly and monthly usage with reset times, for every account
+- A forecast of when a limit will fill, and a warning when a weekly or monthly one will not last at your pace
+- The best AI to use now: `limitrelay best`
+- History for the last 24 hours and 7 days, tokens per project, and estimated cost per account: `limitrelay usage`
+- Replies and tokens per model, from your own session files: `limitrelay models`
+- Alerts at your warning and critical levels, a note when a high limit starts again, and warnings when a provider has an outage
+- A usage card you can share, without account names: `limitrelay card`
 
 ## Keep working
-- Relay a conversation to another AI
-- Continue the same conversation on a second account
-- Automatic switching at the cap, if you turn it on
+- **Relay** a conversation to another AI, with your recent messages, replies and git status
+- **Switch account** and continue the same Claude or Codex conversation
+- **Start with the most room:** `limitrelay go "fix the tests"`
+- **Wait:** `limitrelay wait codex` reopens the chat when the limit starts again; the widget offers "Continue when free"
+- **Queue** tasks and run them as limits allow: `limitrelay queue`
+- **Undo:** a checkpoint of your git folder is made before each move: `limitrelay checkpoint`
+- **Automatic switching** at the cap, if you turn it on
 
-## Look after it
-- `doctor`, `config`, `handoffs`, `update`, `completion`
-- Every change to your files can be undone with `limitrelay uninstall`
+## In your terminal
+- A boxed panel under Claude Code, Codex, Antigravity, OpenCode, Copilot CLI, Cursor CLI, Qwen Code, or any CLI you start with `limitrelay run`
+- A clickable panel inside Claude Code
+- Native status lines: a LimitRelay footer in Codex, and an OpenCode sidebar and home-screen plugin
+- Four colour themes, including a colour-blind safe one
+- One line for tmux, Starship or your prompt: `limitrelay line`
+
+## The widget (`limitrelay widget`)
+- Every limit by the clock, in the macOS menu bar, the Windows taskbar or the Linux tray
+- Six layouts, light and dark, ready-made colours or your own, and a choice of what shows beside the clock
+- Accounts for the terminal and for desktop apps: add, rename, sign in, open or remove with a click
+- Offers to switch account or move work when the one in use runs high
+- A clock and calendar, a focus timer that rings, a short task list you can hand to an AI, and reset alerts
+- A card when a new version is out: update now, later, or read what is new
+- A **Feedback** button to tell us what you love or what is wrong
+
+## Accounts
+- Second logins for Claude, Codex, OpenCode and Copilot
+- Claude, ChatGPT and Antigravity desktop apps, each account in a window of its own
+- A project folder that always uses the same account: `limitrelay account here`
+
+## Teams, agents and scripts
+- Your agents can check what is left before a big job: `limitrelay mcp`
+- Your team's room through a shared folder, with no server: `limitrelay team`
+- Exit codes and JSON for scripts: `limitrelay check claude --max=90`, `limitrelay --json`
+
+## Install, update, remove
+- Setup files for Windows and Linux that bring Node.js and connect your AI tools; also npm, Homebrew, Scoop, `.deb` and `.rpm`
+- Finds another copy of LimitRelay and offers to keep just one: `limitrelay copies`
+- `doctor` checks the setup, `update` gets the newest version, and `uninstall` undoes every change to your files
+
+## Private
+- No server and no account with us. [What leaves your computer](../SECURITY.md#what-leaves-your-computer) is listed in full
+- Anonymous feature counts are off unless you say yes: `limitrelay counts`
 
 ## Recommended first steps
 
 | If you | Try |
 |--------|-----|
-| use one AI | `limitrelay setup`, and watch the reset times |
+| use one AI | `limitrelay guide`, and watch the reset times |
 | use two or more | **Ctrl+]** then `r` when a limit is close |
 | have a second account | `limitrelay account add claude work` |
-| run long tasks | `limitrelay auto on` (read your provider's terms first) |
+| run long tasks | `limitrelay queue`, or `limitrelay auto on` (read your provider's terms first) |
 | teach or present | [Highlights and demo script](highlights.md) |
 
 ## Missing something?
 
-[Suggest a feature](https://github.com/wasiaxis/limitrelay/issues/new?template=feature_request.md), press **Ctrl+]** then `!` in the panel, or see the [roadmap](ROADMAP.md).
+[Send feedback](https://github.com/wasiaxis/limitrelay/issues/new?template=feedback.md&title=Feedback), press **Ctrl+]** then `!` in the panel, or see the [roadmap](ROADMAP.md).

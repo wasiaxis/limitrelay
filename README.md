@@ -1,12 +1,41 @@
 # LimitRelay
 
-**See your AI coding limits under whichever CLI you are using, and move your work on when one runs out.**
+[![Tests](https://github.com/wasiaxis/limitrelay/actions/workflows/test.yml/badge.svg)](https://github.com/wasiaxis/limitrelay/actions/workflows/test.yml) [![npm](https://img.shields.io/npm/v/limitrelay)](https://www.npmjs.com/package/limitrelay) [![Licence](https://img.shields.io/badge/licence-Apache--2.0-blue)](LICENSE)
 
-LimitRelay shows 5-hour and weekly usage for Claude Code, Codex and Antigravity in one place, keeps that view on screen inside your terminal CLIs, and hands your conversation to another account or another AI with one key.
+**See your AI coding limits in one place. When one runs out, your work moves on.**
 
-**♥ [Sponsor LimitRelay](SPONSORS.md)** to keep it free and working on every system · bank transfer, any amount
+LimitRelay shows the usage limits and reset times of Claude Code, Codex, Antigravity and Copilot under your terminal CLI and beside your clock. When you hit a limit, one key hands your conversation to another AI or account. Free and open source, for macOS, Windows and Linux.
 
-> **Status: early release.** Developed and tried mostly on macOS. See [what has and has not been verified](#project-status).
+![The LimitRelay widget with limits, accounts, history and an update card](docs/widget.png)
+*The macOS widget, with sample figures.*
+
+**[Install](#install)** · [Features](docs/features.md) · [Commands](docs/commands.md) · [♥ Sponsor](SPONSORS.md)
+
+## What it does
+
+**See every limit**
+- 5-hour, weekly and monthly usage with reset times, for every account
+- A warning when a limit will not last at your pace, and which AI has the most room
+- History for the last 24 hours and 7 days, tokens per project and estimated cost per account
+
+**Keep working when one runs out**
+- **Relay:** press `Ctrl+]` then `r`, and another AI starts by reading your recent messages, replies and git status
+- **Switch account:** carry on the same Claude or Codex chat on a second login
+- **Or wait:** `lmr wait codex` reopens the chat when the limit starts again, and `lmr queue` runs tasks as limits allow
+- **Automatic switching** at the level you choose, if you turn it on
+
+**Right where you work**
+- One panel under Claude Code, Codex, Antigravity, OpenCode, Copilot CLI, Cursor CLI and Qwen Code
+- A widget in the menu bar, taskbar or tray: six layouts, light and dark, your own colour
+- Claude, ChatGPT and Antigravity desktop apps, each account in its own window
+- A clock and calendar, a focus timer, a short task list, and a note when a limit is back
+
+**Yours**
+- No server, no account with us and no npm dependencies
+- No usage data unless you choose to share [anonymous feature counts](SECURITY.md#anonymous-feature-counts)
+- `limitrelay uninstall` undoes every change it made
+
+In the terminal it looks like this:
 
 ```
   … your AI CLI runs here, unchanged …
@@ -14,20 +43,6 @@ LimitRelay shows 5-hour and weekly usage for Claude Code, Codex and Antigravity 
   LimitRelay │ Codex 5h ░░░░░░░░ 0% ↻2:07pm wk █░░░░░░░ 12% ↻Sun 5:01pm │ Claude 5h 15% wk 92%
   Ctrl+] then a key: switch account or move your work to another AI
 ```
-*Illustration with sample figures.*
-
-![LimitRelay: limits, one-click switch and history](docs/demo.gif)
-
-## Highlights
-
-- **One panel, every CLI.** Claude Code, Codex, Antigravity, OpenCode, Copilot CLI, Cursor CLI and Qwen Code get the same panel.
-- **Native status lines.** Codex gets a LimitRelay footer, and OpenCode a sidebar and home-screen plugin, both set up with `limitrelay setup`.
-- **Relay.** Move a conversation to another AI. It starts by reading your recent messages, the last replies and your git status.
-- **Multiple accounts.** Add a second Claude or Codex login and continue the same conversation on it.
-- **Automatic switching** (opt-in) when a limit reaches the cap you choose.
-- **Forecast and alerts.** "Full around 3:40pm at this pace", plus desktop notifications.
-- **A widget by the clock.** Your limits in the menu bar, taskbar or tray, with a clock and calendar, a focus timer with an alarm, a task list and alerts for when a limit is back.
-- **Local only.** No server, no npm dependencies, and no usage data unless you choose to share anonymous feature counts.
 
 ## Install
 
@@ -67,7 +82,7 @@ Open **PowerShell** and paste one of these.
 irm https://raw.githubusercontent.com/wasiaxis/limitrelay/main/install.ps1 | iex
 ```
 
-**Setup file** (Node.js inside): download `LimitRelay-Setup-x64.exe` from the [latest release](https://github.com/wasiaxis/limitrelay/releases/latest) and run it. It is not code signed yet, so Windows may warn: **More info**, then **Run anyway**.
+**Setup file** (Node.js inside, connects your AI tools for you): download `LimitRelay-Setup-x64.exe` from the [latest release](https://github.com/wasiaxis/limitrelay/releases/latest) and run it. It is not code signed yet, so Windows may warn: **More info**, then **Run anyway**.
 
 **Scoop**
 ```powershell
@@ -113,10 +128,11 @@ sudo dnf install ./limitrelay-*.noarch.rpm
 ### Then, on every system
 
 ```bash
-limitrelay setup       # turn on the panel
-limitrelay doctor      # check everything is in order
-limitrelay settings    # change limits, colours and alerts from a menu
+limitrelay guide       # sets everything up, one question at a time
+limitrelay doctor      # checks everything is in order
 ```
+
+The Windows and Linux setup files connect your AI tools themselves, so you can skip `guide`. Sessions that were already open show LimitRelay once you reopen them.
 
 Open a new terminal tab and start `claude`, `codex`, `agy`, `opencode`, `copilot`, `cursor-agent` or `qwen` as usual. `limitrelay update` keeps LimitRelay current and `limitrelay uninstall` undoes the setup. In any of those windows, `Ctrl+]` then `d` shows the full details. The panel needs `python3` on macOS and Linux, and Windows 10 (1809) or newer on Windows.
 
@@ -139,24 +155,28 @@ The [getting started guide](docs/getting-started.md) walks through it step by st
 | `lmr widget` | put your limits in the menu bar, taskbar or tray, with a clock and calendar |
 | `lmr focus` · `lmr task` | a focus timer and a short task list |
 | `lmr remind` | get a note when a high limit starts again |
+| `lmr usage` | see tokens per project and cost per account |
 | `lmr settings` | change limits, colours and alerts |
 | `lmr doctor` | check that everything works |
 | `lmr update` | get the newest version |
+| `lmr feedback` | tell us what you love or what is wrong |
 
 In the terminal, `lmr help` shows these, `lmr help all` shows everything and `lmr help <command>` explains one. The [command reference](docs/commands.md) has them all.
 
 ## Compatibility
 
-| Tool | Panel | 5-hour and weekly limits | Extra accounts | Relay from | Relay to |
-|------|:-----:|:------------------------:|:--------------:|:----------:|:--------:|
-| Claude Code | yes | yes | yes | yes | yes |
-| Codex | yes | yes | yes | yes | yes |
-| Antigravity (`agy`) | yes | yes | no | yes | yes |
-| OpenCode | yes | not reported by the tool | no | yes (Node 22.5+) | yes |
-| Copilot CLI | yes | not read by LimitRelay | no | folder state only | yes |
-| Cursor CLI | yes | not read by LimitRelay | no | folder state only | yes |
-| Qwen Code | yes | not read by LimitRelay | no | folder state only | yes |
+| Tool | Panel | Limits shown | Extra accounts | Relay from | Relay to |
+|------|:-----:|:------------:|:--------------:|:----------:|:--------:|
+| Claude Code | yes | 5-hour, weekly | yes | yes | yes |
+| Codex | yes | 5-hour, weekly | yes | yes | yes |
+| Antigravity (`agy`) | yes | 5-hour, weekly | desktop app | yes | yes |
+| OpenCode | yes | not reported by the tool | yes | yes (Node 22.5+) | yes |
+| Copilot CLI | yes | monthly, through `gh` | yes | folder state only | yes |
+| Cursor CLI | yes | not read yet | no | folder state only | yes |
+| Qwen Code | yes | not read yet | no | folder state only | yes |
 | DeepSeek API | shown in the panel | balance, with `DEEPSEEK_API_KEY` | no | no | no |
+
+Any other CLI gets the panel too: `limitrelay run <cli>`.
 
 ## Documentation
 
@@ -175,46 +195,28 @@ In the terminal, `lmr help` shows these, `lmr help all` shows everything and `lm
 
 ## Project status
 
-**Tried by hand on macOS:** usage readings, the widget, the panel under the five CLIs listed above, and accounts.
+LimitRelay is young and moves quickly. What has been checked:
 
-**Checked by automated tests:** macOS, Ubuntu and Windows on every change; account switching and relay use stand-in CLIs.
-
-**Less tried:** a switch or relay in the middle of a live task, and hands-on use on Windows and Linux. Reports from those are very welcome.
+- **By hand on macOS:** usage readings, the widget, the terminal panel and accounts.
+- **By hand on Windows:** the setup file, updating, uninstalling, the widget and the terminal panel, on one computer.
+- **By automated tests on every change:** macOS, Ubuntu and Windows. Account switching and relay use stand-in CLIs there.
+- **Least tried:** Linux desktops, and a switch or relay in the middle of a live task. [Tell us how it goes](https://github.com/wasiaxis/limitrelay/issues/new?template=feedback.md&title=Feedback).
 
 ## A note on multiple accounts
 
 Using more than one account to work around usage limits may conflict with a provider's terms. Read your provider's current terms before you use the account features or automatic switching. LimitRelay is not affiliated with or endorsed by Anthropic, OpenAI, Google or DeepSeek.
 
-## Support LimitRelay
+## Help it grow
 
-If it saves you a stalled afternoon:
-
-- [Star the repository](https://github.com/wasiaxis/limitrelay)
-- [Suggest a feature](https://github.com/wasiaxis/limitrelay/issues/new?template=feature_request.md)
-- [Report a bug](https://github.com/wasiaxis/limitrelay/issues)
+- [Star the repository](https://github.com/wasiaxis/limitrelay), so others can find it
+- [Send feedback](https://github.com/wasiaxis/limitrelay/issues/new?template=feedback.md&title=Feedback), [report a bug](https://github.com/wasiaxis/limitrelay/issues/new?template=bug_report.md) or [suggest a feature](https://github.com/wasiaxis/limitrelay/issues/new?template=feature_request.md)
+- [Sponsor LimitRelay](SPONSORS.md) to keep it free and working on every system
+- Contribute: start with [CONTRIBUTING.md](CONTRIBUTING.md) or an issue where [help is wanted](https://github.com/wasiaxis/limitrelay/labels/help%20wanted). Testing on your system helps as much as code.
 - Work with us: [info@wasiaxis.com](mailto:info@wasiaxis.com) · [wasiaxis.com](https://www.wasiaxis.com/) · [WhatsApp](https://wa.me/923156877105)
-
-Gemini CLI is no longer listed: Google moved individual accounts to Antigravity in June 2026. With a paid Gemini key it still works through `limitrelay run gemini`.
 
 Which coding agents, MCP servers and developer tools are people using? See the [leaderboard](LEADERBOARD.md).
 
-[**Sponsor LimitRelay**](SPONSORS.md) to keep it free and working on every system, or [ask us on WhatsApp](https://wa.me/923156877105?text=I%20would%20like%20to%20sponsor%20LimitRelay).
-
-## Why LimitRelay
-
-- **One view** of your limits, under the CLI you are working in, on macOS, Linux and Windows.
-- **Your work continues.** Move a chat to another account, or hand it to a different AI, with one key.
-- **Or wait it out:** `limitrelay wait codex` reopens the chat when the limit starts again.
-- **Always the freshest AI:** `limitrelay go "fix the tests"` starts the one with the most room.
-- **Your agents know too:** `limitrelay mcp` lets them check what is left before a big job.
-- **Know before you hit it:** run-out forecast, weekly pace and the best AI to use now.
-- **Yours:** open source, no dependencies, no account with us, no usage data without your yes.
-
-Use it within your providers' terms, especially with several accounts.
-
-## Contributing
-
-Pull requests are welcome, and testing on your operating system helps as much as code. Start with [CONTRIBUTING.md](CONTRIBUTING.md) or a [good first issue](https://github.com/wasiaxis/limitrelay/labels/good%20first%20issue).
+Gemini CLI is no longer listed: Google moved individual accounts to Antigravity in June 2026. With a paid Gemini key it still works through `limitrelay run gemini`.
 
 ## Code signing and privacy
 

@@ -2,6 +2,7 @@
 
 | Problem | Fix |
 |---------|-----|
+| Nothing shows inside an AI session | Sessions that were open before setup do not change. Close and reopen them, in a new terminal. |
 | No panel after `setup` | Open a new terminal tab. Check `type codex` says it is a shell function. |
 | No panel on Windows | Run `limitrelay doctor`. It needs Windows 10 (1809) or newer, and PowerShell must load your profile: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`. Then `limitrelay setup` and a new window. |
 | Still no panel | Check `python3 --version`, that the window is at least 10 lines tall, and that `limitrelay bar on` is set. |
@@ -15,6 +16,8 @@
 | You want the plain CLI once | `command codex` |
 | A timer ends without a sound | Check the volume, and that `"sound"` is not `false` in the configuration. On Linux one of `paplay`, `pw-play` or `canberra-gtk-play` is needed. |
 | No desktop note on macOS | System Settings, Notifications: allow **Script Editor**. |
+| Two widgets, or an old version keeps opening | LimitRelay may be installed twice. `limitrelay copies` lists them, and `limitrelay copies remove` keeps this one. |
+| No card for a new version | It shows while the widget runs, and not for a day after **Later**. Check now with `limitrelay update --check`. |
 | Windows warns about the setup file | It is not code signed yet: **More info**, then **Run anyway**. You can check it against `SHA256SUMS`. |
 
 ## Removing LimitRelay
@@ -24,7 +27,7 @@ Installed from a setup file: on Windows use Settings, Apps; on Linux run the `.r
 ```bash
 limitrelay uninstall
 claude plugin uninstall limitrelay@limitrelay   # if you installed the plugin
-npm uninstall -g limitrelay                     # then delete the cloned folder
+npm uninstall -g limitrelay                     # or: brew, scoop, apt or dnf, as you installed it
 rm -rf ~/.limitrelay                            # also deletes extra account logins
 ```
 

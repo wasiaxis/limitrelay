@@ -6,6 +6,7 @@
 |-----------|-----|
 | You have a second Claude or Codex login and want the same conversation | Account switch |
 | You want a different AI to carry on | Relay |
+| You would rather wait for the limit | `limitrelay wait codex`, or `limitrelay queue` for tasks |
 
 ## Accounts
 
@@ -22,6 +23,17 @@ In the sign-in page, choose the *other* account. Sign out there first if it open
 **How it works.** An extra account is a folder under `~/.limitrelay/accounts/` that holds only its login. Chats, settings and skills are links to your main folder, so the other account can resume the same conversation. It uses the official `CLAUDE_CONFIG_DIR` and `CODEX_HOME` variables.
 
 `limitrelay account remove` deletes that folder and its links. What they point to is not touched.
+
+### More ways to use an account
+
+| Command | Does |
+|---------|------|
+| `limitrelay open claude work` | Opens this one window on that account; other windows stay as they are |
+| `limitrelay account here claude work` | This project folder always uses that account |
+| `limitrelay profile add opencode work` | A second OpenCode or Copilot login |
+| `limitrelay app claude work` | The Claude, ChatGPT or Antigravity desktop app on that account, in its own window |
+
+The widget does the same with a click, under **Accounts**.
 
 ## Relay
 

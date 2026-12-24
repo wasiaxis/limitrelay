@@ -26,6 +26,11 @@ flowchart LR
 | `src/handoff.js` | Reads conversations and writes the briefing |
 | `src/insights.js` | Forecast and notifications |
 | `src/render.js`, `src/card.js` | Terminal output and the usage card |
+| `src/widget.js` | What every widget shows, as JSON |
+| `src/menubar.js`, `src/taskbar.ps1`, `src/panel.py`, `src/tray.py` | The macOS, Windows and Linux widgets |
+| `src/updates.js`, `src/copies.js` | New versions, and other installs of LimitRelay |
+| `src/counts.js` | Opt-in anonymous feature counts |
+| `packaging/` | Setup files, packages and the release script |
 | `src/setup.js` | Reversible integrations |
 | `src/statusline.js` | Codex status line MCP server and footer UI |
 | `plugin/opencode/` | OpenCode sidebar and home-screen TUI plugin |

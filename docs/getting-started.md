@@ -21,11 +21,14 @@ limitrelay doctor
 
 ## 3. Set up
 
+The Windows and Linux setup files offer to do this for you. If you said yes there, go to step 4.
+
 ```bash
-limitrelay setup
+limitrelay guide     # asks a few questions, then sets up what you say yes to
+limitrelay setup     # or turn everything on at once
 ```
 
-This turns on the integrations below, each reversible with `limitrelay uninstall`:
+Setup turns on the integrations below, each reversible with `limitrelay uninstall`:
 
 | Step | Changes | Backup |
 |------|---------|--------|
@@ -37,7 +40,7 @@ This turns on the integrations below, each reversible with `limitrelay uninstall
 
 An existing status line keeps working. To set up one part only, use `limitrelay setup claude`, `setup codex`, `setup agy`, `setup opencode` or `setup shell`.
 
-After setup, open `/statusline` in Codex and choose **LimitRelay limits** once. Restart OpenCode to see LimitRelay in its sidebar footer and on the home screen.
+After setup, open `/statusline` in Codex and choose **LimitRelay limits** once. AI sessions and terminals that were already open show LimitRelay once you reopen them. Restart OpenCode to see LimitRelay in its sidebar footer and on the home screen.
 
 ## 4. See your limits
 
@@ -54,7 +57,9 @@ limitrelay widget          # show it
 limitrelay widget login    # and at every sign-in
 ```
 
-Click it for your limits, the clock and calendar, **Focus**, **Tasks** and **Alerts**. Choose the look under **Style**.
+Click it for your limits, the clock and calendar, **Focus**, **Tasks** and **Alerts**. **History and usage** shows the last 24 hours and 7 days. Choose the look under **Style**.
+
+When a new version is out, a card offers to install it. See what it looks like with `limitrelay update --preview`; that installs nothing.
 
 ## 5. Work with the panel
 
@@ -64,7 +69,7 @@ Open a **new** terminal tab and start a CLI as you always do:
 codex
 ```
 
-Two LimitRelay lines appear at the bottom. Without `setup`, run `limitrelay run codex`.
+The LimitRelay panel appears at the bottom: a box in a tall window, two lines in a short one. Without `setup`, run `limitrelay run codex`.
 
 Scripts, pipes and one-off commands such as `codex exec`, `claude -p` or `agy usage` run untouched.
 
@@ -90,4 +95,4 @@ Restart Claude Code. `/limits` hides or shows the panel and `/relay codex` moves
 
 ## Next
 
-[Accounts and relay](accounts-and-relay.md) · [Configuration](configuration.md)
+[Features](features.md) · [Accounts and relay](accounts-and-relay.md) · [Commands](commands.md) · [Configuration](configuration.md)
