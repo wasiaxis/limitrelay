@@ -126,7 +126,9 @@ The [getting started guide](docs/getting-started.md) walks through it step by st
 | `lmr accounts` | add and manage accounts from a menu |
 | `lmr use work` | open new windows with that account |
 | `lmr switch` | continue this chat on another account |
-| `lmr widget` | put your limits in the menu bar, taskbar or tray |
+| `lmr widget` | put your limits in the menu bar, taskbar or tray, with a clock and calendar |
+| `lmr focus` · `lmr task` | a focus timer and a short task list |
+| `lmr remind` | get a note when a high limit starts again |
 | `lmr settings` | change limits, colours and alerts |
 | `lmr doctor` | check that everything works |
 | `lmr update` | get the newest version |

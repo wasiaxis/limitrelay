@@ -3,6 +3,7 @@
 ## 0.11.0
 
 - The widget opens on a clock with the time and date. Click it for a calendar, month by month. Hide it under Style, or with `lmr widget clock hidden`.
+- "Will it last?": weekly and monthly limits now warn when your pace since they started would use them up early, and their bars carry a mark for where an even pace would be.
 - A focus timer (25 minutes, then a 5 minute break) and a short task list, in the widget and as `lmr focus` and `lmr task`. A task can be handed to the AI with the most room.
 - "Tell me when it's back": pick a high limit and get a note when it starts again, from the widget or with `lmr remind`.
 - A drop-down taller than the screen scrolls, and keeps the layout you chose instead of switching to one-line cards.

@@ -624,3 +624,14 @@ test('the focus timer goes on to a break, tasks are kept, and a reminder is sent
   const out = execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, LIMITRELAY_HOME: temp() }, encoding: 'utf8', timeout: 60000 });
   assert.equal(out.trim(), 'focus|false|Focus done. Take 5 minutes.|break|Timer stopped.||2:false,1:true|1|1|Claude work is back: its limit has started again.|true|0|1|0');
 });
+
+test('a week used faster than it can last says when it runs out', async () => {
+  const { pace, through } = await import('../src/insights.js');
+  const t = 2e9, day = 86400;
+  assert.equal(through('seven_day', t + 3.5 * day, t), 50);
+  assert.equal(pace('seven_day', 80, t + 3.5 * day, t), Math.round(t + 0.875 * day)); // 80% in half a week
+  assert.equal(pace('seven_day', 40, t + 3.5 * day, t), null); // lasts
+  assert.equal(pace('seven_day', 30, t + 6.5 * day, t), null); // too early to say
+  assert.equal(through('five_hour', t + 3600, t), null);
+  assert.ok(pace('month', 90, t + 15 * day, t) > t);
+});

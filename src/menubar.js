@@ -107,6 +107,8 @@ const card = (i) => picture(WIDTH, cardHeight(i), () => {
     write(w.tag, 46, y, font(10), P.soft);
     rounded(96, y + 4, 112, 6, 3, P.track);
     if (w.left > 0) rounded(96, y + 4, Math.max(6, (112 * w.left) / 100), 6, 3, METER[w.level]());
+    // where an even pace would have brought the bar by now
+    if (w.mark !== null && w.mark !== undefined) rounded(95 + (112 * w.mark) / 100, y + 2, 2, 10, 1, P.ink);
     write(`${w.left}%`, 216, y, digits(10, 0.2), P.ink);
     if (w.out) writeRight(`out in ${w.out}`, WIDTH - 18, y, digits(10, 0.3), LEVEL.warn());
     else writeRight(w.resets ? `↻ ${w.resets}` : '', WIDTH - 18, y, digits(10), P.soft);
