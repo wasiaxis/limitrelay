@@ -29,7 +29,7 @@ function behind(file) {
 }
 
 /** Which tool a copy came from, told by where it is. */
-export function kindOf(root, launcher = '') {
+export function kindOf(root, launcher = '', dpkg = '/var/lib/dpkg/info/limitrelay.list') {
   const at = `${slashes(root)}/ ${slashes(launcher)}`;
   if (/\/Cellar\//.test(at)) return 'Homebrew';
   if (/\/scoop\//i.test(at)) return 'Scoop';
@@ -41,6 +41,8 @@ export function kindOf(root, launcher = '') {
   if (/\/\.local\/share\/limitrelay\/app\//.test(at)) return 'the Linux setup';
   if (/\/\.local\/share\/limitrelay\/current\//.test(at)) return 'the install script';
   if (/\/node_modules\/limitrelay\//.test(at)) return 'npm';
+  // our .deb and .rpm both install here; dpkg keeps a list of what it put in
+  if (slashes(root) === '/usr/lib/limitrelay') return existsSync(dpkg) ? 'the .deb package' : 'the .rpm package';
   if (existsSync(path.join(root, '.git'))) return 'a source checkout';
   return 'another tool';
 }
@@ -81,8 +83,11 @@ const COMMANDS = {
 // folders our own scripts made, safe to delete
 const FOLDERS = ['the PowerShell command', 'the Linux setup', 'the install script'];
 
+// these need the administrator, so they are only ever named, never run
+const BY_HAND = { 'the .deb package': 'sudo apt remove limitrelay', 'the .rpm package': 'sudo dnf remove limitrelay' };
+
 /** How to remove it by hand. */
-export const howTo = (copy) => COMMANDS[copy.kind]?.join(' ')
+export const howTo = (copy) => COMMANDS[copy.kind]?.join(' ') ?? BY_HAND[copy.kind]
   ?? (copy.kind === 'the Windows setup' ? 'Windows Settings, Apps, LimitRelay, Uninstall' : `delete ${copy.root}`);
 
 /** Remove one copy. True when it is gone. A source checkout, or one nobody knows, is left alone. */
