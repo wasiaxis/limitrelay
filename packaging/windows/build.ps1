@@ -6,7 +6,7 @@ $version = (Get-Content package.json | ConvertFrom-Json).version
 $stage = "$root\build\windows"
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory "$stage\app", "$stage\bin", "$stage\node", "$root\dist" -Force | Out-Null
-foreach ($item in 'bin', 'src', 'hooks', 'types', 'plugin', '.claude-plugin', 'docs', 'package.json', 'LICENSE', 'NOTICE', 'TRADEMARKS.md', 'README.md', 'CHANGELOG.md') { Copy-Item $item "$stage\app\$item" -Recurse }
+foreach ($item in 'bin', 'src', 'hooks', 'types', 'plugin', '.claude-plugin', 'docs', 'package.json', 'LICENSE', 'NOTICE', 'TRADEMARKS.md', 'SECURITY.md', 'CODE_SIGNING.md', 'README.md', 'CHANGELOG.md') { Copy-Item $item "$stage\app\$item" -Recurse }
 
 # Node.js itself, checked against the sums its own release publishes
 $base = 'https://nodejs.org/dist/latest-v22.x'

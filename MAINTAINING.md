@@ -25,6 +25,9 @@ The `check supported CLIs` workflow opens an issue when a package is deprecated,
 
 A version tag runs the tests, builds `.deb`, `.rpm`, `.tar.gz` and `.zip`, installs the Linux packages on clean systems and publishes the release only if they work. The install tests then run. The Homebrew tap and Scoop bucket update themselves daily; to do it at once, run their **update** workflow from the Actions tab.
 
+## Code signing
+`CODE_SIGNING.md` is the policy. To apply (signpath.org/apply) after a release: two-factor sign-in on for everyone, the policy page current. Once accepted, SignPath's terms require these words on the home and download pages: "Free code signing provided by SignPath.io, certificate by SignPath Foundation". Then add the signing step to `installers.yml`.
+
 ## If a release is bad
 Fix the problem and release the next patch version. Do not move or reuse a tag: package checksums depend on it.
 

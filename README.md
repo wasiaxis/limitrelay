@@ -208,6 +208,12 @@ Use it within your providers' terms, especially with several accounts.
 
 Pull requests are welcome, and testing on your operating system helps as much as code. Start with [CONTRIBUTING.md](CONTRIBUTING.md) or a [good first issue](https://github.com/wasiaxis/limitrelay/labels/good%20first%20issue).
 
+## Code signing and privacy
+
+Release files are not code signed yet: see the [code signing policy](CODE_SIGNING.md). LimitRelay has no server and sends no telemetry; [what leaves your computer](SECURITY.md#what-leaves-your-computer) is listed in full.
+
+**Remove it:** `limitrelay uninstall`, then remove it the way you installed it (Windows setup: Settings, Apps; Linux `.run`: run it with `--uninstall`).
+
 ## Licence
 
 [Apache 2.0](LICENSE) © 2026 WasiAxis (Waseem Saleem Samejo). The WasiAxis and LimitRelay names and branding are not covered by it: see [TRADEMARKS.md](TRADEMARKS.md). Versions up to 0.2.1 were released under the MIT licence.

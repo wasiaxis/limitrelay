@@ -15,7 +15,7 @@ for arch in x64 arm64; do
   tar -xzf "build/linux/$name" -C build/linux
   cp "build/linux/${name%.tar.gz}/bin/node" "$stage/node/bin/"
   cp "build/linux/${name%.tar.gz}/LICENSE" "$stage/node/"
-  cp -R bin src hooks types plugin .claude-plugin docs package.json LICENSE NOTICE TRADEMARKS.md README.md CHANGELOG.md "$stage/app/"
+  cp -R bin src hooks types plugin .claude-plugin docs package.json LICENSE NOTICE TRADEMARKS.md SECURITY.md CODE_SIGNING.md README.md CHANGELOG.md "$stage/app/"
   out="dist/limitrelay-linux-$arch.run"
   { sed "s/@ARCH@/$arch/" packaging/linux/install.sh; echo __PAYLOAD__; tar -czf - -C "$stage" app node; } > "$out"
   chmod +x "$out"
