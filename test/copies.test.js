@@ -13,6 +13,15 @@ test('a copy is told apart by where it is', () => {
   assert.equal(kindOf('C:\\Users\\a\\AppData\\Local\\limitrelay\\current'), 'the PowerShell command');
 });
 
+test('a .deb or .rpm copy is named, with the command that removes it', () => {
+  assert.equal(kindOf('/usr/lib/limitrelay', '/usr/bin/limitrelay', import.meta.filename ?? process.execPath), 'the .deb package');
+  assert.equal(kindOf('/usr/lib/limitrelay', '/usr/bin/limitrelay', '/no/such/list'), 'the .rpm package');
+  const copy = { kind: 'the .deb package', root: '/usr/lib/limitrelay', launcher: '/usr/bin/limitrelay' };
+  assert.equal(howTo(copy), 'sudo apt remove limitrelay');
+  assert.equal(howTo({ ...copy, kind: 'the .rpm package' }), 'sudo dnf remove limitrelay');
+  assert.equal(remove(copy, () => assert.fail('nothing is run for it')), false);
+});
+
 test('another copy in PATH is found, and this one is not counted', () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'lr-copies-'));
   const root = path.join(dir, 'node_modules', 'limitrelay');

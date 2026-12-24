@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.3
+
+- A copy installed from the `.deb` or `.rpm` package is now named as such, with the `apt` or `dnf` command that removes it.
+
 ## 0.12.2
 
 - Windows setup: LimitRelay is its own app (`LimitRelay.exe`) with its own icon, listed in the Start menu, with an optional desktop icon, a branded setup and an optional link to sponsor. Opening it shows the panel, and when LimitRelay is already there, setup asks what to do: repair, update or uninstall it; or replace a copy from npm, Scoop, pnpm, Yarn, Bun or the PowerShell command, moving your status lines over first.
