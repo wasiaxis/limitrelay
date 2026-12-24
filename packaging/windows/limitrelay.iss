@@ -39,7 +39,7 @@ UninstallDisplayIcon={app}\LimitRelay.exe
 WelcomeLabel1=Welcome to LimitRelay
 WelcomeLabel2=Your AI coding limits by the clock, and your work moves on when one runs out.%n%nVersion {#Version} installs for you only: no administrator, and nothing else to install first.
 FinishedHeadingLabel=LimitRelay is ready
-FinishedLabel=Your limits are on the taskbar. Close and reopen any AI session or terminal that was already open to see them there too. If you like it, please consider sponsoring the project.
+FinishedLabel=Your limits are on the taskbar; click them for everything.%n%n1. Close and reopen any AI session or terminal already open.%n2. In Codex, type /statusline once and pick LimitRelay limits.%n%nIf you like it, please consider sponsoring.
 
 [Tasks]
 Name: "desktop"; Description: "Add a LimitRelay icon to the desktop"
