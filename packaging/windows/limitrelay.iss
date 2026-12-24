@@ -312,24 +312,35 @@ begin
   end;
 end;
 
+// everything is placed as a share of the window there really is, however Windows scaled it
+function Across(Form: TSetupForm; N: Integer): Integer;
+begin
+  Result := N * Form.ClientWidth div 480;
+end;
+
+function Down(Form: TSetupForm; N: Integer): Integer;
+begin
+  Result := N * Form.ClientHeight div 502;
+end;
+
 function Line(Form: TSetupForm; Words: String; Top, Size: Integer; Bold: Boolean): TNewStaticText;
 begin
   Result := TNewStaticText.Create(Form);
   Result.Parent := Form;
-  Result.Left := ScaleX(28);
-  Result.Top := ScaleY(Top);
+  Result.Left := Across(Form, 28);
+  Result.Top := Down(Form, Top);
   Result.AutoSize := False;
-  Result.Width := Form.ClientWidth - ScaleX(56);
-  Result.Height := ScaleY(Size * 2 + 2);
+  Result.Width := Form.ClientWidth - Across(Form, 56);
+  Result.Height := Down(Form, Size * 2 + 2);
   Result.WordWrap := True;
   Result.Font.Size := Size;
   if Bold then Result.Font.Style := [fsBold];
   Result.Caption := Words;
 end;
 
-procedure Place(Control: TControl; Left, Top, Width, Height: Integer);
+procedure Place(Form: TSetupForm; Control: TControl; Left, Top, Width, Height: Integer);
 begin
-  Control.SetBounds(ScaleX(Left), ScaleY(Top), ScaleX(Width), ScaleY(Height));
+  Control.SetBounds(Across(Form, Left), Down(Form, Top), Across(Form, Width), Down(Form, Height));
 end;
 
 function AskWhy: Boolean;
@@ -357,7 +368,7 @@ begin
 
     Banner := TBitmapImage.Create(Form);
     Banner.Parent := Form;
-    Place(Banner, 0, 0, 480, 112);
+    Place(Form, Banner, 0, 0, 480, 112);
     Banner.Stretch := True;
     Banner.Bitmap.LoadFromFile(ExpandConstant('{app}\uninstall.bmp'));
 
@@ -365,36 +376,36 @@ begin
     for N := 0 to 5 do begin
       Reasons[N] := TNewRadioButton.Create(Form);
       Reasons[N].Parent := Form;
-      Place(Reasons[N], 30, 162 + N * 28, 420, 22);
+      Place(Form, Reasons[N], 30, 162 + N * 28, 420, 22);
       Reasons[N].Caption := Words[N];
     end;
     Line(Form, 'Anything else we should know? (optional)', 338, 9, False);
     Note := TNewEdit.Create(Form);
     Note.Parent := Form;
-    Place(Note, 28, 360, 424, 24);
+    Place(Form, Note, 28, 360, 424, 24);
     Share := TNewCheckBox.Create(Form);
     Share.Parent := Form;
-    Place(Share, 28, 394, 424, 22);
+    Place(Form, Share, 28, 394, 424, 22);
     Share.Caption := 'Open a public GitHub page with my answer, for me to send';
     Share.Checked := True;
 
     // a quiet strip along the bottom for the buttons, as Windows' own windows have
     Foot := TPanel.Create(Form);
     Foot.Parent := Form;
-    Place(Foot, 0, 434, 480, 68);
+    Place(Form, Foot, 0, 434, 480, 68);
     Foot.BevelOuter := bvNone;
     Foot.ParentBackground := False;
     Foot.Color := clBtnFace;
     Keep := TNewButton.Create(Form);
     Keep.Parent := Foot;
-    Place(Keep, 204, 18, 140, 32);
+    Place(Form, Keep, 204, 18, 140, 32);
     Keep.Caption := 'Keep LimitRelay';
     Keep.ModalResult := mrCancel;
     Keep.Default := True;
     Keep.Cancel := True;
     Go := TNewButton.Create(Form);
     Go.Parent := Foot;
-    Place(Go, 354, 18, 100, 32);
+    Place(Form, Go, 354, 18, 100, 32);
     Go.Caption := 'Uninstall';
     Go.ModalResult := mrOk;
 
