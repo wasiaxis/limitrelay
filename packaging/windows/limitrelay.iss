@@ -165,6 +165,8 @@ begin
   Result.Parent := Choices.Surface;
   Result.SetBounds(0, ScaleY(Top), Choices.SurfaceWidth, ScaleY(78));
   Result.BevelOuter := bvNone;
+  Result.ParentBackground := False;
+  Result.Color := Choices.Surface.Color;
   Say(Result, Title, 0, 20, True);
   First := TNewRadioButton.Create(Choices);
   First.Parent := Result;
