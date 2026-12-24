@@ -258,7 +258,7 @@ export async function start() {
   if (saved.pid && alive(saved.pid)) {
     // one widget only, the newest: one left running by another copy, or an older version, is replaced
     if (saved.version && newer(saved.version, VERSION)) return `The widget is already running, from a newer LimitRelay (${saved.version})${saved.cli ? `: ${saved.cli}` : ''}`;
-    if (saved.version === VERSION && (!saved.cli || saved.cli === cli)) return 'The widget is already running.';
+    if (saved.version === VERSION && saved.cli === cli) return 'The widget is already running.';
     stop();
   }
   const [exe, args] = command();
@@ -302,7 +302,10 @@ export function isLogin() {
 
 export function login(on = true) {
   if (process.platform === 'win32') {
-    const r = spawnSync('reg', on ? ['add', RUN, '/v', 'LimitRelay', '/t', 'REG_SZ', '/d', `"${process.execPath}" "${cli}" widget start`, '/f'] : ['delete', RUN, '/v', 'LimitRelay', '/f'], { windowsHide: true });
+    // the setup file's own program opens no console window at sign-in
+    const own = path.join(path.dirname(cli), '..', '..', 'LimitRelay.exe');
+    const line = existsSync(own) ? `"${own}" --quiet` : `"${process.execPath}" "${cli}" widget start`;
+    const r = spawnSync('reg', on ? ['add', RUN, '/v', 'LimitRelay', '/t', 'REG_SZ', '/d', line, '/f'] : ['delete', RUN, '/v', 'LimitRelay', '/f'], { windowsHide: true });
     return r.status === 0 ? (on ? 'The widget starts at every login.' : 'The widget no longer starts at login.') : (on ? 'Could not add it to login.' : null);
   }
   const file = loginFile();

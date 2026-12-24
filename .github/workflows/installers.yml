@@ -13,13 +13,40 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - shell: pwsh
         run: packaging/windows/build.ps1
+      - name: what the setup looks like
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          New-Item -ItemType Directory pictures -Force | Out-Null
+          $p = Start-Process dist\LimitRelay-Setup-x64.exe -PassThru
+          Start-Sleep 8
+          $all = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $shot = New-Object System.Drawing.Bitmap $all.Width, $all.Height
+          [System.Drawing.Graphics]::FromImage($shot).CopyFromScreen($all.Location, [System.Drawing.Point]::Empty, $all.Size)
+          $shot.Save("$PWD\pictures\welcome.png")
+          Get-Process LimitRelay-Setup* -ErrorAction SilentlyContinue | Stop-Process -Force
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: setup-pictures
+          path: pictures
       - name: installs, runs without any other Node.js, and goes away again
         shell: pwsh
         run: |
-          $setup = Start-Process dist\LimitRelay-Setup-x64.exe '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait -PassThru
+          $setup = Start-Process dist\LimitRelay-Setup-x64.exe '/VERYSILENT','/SUPPRESSMSGBOXES','/TASKS=desktop' -Wait -PassThru
           if ($setup.ExitCode) { throw "setup ended with $($setup.ExitCode)" }
           $at = "$env:LOCALAPPDATA\Programs\LimitRelay"
-          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          # an app Windows lists as LimitRelay, on the Start menu and the desktop
+          if (-not (Test-Path "$([Environment]::GetFolderPath('Desktop'))\LimitRelay.lnk")) { throw 'no desktop icon' }
+          Start-Sleep 10
+          $app = Get-StartApps | Where-Object Name -eq 'LimitRelay'
+          $app | Format-List | Out-String
+          if ($app.AppID -ne 'WasiAxis.LimitRelay') { throw 'not listed in the Start menu as LimitRelay' }
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\WindowsPowerShell\v1.0"
+          # opening it starts the widget, from this copy
+          Start-Process "$at\LimitRelay.exe"
+          $state = "$env:USERPROFILE\.limitrelay\widget.json"
+          foreach ($n in 1..60) { if (Test-Path $state) { break }; Start-Sleep 1 }
+          if ((Get-Content $state -Raw) -notmatch 'Programs') { throw 'the widget did not start from the installed copy' }
           & "$at\bin\limitrelay.cmd" version; if ($LASTEXITCODE) { throw 'does not run' }
           & "$at\bin\lmr.cmd" help; if ($LASTEXITCODE) { throw 'lmr does not run' }
           # installing over itself is how an update goes

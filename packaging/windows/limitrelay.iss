@@ -15,6 +15,10 @@ PrivilegesRequired=lowest
 LicenseFile={#Stage}\app\LICENSE
 InfoBeforeFile=privacy.txt
 SetupIconFile=limitrelay.ico
+DisableWelcomePage=no
+WizardImageFile=wizard.bmp
+WizardSmallImageFile=wizard-small.bmp
+WizardSizePercent=110
 VersionInfoVersion={#Version}
 VersionInfoProductName={#App}
 VersionInfoProductVersion={#Version}
@@ -29,10 +33,17 @@ Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 UninstallDisplayName={#App}
-UninstallDisplayIcon={app}\limitrelay.ico
+UninstallDisplayIcon={app}\LimitRelay.exe
+
+[Messages]
+WelcomeLabel1=Welcome to LimitRelay
+WelcomeLabel2=Your AI coding limits by the clock, and your work moves on when one runs out.%n%nVersion [ver] installs for you only: no administrator, and nothing else to install first.
+FinishedHeadingLabel=LimitRelay is ready
+FinishedLabel=Your limits are on the taskbar. If you like it, please consider sponsoring the project.
 
 [Tasks]
-Name: "login"; Description: "Start the widget when I sign in"
+Name: "desktop"; Description: "Add a LimitRelay icon to the desktop"
+Name: "login"; Description: "Start LimitRelay when I sign in"
 
 [InstallDelete]
 ; a new version has its own files: none of the old ones may stay behind
@@ -40,15 +51,16 @@ Type: filesandordirs; Name: "{app}\app"
 
 [Files]
 Source: "{#Stage}\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
-Source: "limitrelay.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-; conhost --headless: no console window flashes up
-Name: "{userprograms}\LimitRelay"; Filename: "{sys}\conhost.exe"; Parameters: "--headless ""{app}\node\node.exe"" ""{app}\app\bin\limitrelay.js"" widget launch"; WorkingDir: "{%USERPROFILE}"; IconFilename: "{app}\limitrelay.ico"
+; an app of its own, with its own identity: a shortcut to node.exe is listed by Windows as Node.js
+Name: "{userprograms}\LimitRelay"; Filename: "{app}\LimitRelay.exe"; WorkingDir: "{app}"; AppUserModelID: "WasiAxis.LimitRelay"
+Name: "{userdesktop}\LimitRelay"; Filename: "{app}\LimitRelay.exe"; WorkingDir: "{app}"; AppUserModelID: "WasiAxis.LimitRelay"; Tasks: desktop
 
 [Run]
 Filename: "{app}\node\node.exe"; Parameters: """{app}\app\bin\limitrelay.js"" widget login"; Flags: runhidden; Tasks: login; Check: not WizardSilent
-Filename: "{app}\node\node.exe"; Parameters: """{app}\app\bin\limitrelay.js"" widget launch"; Flags: runhidden nowait postinstall skipifsilent; Description: "Show my limits on the taskbar now"
+Filename: "{app}\LimitRelay.exe"; Flags: nowait postinstall skipifsilent; Description: "Show my limits on the taskbar now"
+Filename: "https://github.com/wasiaxis/limitrelay/blob/main/SPONSORS.md"; Flags: shellexec nowait postinstall skipifsilent unchecked; Description: "Sponsor LimitRelay (opens a web page)"
 ; an update runs without the wizard: put the widget back
 Filename: "{app}\node\node.exe"; Parameters: """{app}\app\bin\limitrelay.js"" widget start"; Flags: runhidden nowait; Check: IsUpdate
 

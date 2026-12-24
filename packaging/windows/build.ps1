@@ -21,6 +21,11 @@ Copy-Item "$from\node.exe", "$from\LICENSE" "$stage\node"
 
 foreach ($cmd in 'limitrelay', 'lmr') { Set-Content "$stage\bin\$cmd.cmd" '@"%~dp0..\node\node.exe" "%~dp0..\app\bin\limitrelay.js" %*' -Encoding Ascii }
 
+# LimitRelay.exe, with the icon and the version, built by the compiler that comes with Windows
+Set-Content "$root\build\version.cs" "[assembly: System.Reflection.AssemblyVersion(`"$version.0`")]"
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe "/win32icon:$root\packaging\windows\limitrelay.ico" "/out:$stage\LimitRelay.exe" "$root\packaging\windows\launcher.cs" "$root\build\version.cs"
+if ($LASTEXITCODE -ne 0) { throw 'The launcher did not build' }
+
 $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
 if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
 if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null; $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
