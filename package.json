@@ -1,6 +1,6 @@
 {
   "name": "limitrelay",
-  "version": "0.13.0",
+  "version": "0.13.1",
   "description": "See Claude Code, Codex, Antigravity and Copilot limits in your terminal and beside your clock, and move your work on when one runs out",
   "license": "Apache-2.0",
   "type": "module",
