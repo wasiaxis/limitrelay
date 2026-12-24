@@ -45,14 +45,45 @@ async function cli($: any, args: string[]) {
   }
 }
 
+// what the panel shows was read from: this chat's own limits, and the files every other window stores its readings in
+let own = ''
+let seen = ''
+let last = 0
+async function figures($: any): Promise<string> {
+  try {
+    const home = (await $.env.get('HOME')) ?? (await $.env.get('USERPROFILE'))
+    const files = await $.fs.list((await $.env.get('LIMITRELAY_HOME')) ?? `${home}/.limitrelay`)
+    return files.filter((f: any) => /^(claude.*|rows|antigravity|copilot|accounts)\.json$/.test(f.name)).map((f: any) => f.name + f.mtimeMs).join()
+  } catch {
+    return ''
+  }
+}
+
+// which chat is speaking, so that an idle one cannot bring back old figures; older versions do not say
+const chat = async ($: any): Promise<string[]> => {
+  try { return [`--chat=${await $.session.id()}`] } catch { return [] }
+}
+
+// every second: anything new, or a limit that started again since the last look, is shown at once
+async function watch($: any) {
+  if (busy) return
+  const since = last || Date.now()
+  last = Date.now()
+  const over = (await read($, rows))?.some(r => Object.values(r.windows).some(w => w?.resets && w.resets * 1000 >= since && w.resets * 1000 < last))
+  if (over) await update($, beat, n => (n + 1) % PULSE.length) // draws the empty window before anything is asked
+  if (over || (await figures($)) !== seen || JSON.stringify((await $.session.usage()).rateLimits) !== own) void tick($)
+}
+
 // Claude Code gives this session's own limits straight to the panel; the tool keeps them for the terminal too
 async function refresh($: any) {
   const usage = await $.session.usage()
   const mine: { [k: string]: Win } = {}
+  own = JSON.stringify(usage.rateLimits)
+  seen = await figures($)
   for (const l of usage.rateLimits) {
     mine[l.kind] = { pct: l.percentUsed, resets: l.resetsAt ? Date.parse(l.resetsAt) / 1000 : null }
   }
-  const out = await cli($, ['--json', `--claude=${JSON.stringify(mine)}`])
+  const out = await cli($, ['--json', `--claude=${JSON.stringify(mine)}`, ...(await chat($)), `--mark=${usage.cost?.usd ?? 0}`])
   if (out) await update($, rows, () => JSON.parse(out) as Row[])
   const about = await cli($, ['panel-info'])
   if (about?.startsWith('{')) {
@@ -100,6 +131,7 @@ export const register: Register = on => {
     await $.command.register({ name: 'relay', description: 'Move this work to another AI: /relay codex' })
     void tick($)
     $.clock.every(15000, () => void tick($))
+    $.clock.every(1000, () => void watch($))
     // redraw for the dot only when there is more than one account to tell apart, and the panel is open
     $.clock.every(600, () => void (async () => {
       const list = await read($, rows)

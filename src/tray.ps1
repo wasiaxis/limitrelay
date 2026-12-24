@@ -286,8 +286,16 @@ function Set-Feel($items) {
   }
 }
 
+$folder = if ($env:LIMITRELAY_HOME) { $env:LIMITRELAY_HOME } else { Join-Path $HOME '.limitrelay' }
+# the files readings are written to: a new reading in any window shows within a second
+function Get-Figures {
+  -join @(Get-ChildItem $folder -Filter *.json -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^(claude.*|rows|antigravity|copilot|accounts)\.json$' } | ForEach-Object { "$($_.Name)$($_.LastWriteTimeUtc.Ticks)" })
+}
+
 function Update-View {
+  $script:seen = Get-Figures
   $view = Get-View
+  $script:turn = if ($view -and $view.turn) { [double]$view.turn } else { 0 }
   Set-Icon $view
   $tip = if ($view) { "LimitRelay: $($view.title)" } else { 'LimitRelay: no reading yet' }
   if ($view -and $view.bar) { $tip = "$($view.bar.name): " + (@($view.bar.limits | ForEach-Object { "$($_.short) $($_.left)%" }) -join ', ') + " $($view.look.figures)" }
@@ -373,7 +381,7 @@ $timer.Interval = 30000
 $timer.add_Tick({ Update-View })
 $timer.Start()
 # a choice made in Customize shows at once
-$lookFile = Join-Path $(if ($env:LIMITRELAY_HOME) { $env:LIMITRELAY_HOME } else { Join-Path $HOME '.limitrelay' }) 'look.json'
+$lookFile = Join-Path $folder 'look.json'
 function Stamp {
   $mode = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' -ErrorAction SilentlyContinue).AppsUseLightTheme
   "$mode $(if (Test-Path $lookFile) { (Get-Item $lookFile).LastWriteTimeUtc.Ticks })"
@@ -381,7 +389,13 @@ function Stamp {
 $script:stamp = Stamp
 $watch = New-Object System.Windows.Forms.Timer
 $watch.Interval = 1000
-$watch.add_Tick({ $now = Stamp; if ($now -ne $script:stamp) { $script:stamp = $now; Update-View } })
+$watch.add_Tick({
+  $now = Stamp
+  $over = $script:turn -and ([DateTime]::UtcNow - [DateTime]'1970-01-01').TotalSeconds -gt $script:turn
+  if ($now -ne $script:stamp) { $script:stamp = $now; Update-View }
+  # not while the menu is open, which would close it under the pointer
+  elseif (-not $menu.Visible -and ($over -or (Get-Figures) -ne $script:seen)) { Update-View }
+})
 $watch.Start()
 [System.Windows.Forms.Application]::Run()
 $tray.Dispose()

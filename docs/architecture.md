@@ -45,7 +45,11 @@ flowchart LR
 | Antigravity | `agy usage --json` and its status line input |
 | DeepSeek | The balance API, with your key |
 
-The native Codex status line also receives Codex's live snapshot with each draw. Both it and the OpenCode plugin fill in the other AIs from LimitRelay's cached rows, refreshed in the background; the OpenCode plugin asks again every 30 seconds.
+The native Codex status line also receives Codex's live snapshot with each draw. Both it and the OpenCode plugin fill in the other AIs from LimitRelay's cached rows, refreshed in the background.
+
+Every view looks once a second (the terminal panel several times) at when the reading files in `~/.limitrelay` last changed and whether the next reset has passed (`src/live.js`), and draws again only then. So a reset, or use in any window, shows everywhere at about the same time. Tools that write no file are asked every half minute.
+
+Each open Claude chat repeats the last figures it was given. LimitRelay remembers what each chat said, so only something new counts: an idle chat cannot bring back an old figure, and a limit Claude gives back early shows at the next reply.
 
 A number is shown only when the tool reported it. A window whose reset time has passed counts as empty.
 

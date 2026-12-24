@@ -56,6 +56,24 @@ test('setup keeps the old status line and uninstall restores it', { skip: proces
   assert.deepEqual(JSON.parse(readFileSync(file)), original);
 });
 
+test('the status line keeps up in an idle window, also when set up by an earlier version', { skip: process.platform === 'win32' }, () => {
+  const { dir, cli } = sandbox();
+  const file = path.join(dir, '.claude', 'settings.json');
+  mkdirSync(path.dirname(file));
+  const line = () => JSON.parse(readFileSync(file)).statusLine;
+  writeFileSync(file, '{}');
+  cli(['setup']);
+  assert.equal(line().refreshInterval, 3);
+  const { refreshInterval, ...earlier } = line();
+  writeFileSync(file, JSON.stringify({ statusLine: earlier }));
+  cli(['setup']);
+  assert.equal(line().refreshInterval, 3);
+  writeFileSync(file, JSON.stringify({ statusLine: { ...earlier, refreshInterval: 10 } })); // your own choice stays
+  cli(['setup']);
+  assert.equal(line().refreshInterval, 10);
+  assert.equal(readFileSync(`${file}.before-limitrelay`, 'utf8'), '{}');
+});
+
 test('a broken settings file is left alone', () => {
   const { dir, cli } = sandbox();
   mkdirSync(path.join(dir, '.claude'));

@@ -102,7 +102,7 @@ function launch(cmd, args, tool, env, requestFile) {
   const py = wanted ? python() : null;
   const ps = wanted ? powershellExe() : null;
   const rows = tool === 'claude' && panelInClaude() ? 0 : panelHeight();
-  const opts = { rows, request: requestFile, bar: [process.execPath, bin, 'bar', `--tool=${tool ?? ''}`] };
+  const opts = { rows, request: requestFile, dir: stateDir(), bar: [process.execPath, bin, 'bar', `--tool=${tool ?? ''}`] };
   if (ps) return spawn(ps, bridgeArgs(opts, cmd, args), { stdio: 'inherit', env });
   if (!py) {
     // no panel here (Windows, or no python3): show where the limits stand before the CLI takes the screen

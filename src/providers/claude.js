@@ -5,17 +5,45 @@ import { now, readJson, run, stateDir, which, writeJson } from '../core.js';
 
 const file = (account = current('claude')) => path.join(stateDir(), account === 'main' ? 'claude.json' : `claude@${account}.json`);
 
-/** Stores a reading. One reading can carry only one window, so keep the other until it resets. */
-export function record(windows, source, account) {
+const near = (a, b) => Math.abs((a?.resets ?? 0) - (b?.resets ?? 0)) < 120;
+
+/**
+ * Stores a reading. One reading can carry only one window, so keep the other until it resets.
+ * Every open chat reports, and an idle one repeats what it was told long ago: `chat` tells them apart, so that only
+ * something new from a chat counts. `mark` changes with each reply, also when the figures stay the same.
+ */
+export function record(given, source, account, { chat, mark } = {}) {
+  const t = now();
+  // a chat that was idle over a reset still reports the window that is over
+  const windows = Object.fromEntries(Object.entries(given).filter(([, w]) => !(w.resets && w.resets <= t)));
   if (!Object.keys(windows).length) return;
-  const old = readJson(file(account), {}).windows || {};
-  for (const [k, v] of Object.entries(old)) {
-    if (!(v.resets > now())) continue;
-    if (!windows[k]) windows[k] = v;
-    // use only grows until the reset: a lower figure for the same window is an idle chat's old one
-    else if (source !== 'probe' && Math.abs(v.resets - windows[k].resets) < 120 && v.pct > windows[k].pct) windows[k] = v;
+  const saved = readJson(file(account), {});
+  const id = chat ? `${source}:${chat}` : null;
+  const told = saved.chats?.[id];
+  const next = { ...windows };
+  let news = !told || told.mark !== mark;
+  // the chat had a reply since it last reported, so its figures are Claude's own of this moment
+  const live = Boolean(told) && mark !== undefined && told.mark !== mark;
+  for (const k of new Set([...Object.keys(windows), ...Object.keys(saved.windows ?? {})])) {
+    const [v, w, last] = [saved.windows?.[k], windows[k], told?.windows[k]];
+    const repeated = w && last && last.pct === w.pct && near(last, w);
+    if (w && !repeated) news = true;
+    if (!(v?.resets > t)) continue;
+    if (!w || (repeated && source !== 'probe' && !(live && v.pct - w.pct > 2))) next[k] = v;
+    else if (source !== 'probe') {
+      // use grows until the reset, so a lower figure is an idle chat's old one. But Claude also gives limits back early:
+      // then the chat saw its own figure fall, or has just had a reply (where two busy chats may differ by a point or two)
+      const older = near(v, w)
+        ? v.pct > w.pct && !(last && near(last, w) && w.pct < last.pct) && !(live && v.pct - w.pct > 2)
+        : w.resets && w.resets < v.resets && !live && !(last?.resets > w.resets);
+      if (older) next[k] = v;
+    }
   }
-  writeJson(file(account), { windows, t: now(), source });
+  // nothing new: leave the file alone, as every open window looks again when it changes
+  if (!news && t - (saved.t ?? 0) < (source === 'panel' ? 60 : Infinity)) return;
+  const chats = id ? { ...saved.chats, [id]: { t, mark, windows } } : saved.chats;
+  const kept = chats && Object.fromEntries(Object.entries(chats).sort((a, b) => b[1].t - a[1].t).slice(0, 40));
+  writeJson(file(account), { windows: next, t, source, ...(kept ? { chats: kept } : {}) });
 }
 
 /** The `rate_limits` object Claude Code hands to a status line. */

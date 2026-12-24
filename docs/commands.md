@@ -18,7 +18,7 @@
 | Command | Does |
 |---------|------|
 | `lmr` | Usage and reset times for every tool and account |
-| `lmr watch` | The same, refreshed every 15 seconds |
+| `lmr watch` | The same, kept up to date: at once when a limit resets or a window uses some |
 | `lmr --fresh` | Ask every tool now instead of using the reading of the last 3 minutes |
 | `lmr --json` | The same as JSON, for scripts |
 | `lmr --probe` | Read Claude now (one small Haiku request) |

@@ -50,6 +50,7 @@ namespace LimitRelay
         static Stream Screen;
         static Stream ToChild;
         static IntPtr Console_;
+        static string Folder = "";
         static List<string> Lines = new List<string>();
         static List<string> Details = new List<string>();
         static List<string> More = new List<string>();
@@ -212,10 +213,27 @@ namespace LimitRelay
             }
         }
 
+        static double Now() { return (DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalSeconds; }
+
+        /// changes whenever any window stores a new reading
+        static string Figures()
+        {
+            var all = new StringBuilder();
+            try
+            {
+                if (Folder.Length > 0) foreach (string f in Directory.GetFiles(Folder, "*.json"))
+                    if (Regex.IsMatch(Path.GetFileName(f), @"^(claude.*|rows|antigravity|copilot|accounts)\.json$")) all.Append(f).Append(File.GetLastWriteTimeUtc(f).Ticks);
+            }
+            catch (Exception) { }
+            return all.ToString();
+        }
+
         static void Fetch(string file, string arguments)
         {
+            double turn = 0;
             while (!Done)
             {
+                string seen = Figures();
                 try
                 {
                     var info = new ProcessStartInfo(file, arguments + " --cols=" + Cols + " --height=" + Keep);
@@ -235,6 +253,7 @@ namespace LimitRelay
                             if (f[0] == "L" && f.Length > 1) lines.Add(f[1]);
                             else if (f[0] == "D" && f.Length > 1) details.Add(f[1]);
                             else if (f[0] == "M" && f.Length > 1) more.Add(f[1]);
+                            else if (f[0] == "T" && f.Length > 1) double.TryParse(f[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out turn);
                             else if (f[0] == "K" && f.Length > 3) keys.Add(new[] { f[1], f[2], f[3] });
                         }
                         p.WaitForExit();
@@ -242,7 +261,8 @@ namespace LimitRelay
                     }
                 }
                 catch (Exception) { }
-                for (int i = 0; i < 30 && !Done; i++) Thread.Sleep(100);
+                // sooner when a reading is stored anywhere, or a limit starts again
+                for (int i = 0; i < 15 && !Done && Figures() == seen && !(turn > 0 && Now() > turn); i++) Thread.Sleep(200);
             }
         }
 
@@ -256,6 +276,7 @@ namespace LimitRelay
             Wanted = int.Parse(Text(o[0]));
             Request = Text(o[1]);
             string barFile = Text(o[2]), barArgs = Text(o[3]), command = Text(o[4]);
+            if (o.Length > 5) Folder = Text(o[5]);
             string stopFile = Request + ".stop";
             Screen = System.Console.OpenStandardOutput();
 

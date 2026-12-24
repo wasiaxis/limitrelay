@@ -21,8 +21,9 @@ import { card } from '../src/card.js';
 import { notify } from '../src/insights.js';
 import { config, openUrl, readJson, stateDir, SUPPORT, writeJson } from '../src/core.js';
 import { prompt, transcript, writeHandoff } from '../src/handoff.js';
-import { providers, readAll, readNow } from '../src/index.js';
+import { providers, readAll, readNow, refreshOne } from '../src/index.js';
 import { perModel } from '../src/models.js';
+import * as live from '../src/live.js';
 import * as manage from '../src/manage.js';
 import { bar, box, modelTable, name, statusText, table, thin, until, when } from '../src/render.js';
 import { available, check, checkBehind, later, rehearse } from '../src/updates.js';
@@ -59,7 +60,7 @@ async function statusline(kind) {
     else if (!process.env.LIMITRELAY_BAR) console.log(bar(providers.antigravity.fromStatusLine(input), 'antigravity', input.terminal_width || 100)[0]);
     return;
   }
-  providers.claude.record(providers.claude.fromStatusLine(input), 'status line', accounts.inside('claude'));
+  providers.claude.record(providers.claude.fromStatusLine(input), 'status line', accounts.inside('claude'), { chat: input.session_id, mark: input.cost?.total_api_duration_ms });
   usage.recordCost(input, accounts.inside('claude'));
   if (previous()?.command) return passOn(previous(), text);
   const row = providers.claude.read().find((r) => r.account === accounts.inside('claude'));
@@ -326,6 +327,7 @@ async function main(args) {
     return;
   }
   if (command === 'update-check') return check(undefined, { card: widget.running() });
+  if (command === 'refresh' && target === 'codex') return refreshOne('codex');
   if (command === 'refresh') return void team.publish(await readAll());
   if (command === 'panel-info') {
     const { warn, crit } = config();
@@ -375,7 +377,7 @@ async function main(args) {
     delete process.env.LIMITRELAY_ACCOUNT;
     process.env.CLAUDECODE = '1';
   }
-  if (mine) providers.claude.record(JSON.parse(mine), 'panel', accounts.inside('claude'));
+  if (mine) providers.claude.record(JSON.parse(mine), 'panel', accounts.inside('claude'), { chat: value('chat'), mark: value('mark') });
 
   if (command === 'models') {
     if (target && !providers[target]) throw new Error(`unknown tool: ${target}`);
@@ -527,10 +529,10 @@ async function main(args) {
     return console.log(report());
   }
   if (command === 'watch') {
-    for (;;) {
-      const rows = await readAll();
+    for (let rows = await readAll(); ; rows = readNow(15)) {
+      const from = live.stamp();
       process.stdout.write(`\x1b[2J\x1b[H${table(rows)}\n\nCtrl+C to stop · updated ${new Date().toLocaleTimeString()}\n`);
-      await new Promise((r) => setTimeout(r, 15000));
+      await live.news(15, live.turn(rows), from);
     }
   }
   if (command === 'card') {
@@ -575,9 +577,10 @@ async function panel(args) {
   const panelLines = height > 2 ? box(rows, tool, cols, keys, height) : bar(rows, tool, cols, keys);
   const details = table(rows, cols - 1).split('\n');
   const more = manage.toolList().split('\n');
-  if (!args.includes('--plain')) return console.log(JSON.stringify({ lines: panelLines, keys, details, more }));
+  const turn = live.turn(rows);
+  if (!args.includes('--plain')) return console.log(JSON.stringify({ lines: panelLines, keys, details, more, turn }));
   // bridge.cs reads tab separated lines, so Windows needs no JSON library
-  console.log([...panelLines.map((l) => `L\t${l}`), ...details.map((l) => `D\t${l}`), ...more.map((l) => `M\t${l}`), ...keys.map((k) => `K\t${k.key}\t${JSON.stringify(k.request)}\t${k.label}`)].join('\n'));
+  console.log([...panelLines.map((l) => `L\t${l}`), ...details.map((l) => `D\t${l}`), ...more.map((l) => `M\t${l}`), `T\t${turn ?? ''}`, ...keys.map((k) => `K\t${k.key}\t${JSON.stringify(k.request)}\t${k.label}`)].join('\n'));
 }
 
 const args = process.argv.slice(2);

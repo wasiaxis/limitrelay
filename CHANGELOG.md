@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.13.1
+
+- Limits are now shown at once everywhere. When a limit resets, or any window uses some of it, every panel, widget and status line showing that account follows within about a second; before, it took up to a minute.
+- Fixed: a limit that Claude gave back early stayed at its old, higher figure until the reset time. The figure now follows Claude's own.
+- Fixed: a chat left idle over a reset could bring the old figure back.
+- Codex is asked again as soon as one of its chats does something. An idle Claude Code status line keeps up with your other windows (every 3 seconds; change `refreshInterval` in Claude Code's settings).
+
 ## 0.13.0
 
 - **Feedback** button in the widget and `limitrelay feedback`: say what you love or what is wrong. It opens a page; nothing is sent until you submit it.

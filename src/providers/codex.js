@@ -1,5 +1,7 @@
 import { createInterface } from 'node:readline';
-import { env, names } from '../accounts.js';
+import { readdirSync, statSync } from 'node:fs';
+import path from 'node:path';
+import { env, folder, names } from '../accounts.js';
 import { now, start, which } from '../core.js';
 
 /** Live, from `codex app-server` (no model request). */
@@ -15,6 +17,12 @@ export async function read() {
     }
     return { provider: 'codex', label: '', account, windows, plan: /^[a-z]{2,12}$/i.test(limits?.planType ?? '') && !/unknown/i.test(limits.planType) ? limits.planType : '', t: limits ? now() : null, note: limits ? '' : 'Codex did not answer (signed in?)' };
   }));
+}
+
+/** When a Codex chat of today last wrote something, in seconds: its limits have moved since. */
+export function used(account, day = new Date()) {
+  const dir = path.join(folder('codex', account), 'sessions', String(day.getFullYear()), String(day.getMonth() + 1).padStart(2, '0'), String(day.getDate()).padStart(2, '0'));
+  try { return Math.max(0, ...readdirSync(dir).map((f) => (statSync(path.join(dir, f), { throwIfNoEntry: false })?.mtimeMs ?? 0) / 1000)); } catch { return 0; }
 }
 
 /** A short talk with `codex app-server`: `work` gets `call(method, params)`. Null when Codex cannot answer. */

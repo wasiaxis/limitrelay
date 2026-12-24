@@ -26,10 +26,14 @@ function settings(file = settingsFile()) {
 /** Opt-in: makes Claude Code hand us its limits. An existing status line keeps showing. */
 export function setupClaude() {
   const s = settings();
-  if (s.statusLine?.command === command()) return 'Claude status line: already set up.';
-  if (existsSync(settingsFile())) copyFileSync(settingsFile(), `${settingsFile()}.before-limitrelay`);
+  // drawn again every few seconds, so that an idle window shows what the others use; not when it is your own line that shows
+  const own = ours(s.statusLine) ? previous() : s.statusLine;
+  const every = own?.command ? {} : { refreshInterval: s.statusLine?.refreshInterval ?? 3 };
+  if (s.statusLine?.command === command() && s.statusLine.refreshInterval === every.refreshInterval) return 'Claude status line: already set up.';
+  // your settings from before LimitRelay: never replaced by a copy that has it already
+  if (existsSync(settingsFile()) && !ours(s.statusLine)) copyFileSync(settingsFile(), `${settingsFile()}.before-limitrelay`);
   if (!ours(s.statusLine)) writeJson(previousFile(), { statusLine: s.statusLine ?? null });
-  s.statusLine = { type: 'command', command: command() };
+  s.statusLine = { type: 'command', command: command(), ...every };
   writeJson(settingsFile(), s);
   return 'Claude status line: set up; limits update with each reply.';
 }

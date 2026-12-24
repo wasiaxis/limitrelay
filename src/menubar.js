@@ -1369,7 +1369,7 @@ function run(argv) {
         implementation: () => {
           ticks += 1;
           // at once when a choice or a reading changes; every few seconds while open
-          if (changed() !== stamp || figures() !== seen || (panel && ticks % 5 === 0)) refresh();
+          if (changed() !== stamp || figures() !== seen || (v && v.turn && Date.now() / 1000 > v.turn) || (panel && ticks % 5 === 0)) refresh();
           if (panel && clock && !pages.length) clock.view.image = clockPicture(clock.width);
           if (panel && counting && running && !pages.length) counting.stringValue = leftWords(secondsLeft(running));
           if (running && Date.now() / 1000 > running.until) { running = null; refresh(); }

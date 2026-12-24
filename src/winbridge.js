@@ -16,9 +16,9 @@ export const commandLine = (exe, args) => (/\.(cmd|bat)$/i.test(exe)
   : [exe, ...args].map(quote).join(' '));
 
 /** The arguments for powershell.exe. `bar` is [program, ...arguments] that prints the panel. */
-export function bridgeArgs({ rows, request, bar }, exe, args) {
+export function bridgeArgs({ rows, request, bar, dir = '' }, exe, args) {
   const b64 = (t) => Buffer.from(String(t)).toString('base64');
-  const given = [rows, request, bar[0], [...bar.slice(1), '--plain'].map(quote).join(' '), commandLine(exe, args)].map((v) => `'${b64(v)}'`);
+  const given = [rows, request, bar[0], [...bar.slice(1), '--plain'].map(quote).join(' '), commandLine(exe, args), dir].map((v) => `'${b64(v)}'`);
   // compiled from the source text, so no script file runs and the execution policy stays as it is
   const script = `$ErrorActionPreference = 'Stop'; Add-Type -TypeDefinition ([IO.File]::ReadAllText('${source.replace(/'/g, "''")}')); exit [LimitRelay.Bridge]::Run([string[]]@(${given.join(',')}))`;
   // passed as readable text: antivirus tools rightly distrust encoded PowerShell
