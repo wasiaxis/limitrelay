@@ -50,6 +50,8 @@
   if (($path -split ';') -notcontains "$dir\bin") { [Environment]::SetEnvironmentVariable('Path', "$path;$dir\bin", 'User') }
   $env:Path = "$env:Path;$dir\bin"
   Ok "installed to $dir"
+  # installed some other way too (npm, Scoop, the setup file): offer to keep one copy
+  node "$dir\current\bin\limitrelay.js" copies ask
   Write-Host "`n  Next" -ForegroundColor Cyan
   Write-Host '    1  limitrelay setup'
   Write-Host "    2  open a new terminal`n"

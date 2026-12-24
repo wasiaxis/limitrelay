@@ -58,8 +58,8 @@ main() {
   if [ -L "$BIN/lmr" ] || [ ! -e "$BIN/lmr" ]; then ln -sfn "$BIN/limitrelay" "$BIN/lmr"; ok "short name: lmr"; fi
 
   case ":$PATH:" in *":$BIN:"*) ;; *) printf '\n  Add this to your shell profile:\n    %sexport PATH="%s:$PATH"%s\n' "$B" "$BIN" "$N" ;; esac
-  found="$(command -v limitrelay || true)"
-  [ -z "$found" ] || [ "$found" = "$BIN/limitrelay" ] || printf '\n  %s!%s another limitrelay comes first on your PATH: %s\n' "$R" "$N" "$found"
+  # installed some other way too (npm, Homebrew...): offer to keep one copy
+  if [ -t 1 ] && [ -r /dev/tty ]; then node "$DIR/current/bin/limitrelay.js" copies ask </dev/tty || true; fi
   printf '\n  %s╭─%s Next %s───────────────────────────────╮%s\n' "$C" "$N$B" "$N$C" "$N"
   printf '  %s│%s  1  %slimitrelay setup%s                   %s│%s\n' "$C" "$N" "$B" "$N" "$C" "$N"
   printf '  %s│%s  2  open a new terminal tab            %s│%s\n' "$C" "$N" "$C" "$N"

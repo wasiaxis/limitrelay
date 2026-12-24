@@ -15,6 +15,7 @@ import * as status from '../src/status.js';
 import * as team from '../src/team.js';
 import * as looks from '../src/look.js';
 import * as widget from '../src/widget.js';
+import * as copies from '../src/copies.js';
 import { card } from '../src/card.js';
 import { notify } from '../src/insights.js';
 import { config, openUrl, readJson, stateDir, SUPPORT, writeJson } from '../src/core.js';
@@ -124,6 +125,27 @@ async function waitAndResume(word, message) {
   process.exitCode = await supervise(tool, [...TOOLS[tool].resume(), message || 'The limit has started again. Continue exactly where you stopped.']);
 }
 
+/** `copies` lists other installs, `copies remove` keeps only this one, `copies ask` asks first. */
+async function keepOne(what) {
+  const found = copies.others();
+  const list = found.map((c) => `  ${c.kind}: ${c.root}`).join('\n');
+  if (!found.length) return what === 'ask' ? undefined : console.log('This is the only copy of LimitRelay here.');
+  console.log(`\nLimitRelay is also installed another way:\n${list}\n`);
+  if (what !== 'remove') {
+    if (what !== 'ask' || !process.stdin.isTTY || !process.stdout.isTTY) return console.log(`To keep only this one: ${cli()} copies remove`);
+    const rl = createInterface({ input: process.stdin, output: process.stdout });
+    rl.on('SIGINT', () => process.exit(0));
+    const answer = await rl.question('  1  Replace: move everything to this copy and remove the other (recommended)\n  2  Keep both\n  Choose [1]: ');
+    rl.close();
+    if (!['', '1'].includes(answer.trim())) return console.log('Both kept; they share your settings.');
+  }
+  // move what points at the old copy first, so that nothing is left pointing nowhere
+  widget.stop();
+  const moved = [adopt(), widget.startsAtLogin() && widget.login(true)].filter(Boolean);
+  const done = found.map((c) => (copies.remove(c) ? `Removed the copy from ${c.kind}.` : `Not removed, ${c.kind}: ${copies.howTo(c)}`));
+  console.log(checklist([...moved, ...done].join('\n')));
+}
+
 async function main(args) {
   // `help watch` and `watch --help`; after `run <cli>` or `queue run --`, --help is the CLI's own
   const cut = args.indexOf('--');
@@ -169,6 +191,7 @@ async function main(args) {
   if (command === 'setup') {
     const done = setup(target);
     console.log(target ? checklist(done) : `${welcome()}\n${checklist(done)}\n\n${nextSteps(profileBlocked())}\n`);
+    if (!target) await keepOne('ask');
     if (target || !process.stdin.isTTY || !process.stdout.isTTY) return;
     const rl = createInterface({ input: process.stdin, output: process.stdout });
     rl.on('SIGINT', () => process.exit(0));
@@ -178,6 +201,8 @@ async function main(args) {
     if (added) console.log(checklist(`${added}\n${added.includes('is installed') ? setup('shell') : ''}`));
     return;
   }
+  // other installs of LimitRelay: list them, or keep only this one
+  if (command === 'copies') return keepOne(target);
   // for the setup program: what another copy set up now comes from this one
   if (command === 'adopt') {
     return console.log([adopt(), widget.startsAtLogin() && widget.login(true)].filter(Boolean).join('\n'));

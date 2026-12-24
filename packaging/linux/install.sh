@@ -24,6 +24,18 @@ line="$(awk '/^__PAYLOAD__$/{print NR + 1; exit}' "$0")"
 tail -n +"$line" "$0" | tar -xzf - -C "$tmp"
 "$tmp/node/bin/node" -v >/dev/null 2>&1 || { echo "The Node.js inside does not run here (an old or musl system). Use the .tar.gz with your own Node.js." >&2; exit 1; }
 
+# already here, and run by hand: ask what to do (an update or a script just carries on)
+if [ -t 0 ] && [ -t 1 ] && [ -x "$DIR/node/bin/node" ]; then
+  had="$("$DIR/node/bin/node" "$DIR/app/bin/limitrelay.js" version 2>/dev/null || true)"
+  printf '\n  LimitRelay is already installed%s.\n\n  1  Update or repair (your settings are kept)\n  2  Uninstall\n  3  Cancel\n  Choose [1]: ' "${had:+ ($had)}"
+  read -r answer || answer=3
+  case "$answer" in
+    ''|1) ;;
+    2) exec sh "$0" --uninstall ;;
+    *) echo "Nothing was changed."; exit 0 ;;
+  esac
+fi
+
 mkdir -p "$DIR" "$BIN"
 rm -rf "$DIR/app" "$DIR/node"
 mv "$tmp/app" "$tmp/node" "$DIR/"
@@ -37,5 +49,7 @@ command -v node >/dev/null 2>&1 || [ -e "$BIN/node" ] || ln -s "$DIR/node/bin/no
 echo "LimitRelay is installed."
 case ":$PATH:" in *":$BIN:"*) ;; *) echo "Add this to your shell profile:  export PATH=\"$BIN:\$PATH\"" ;; esac
 command -v python3 >/dev/null 2>&1 || echo "python3 is needed for the widget and the terminal panel."
+# installed some other way too (npm, Homebrew...): offer to keep one copy
+"$DIR/node/bin/node" "$DIR/app/bin/limitrelay.js" copies ask || true
 echo "Next:  limitrelay setup     then:  limitrelay widget login"
 exit 0
