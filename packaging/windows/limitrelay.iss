@@ -147,7 +147,7 @@ begin
   end;
 end;
 
-function Words(Parent: TWinControl; Text: String; Top, Height: Integer; Bold: Boolean): TNewStaticText;
+function Say(Parent: TWinControl; Text: String; Top, Height: Integer; Bold: Boolean): TNewStaticText;
 begin
   Result := TNewStaticText.Create(Choices);
   Result.Parent := Parent;
@@ -165,7 +165,7 @@ begin
   Result.Parent := Choices.Surface;
   Result.SetBounds(0, ScaleY(Top), Choices.SurfaceWidth, ScaleY(78));
   Result.BevelOuter := bvNone;
-  Words(Result, Title, 0, 20, True);
+  Say(Result, Title, 0, 20, True);
   First := TNewRadioButton.Create(Choices);
   First.Parent := Result;
   First.SetBounds(ScaleX(8), ScaleY(24), Result.Width - ScaleX(8), ScaleY(22));
@@ -204,7 +204,7 @@ begin
     end;
     Question('Another copy, installed with ' + Names + ', is here too.', Top, Replace, Keep,
       'Replace it: move everything to this setup, then remove that one', 'Keep both (they share your settings)');
-    Words(Choices.Surface, Where, Top + 84, 48, False).Font.Color := clGray;
+    Say(Choices.Surface, Where, Top + 84, 48, False).Font.Color := clGray;
   end;
 end;
 
