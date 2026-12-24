@@ -130,7 +130,7 @@ def show(data):
     menu.append(at)
     add(menu, 'Refresh', refresh)
     add(menu, ('✓  ' if data.get('atLogin') else '') + 'Start at login', lambda *_, on=data.get('atLogin'): (subprocess.run([NODE, CLI, 'widget', 'logout' if on else 'login'], timeout=60), refresh()))
-    for text, key in (('♥  Support LimitRelay', 'support'), ('★  Star on GitHub', 'star'), ('More from WasiAxis', 'site'), ('WhatsApp us', 'whatsapp')):
+    for text, key in (('♥  Support LimitRelay', 'support'), ('★  Star on GitHub', 'star'), ('☺  Send feedback', 'feedback'), ('More from WasiAxis', 'site'), ('WhatsApp us', 'whatsapp')):
         url = data.get('links', {}).get(key) if data.get('look', {}).get('links') != 'hidden' else None
         if url:
             add(menu, f"More from {data.get('owner', 'WasiAxis')}" if key == 'site' else text, lambda _, u=url: webbrowser.open(u))

@@ -223,7 +223,7 @@ const dial = (i) => picture(HALF, 128, () => {
 });
 
 /** The links in one row, each an icon with a word under it. */
-const LINKS = [['support', 'heart.fill', 'Support', [235, 72, 140]], ['star', 'star.fill', 'Star', [240, 180, 30]], ['site', 'globe', 'WasiAxis', [70, 140, 250]], ['whatsapp', 'message.fill', 'WhatsApp', [37, 190, 100]]];
+const LINKS = [['support', 'heart.fill', 'Support', [235, 72, 140]], ['star', 'star.fill', 'Star', [240, 180, 30]], ['feedback', 'face.smiling', 'Feedback', [160, 110, 240]], ['site', 'globe', 'WasiAxis', [70, 140, 250]], ['whatsapp', 'message.fill', 'WhatsApp', [37, 190, 100]]];
 
 const appName = (a) => (a.tool === 'codex' ? 'ChatGPT · Codex' : a.name);
 const word = (w) => w[0].toUpperCase() + w.slice(1);
@@ -826,7 +826,7 @@ function build(v, tallest, page, wideAs, tight = 0) {
   });
 
   if (!page && !mini && mine.links === 'shown' && tight) {
-    // one slim line instead of four tiles
+    // one slim line instead of tiles
     separator();
     const wide = (width - 16) / LINKS.length;
     LINKS.forEach(([name, , word, c], n) => {

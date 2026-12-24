@@ -12,6 +12,7 @@ The easiest way is the menu: run `limitrelay settings`. Settings can also be cha
 | `panel` | `full` | The boxed panel, or `compact` for two lines. Windows shorter than the box plus 18 lines use two |
 | `webhook` | off | An https address that receives a message when a limit resets |
 | `updates` | `notify` | New versions: `notify` tells you, `auto` installs after a session ends, `off` never checks |
+| `counts` | `false` | Share [anonymous feature counts](../SECURITY.md#anonymous-feature-counts) |
 | `cap5h` | `97` | The 5-hour window counts as used up at this percentage |
 | `capweek` | `98` | The same for the weekly window |
 | `auto` | `"off"` | Automatic switching |

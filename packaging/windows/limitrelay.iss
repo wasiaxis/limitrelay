@@ -45,6 +45,7 @@ FinishedLabel=Your limits are on the taskbar; click them for everything.%n%n1. C
 Name: "desktop"; Description: "Add a LimitRelay icon to the desktop"
 Name: "login"; Description: "Start LimitRelay when I sign in"
 Name: "connect"; Description: "Show my limits inside Claude Code, Codex, OpenCode, Antigravity and under them in the terminal"
+Name: "counts"; Description: "Share anonymous feature counts to help decide what to build (no names, accounts, chats or files)"; Flags: unchecked
 
 [InstallDelete]
 ; a new version has its own files: none of the old ones may stay behind
@@ -281,6 +282,15 @@ begin
       'To turn it on, open PowerShell and run:' + #13#10#13#10 + '   Set-ExecutionPolicy -Scope CurrentUser RemoteSigned' + #13#10 + '   limitrelay setup shell', mbInformation, MB_OK, IDOK);
 end;
 
+// anonymous feature counts follow the tick box; an update nobody watches changes nothing
+procedure Counts;
+var Code: Integer; Answer: String;
+begin
+  if WizardSilent then Exit;
+  if WizardIsTaskSelected('counts') then Answer := 'on' else Answer := 'off';
+  Exec(ExpandConstant('{app}\node\node.exe'), '"' + ExpandConstant('{app}\app\bin\limitrelay.js') + '" counts ' + Answer, '', SW_HIDE, ewWaitUntilTerminated, Code);
+end;
+
 procedure CurStepChanged(Step: TSetupStep);
 var Code: Integer;
 begin
@@ -294,6 +304,7 @@ begin
     SetPath(ExpandConstant('{app}\node'), True);
   MoveOver;
   Connect;
+  Counts;
 end;
 
 procedure CurInstallProgressChanged(Progress, Max: Integer);

@@ -27,7 +27,7 @@ LimitRelay shows 5-hour and weekly usage for Claude Code, Codex and Antigravity 
 - **Automatic switching** (opt-in) when a limit reaches the cap you choose.
 - **Forecast and alerts.** "Full around 3:40pm at this pace", plus desktop notifications.
 - **A widget by the clock.** Your limits in the menu bar, taskbar or tray, with a clock and calendar, a focus timer with an alarm, a task list and alerts for when a limit is back.
-- **Local only.** No server, no telemetry, no npm dependencies.
+- **Local only.** No server, no npm dependencies, and no usage data unless you choose to share anonymous feature counts.
 
 ## Install
 
@@ -208,7 +208,7 @@ Which coding agents, MCP servers and developer tools are people using? See the [
 - **Always the freshest AI:** `limitrelay go "fix the tests"` starts the one with the most room.
 - **Your agents know too:** `limitrelay mcp` lets them check what is left before a big job.
 - **Know before you hit it:** run-out forecast, weekly pace and the best AI to use now.
-- **Yours:** open source, no dependencies, no account with us, no telemetry.
+- **Yours:** open source, no dependencies, no account with us, no usage data without your yes.
 
 Use it within your providers' terms, especially with several accounts.
 
@@ -218,7 +218,7 @@ Pull requests are welcome, and testing on your operating system helps as much as
 
 ## Code signing and privacy
 
-Release files are not code signed yet: see the [code signing policy](CODE_SIGNING.md). LimitRelay has no server and sends no telemetry; [what leaves your computer](SECURITY.md#what-leaves-your-computer) is listed in full.
+Release files are not code signed yet: see the [code signing policy](CODE_SIGNING.md). LimitRelay has no server and sends no usage data unless you turn on [anonymous feature counts](SECURITY.md#anonymous-feature-counts); [what leaves your computer](SECURITY.md#what-leaves-your-computer) is listed in full.
 
 **Remove it:** `limitrelay uninstall`, then remove it the way you installed it (Windows setup: Settings, Apps; Linux `.run`: run it with `--uninstall`).
 

@@ -233,7 +233,7 @@ function Add-Card($bmp) {
 }
 
 # the links in one row, each an icon with a word under it
-$tiles = @(@('support', 0xEB52, 'Support', 235, 72, 140), @('star', 0xE735, 'Star', 214, 150, 0), @('site', 0xE774, 'WasiAxis', 40, 110, 225), @('whatsapp', 0xE8BD, 'WhatsApp', 30, 160, 85))
+$tiles = @(@('support', 0xEB52, 'Support', 235, 72, 140), @('star', 0xE735, 'Star', 214, 150, 0), @('feedback', 0xE76E, 'Feedback', 130, 80, 215), @('site', 0xE774, 'WasiAxis', 40, 110, 225), @('whatsapp', 0xE8BD, 'WhatsApp', 30, 160, 85))
 function Add-Links {
   $panel = New-Object System.Windows.Forms.Panel
   $panel.Size = New-Object System.Drawing.Size 340, 58
@@ -247,7 +247,7 @@ function Add-Links {
     $g.DrawString([string][char]$l[1], (New-Object System.Drawing.Font 'Segoe MDL2 Assets', 18, ([System.Drawing.GraphicsUnit]::Pixel)), (New-Object System.Drawing.SolidBrush $colour), 0, 1)
     $g.Dispose()
     $b = New-Object System.Windows.Forms.Button
-    $b.SetBounds($x, 3, 78, 52)
+    $b.SetBounds($x, 3, 62, 52)
     $b.Image = $glyph; $b.Text = $(if ($l[0] -eq 'site') { $view.owner } else { $l[2] }); $b.TextImageRelation = 'ImageAboveText'
     $b.FlatStyle = 'Flat'; $b.FlatAppearance.BorderSize = 0
     $b.BackColor = $tile
@@ -256,7 +256,7 @@ function Add-Links {
     $b.add_Click({ param($button) $menu.Close(); Start-Process $button.Tag })
     $b.Cursor = 'Hand'; $b.FlatAppearance.MouseOverBackColor = [System.Drawing.Color]::FromArgb(48, $l[3], $l[4], $l[5])
     $panel.Controls.Add($b)
-    $x += 82
+    $x += 65
   }
   $item = New-Object System.Windows.Forms.ToolStripControlHost $panel
   $item.Margin = 0; $item.Padding = 0; $item.AutoSize = $false; $item.Size = $panel.Size

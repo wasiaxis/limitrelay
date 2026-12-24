@@ -1,5 +1,6 @@
 // Writes what the next AI needs: the recent conversation from the tool's own session file, and the state of the folder.
 // Nothing is committed, pushed or uploaded; the file stays on this computer.
+import { used } from './counts.js';
 import { execFileSync } from 'node:child_process';
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -121,6 +122,7 @@ const git = (cwd, args) => {
 const cut = (t, n) => (t.length > n ? `${t.slice(0, n)}…` : t);
 
 export async function writeHandoff(from, to, cwd, { note, why = 'you asked', since } = {}) {
+  used('relay');
   const t = await transcript(from, cwd, since);
   const users = t?.turns.filter(([r]) => r === 'user').slice(-14) ?? [];
   const replies = t?.turns.filter(([r]) => r === 'assistant').slice(-4) ?? [];

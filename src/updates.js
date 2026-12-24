@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { sendBehind } from './counts.js';
 import { config, now, readJson, stateDir, writeJson } from './core.js';
 import { notify } from './insights.js';
 
@@ -57,6 +58,7 @@ export function rehearse() {
 }
 
 export function checkBehind(atOnce = false) {
+  sendBehind(); // feature counts, only for those who said yes
   if (config().updates === 'off' || process.env.LIMITRELAY_NO_UPDATE_CHECK) return;
   const saved = readJson(file(), {});
   if (!atOnce && saved.t && now() - saved.t < EVERY) return;

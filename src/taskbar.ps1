@@ -91,7 +91,7 @@ $ICON = @{ play = 0xE768; open = 0xE8A7; people = 0xE716; palette = 0xE790; gear
   power = 0xE7E8; refresh = 0xE72C; quit = 0xE711; eye = 0xE7B3; hidden = 0xED1A; dot = 0xEA3B; circle = 0xEA3A; done = 0xEC61; add = 0xECC8; pin = 0xE718; pencil = 0xE70F
   trash = 0xE74D; terminal = 0xE756; desktop = 0xE7F4; figures = 0xE9D2; theme = 0xE793; accent = 0xE790; layout = 0xF0E2; order = 0xE8CB; links = 0xE71B; accounts = 0xE716
   border = 0xE945; taskbar = 0xE75B; picture = 0xE91B; text = 0xE8D2; gauge = 0xEC4A; grid = 0xF0E2; undo = 0xE7A7; dropper = 0xEF3C
-  support = 0xEB52; star = 0xE735; site = 0xE774; whatsapp = 0xE8BD
+  support = 0xEB52; feedback = 0xE76E; star = 0xE735; site = 0xE774; whatsapp = 0xE8BD
   tall = 0xE7F8; wide = 0xE7F4; compact = 0xE8FD; tiles = 0xF0E2; rings = 0xEA3A; mini = 0xE949 ; chart = 0xE9D2; swap = 0xE8AB; clock = 0xE823; move = 0xE72A; calendar = 0xE787}
 
 # ---- small building blocks ----
@@ -1055,13 +1055,13 @@ function New-Main($tallest, $tight, $cap) {
 
   if ($v -and -not $mini -and $v.look.links -eq 'shown') {
     [void]$page.Children.Add((Separator))
-    $links = Even 4
+    $links = Even 5
     $links.Margin = Thick 8 0 8 4
     $n = 0
-    foreach ($l in @(@('support', 'Support', @(235, 72, 140)), @('star', 'Star', @(240, 180, 30)), @('site', $v.owner, @(70, 140, 250)), @('whatsapp', 'WhatsApp', @(37, 190, 100)))) {
+    foreach ($l in @(@('support', 'Support', @(235, 72, 140)), @('star', 'Star', @(240, 180, 30)), @('feedback', 'Feedback', @(160, 110, 240)), @('site', $v.owner, @(70, 140, 250)), @('whatsapp', 'WhatsApp', @(37, 190, 100)))) {
       $n++
       $word = Text $l[1] 10.5 (Tone $l[2]) 'Medium' 'Center'
-      # tight: one slim line instead of four tiles
+      # tight: one slim line instead of tiles
       $inside = if ($tight) { $word } else { $s = Stack; $s.VerticalAlignment = 'Center'; [void]$s.Children.Add((Symbol $l[0] (Tone $l[2]) 16)); $word.Margin = Thick 0 3 0 0; [void]$s.Children.Add($word); $s }
       $b = Box $inside $script:C.tile 8
       $b.Height = $(if ($tight) { 24 } else { 48 }); $b.Margin = Thick 3 0 3 0
