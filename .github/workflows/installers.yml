@@ -166,8 +166,9 @@ jobs:
           $quiet = '/VERYSILENT', '/SUPPRESSMSGBOXES'
           $at = "$env:LOCALAPPDATA\Programs\LimitRelay"
           Run "$at\unins000.exe" $quiet
-          Start-Sleep 5
-          if (Test-Path "$at\app") { throw 'still there after removing' }
+          # the uninstaller hands the work to a copy of itself, so it may still be going
+          foreach ($n in 1..60) { if (-not (Test-Path "$at\app")) { break }; Start-Sleep 1 }
+          if (Test-Path "$at\app") { Get-ChildItem $at -Recurse | Select-Object -First 20 FullName; throw 'still there after removing' }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
