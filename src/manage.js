@@ -28,6 +28,7 @@ const percent = (v) => {
 const CHECKS = {
   theme: (v) => { if (!THEMES[v]) throw new Error(`themes: ${Object.keys(THEMES).join(', ')}`); return v; },
   warn: percent, crit: percent, cap5h: percent, capweek: percent,
+  offer: (v) => (['always', 'never'].includes(v) ? v : percent(v)),
   auto: (v) => (bool(v) ? 'on' : 'off'),
   checkpoint: bool,
   status: bool,
@@ -65,6 +66,7 @@ const MENU = [
   ['cap5h', 'Switch when the 5-hour limit reaches (%)'],
   ['capweek', 'Switch when the weekly limit reaches (%)'],
   ['auto', 'Switch by itself (on/off)'],
+  ['offer', 'Widget offers to switch when the account in use reaches (%, always or never)'],
   ['warn', 'Warn me at (%)'],
   ['crit', 'Warn me strongly at (%)'],
   ['notify', 'Desktop notifications (on/off)'],
@@ -77,6 +79,21 @@ const MENU = [
   ['status', 'Provider outage warnings'],
   ['webhook', 'Tell a web address when a limit resets'],
 ];
+
+/** The first run: each step is asked, then done; Enter takes the answer in capitals. */
+export async function firstSteps(ask, steps, say = console.log, name = 'limitrelay') {
+  const answer = async (question, usual) => {
+    const said = (await ask(`\n  ${question} ${usual ? '[Y/n]' : '[y/N]'} `)).trim();
+    return said ? /^y/i.test(said) : usual;
+  };
+  const step = async (run) => {
+    try { say(await run()); } catch (e) { say(`  That did not work: ${e.message}\n  Check with: ${name} doctor`); }
+  };
+  if (await answer('Turn on the panel under your AI CLIs? It adds a status line to them and shortcuts to your shell.', true)) await step(steps.setup);
+  if (await answer('Show your limits beside the clock, now and at every login?', true)) await step(steps.widget);
+  if (steps.accounts && await answer('Add a second Claude or ChatGPT account now?', false)) await step(steps.accounts);
+  say(`\n  Ready. ${name} shows your limits, ${name} help shows the rest.\n`);
+}
 
 /** A menu for people who would rather not remember commands. */
 export async function settingsMenu(ask) {

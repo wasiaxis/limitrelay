@@ -91,6 +91,20 @@ async function relay(target, note) {
   else console.log(`Handoff written: ${file}\nRun in a terminal here: limitrelay run ${TOOLS[pick].exe}   then tell it to read that file.`);
 }
 
+/** A few questions, so that nobody has to learn a command to begin. */
+async function guide() {
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  rl.on('SIGINT', () => process.exit(0));
+  console.log(welcome());
+  await manage.firstSteps((q) => rl.question(q), {
+    setup: () => `${checklist(setup())}\n\n${nextSteps(profileBlocked())}`,
+    widget: async () => `${widget.login(true)}\n${await widget.start()}`,
+    accounts: Object.keys(accounts.TOOLS).some((t) => installed().includes(t))
+      ? async () => manage.accountsMenu((q) => rl.question(q), await readAll(undefined, 30), console.log, { tool: undefined }) : null,
+  }, console.log, cli());
+  rl.close();
+}
+
 /** Sleeps until the limit starts again, then reopens the last conversation in this folder. */
 async function waitAndResume(word, message) {
   const tool = toolFor(word || 'claude');
@@ -197,6 +211,10 @@ async function main(args) {
     await manage.accountsMenu((q) => rl.question(q), rows, console.log, target === 'add' ? { tool: extra } : null);
     return rl.close();
   }
+  if (command === 'guide') {
+    if (!process.stdin.isTTY) throw new Error('run this in a terminal: it asks you a few questions');
+    return guide();
+  }
   if (command === 'wait') return waitAndResume(target, value('then'));
   if (command === 'use') {
     // `use work` is enough when only one tool has an account of that name
@@ -251,9 +269,9 @@ async function main(args) {
   if (command === 'completion') return console.log(manage.completion(target));
   if (command === 'about') return console.log(about());
   if (command === 'version') return console.log(VERSION);
-  if (['auto', 'notify', 'bar', 'warn', 'crit', 'theme'].includes(command)) {
+  if (['auto', 'notify', 'bar', 'warn', 'crit', 'theme', 'offer'].includes(command)) {
     const v = manage.set(command, target);
-    if (command !== 'auto') return console.log(`${command}: ${target}${['warn', 'crit'].includes(command) ? '%' : ''}`);
+    if (command !== 'auto') return console.log(`${command}: ${target}${['warn', 'crit', 'offer'].includes(command) && Number(target) ? '%' : ''}`);
     return console.log(v === 'on' ? `Auto switch on: at the cap (5-hour ${config().cap5h}%, weekly ${config().capweek}%) your work moves to another account or AI (in windows opened through LimitRelay). Check your providers' terms on using several accounts.` : 'Auto switch off.');
   }
 
@@ -298,6 +316,9 @@ async function main(args) {
   if (['widget', 'menubar', 'tray'].includes(command)) {
     const [, , tool, account] = args.filter((a) => !a.startsWith('--'));
     if (target === 'manage') return void (await widget.manageAccounts());
+    if (target === 'continue') return void (await widget.continueWhenFree(tool));
+    if (target === 'move') return void (await widget.moveWork());
+    if (target === 'offer') return void manage.set('offer', tool);
     if (target === 'apps') return void (await widget.manageDesktop());
     if (target === 'profile') return void (await widget.profile(tool, account, args.filter((a) => !a.startsWith('--'))[4]));
     if (target === 'app') return void (await widget.desktopAccount(tool, account, args.filter((a) => !a.startsWith('--'))[4]));
@@ -415,12 +436,13 @@ async function main(args) {
   if (command && !WORDS.includes(command)) throw new Error(unknown(command));
   if (command) throw new Error(`${command}: not understood\n${commandHelp(command) ?? unknown(command)}`);
   if (flags.has('--probe') && !(await providers.claude.probe())) console.error('Claude did not report its limits.');
-  // the first time a person runs it, say hello; scripts and pipes never see this
+  // the first time a person runs it, say hello and set it up; scripts and pipes never see this
   const hello = path.join(stateDir(), 'welcomed');
   if (process.stdout.isTTY && !flags.has('--json') && !existsSync(hello)) {
     mkdirSync(stateDir(), { recursive: true });
-    writeFileSync(hello, '');
-    console.log(`${welcome()}\n  Turn on the panel with: limitrelay setup\n`); // only ever once
+    writeFileSync(hello, ''); // only ever once; `guide` brings it back
+    if (process.stdin.isTTY) await guide();
+    else console.log(`${welcome()}\n  Set it up with: ${cli()} guide\n`);
   }
   if (!flags.has('--json')) {
     checkBehind();

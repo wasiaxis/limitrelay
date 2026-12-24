@@ -5,6 +5,7 @@ The easiest way is the menu: run `limitrelay settings`. Settings can also be cha
 | Key | Default | Meaning |
 |-----|---------|---------|
 | `theme` | `default` | `default`, `mono`, `colorblind` or `neon` (terminal only; Claude Code uses its own theme) |
+| `offer` | `50` | The widget offers to switch once the account in use is this percent used; `always` or `never` |
 | `warn` | `70` | Warning threshold, percent |
 | `crit` | `90` | Critical threshold, percent |
 | `panel` | `full` | The boxed panel, or `compact` for two lines. Windows shorter than the box plus 18 lines use two |

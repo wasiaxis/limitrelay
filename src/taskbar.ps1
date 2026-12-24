@@ -90,7 +90,7 @@ $ICON = @{ play = 0xE768; open = 0xE8A7; people = 0xE716; palette = 0xE790; gear
   trash = 0xE74D; terminal = 0xE756; desktop = 0xE7F4; figures = 0xE9D2; theme = 0xE793; accent = 0xE790; layout = 0xF0E2; order = 0xE8CB; links = 0xE71B; accounts = 0xE716
   border = 0xE945; taskbar = 0xE75B; picture = 0xE91B; text = 0xE8D2; gauge = 0xEC4A; grid = 0xF0E2; undo = 0xE7A7; dropper = 0xEF3C
   support = 0xEB52; star = 0xE735; site = 0xE774; whatsapp = 0xE8BD
-  tall = 0xE7F8; wide = 0xE7F4; compact = 0xE8FD; tiles = 0xF0E2; rings = 0xEA3A; mini = 0xE949 ; chart = 0xE9D2; swap = 0xE8AB}
+  tall = 0xE7F8; wide = 0xE7F4; compact = 0xE8FD; tiles = 0xF0E2; rings = 0xEA3A; mini = 0xE949 ; chart = 0xE9D2; swap = 0xE8AB; clock = 0xE823; move = 0xE72A}
 
 # ---- small building blocks ----
 
@@ -300,6 +300,7 @@ function Invoke-Choice($run) {
     # `widget login` also starts a widget, which answers that one is already running
     'login' { Wait-Node "widget $(if ($script:v.atLogin) { 'logout' } else { 'login' })"; Request-View -Again }
     'refresh' { Request-View -Again }
+    'offer' { Wait-Node "widget offer $value"; Request-View -Again }
     'quit' { $script:pill.Close(); $script:panel.Close(); $script:app.Shutdown() }
   }
 }
@@ -484,6 +485,8 @@ function Get-History {
   @{ title = 'History and usage'; single = $true; rows = $rows }
 }
 
+function Get-Offered($o) { if ("$o" -eq 'always') { 'Always' } elseif ("$o" -eq 'never') { 'Never' } else { "At $o% used" } }
+
 function Get-Page($where) {
   $v = $script:v
   $name = $where[0]
@@ -491,9 +494,13 @@ function Get-Page($where) {
     'history' { Get-History }
     'settings' {
       @{ title = 'Settings'; rows = @(
+          @{ title = "Offer to switch:  $(Get-Offered $v.offer)"; icon = 'swap'; more = $true; run = @('page', @('offer')) }
           @{ title = 'Start at login'; icon = 'power'; on = [bool]$v.atLogin; run = @('login') }
           @{ title = 'Refresh now'; icon = 'refresh'; run = @('refresh') }
           @{ title = 'Quit LimitRelay'; icon = 'quit'; run = @('quit') }) }
+    }
+    'offer' {
+      @{ title = 'Offer to switch'; rows = @(foreach ($o in @(50, 70, 80, 90, 'always', 'never')) { @{ title = (Get-Offered $o); on = "$($v.offer)" -eq "$o"; run = @('offer', "$o") } }) }
     }
     'choice' {
       $key = $where[1]
@@ -785,7 +792,9 @@ function New-Main($tallest, $tight, $cap) {
   [void]$page.Children.Add($row)
 
   $more = @()
-  if ($v.suggest) { $more += @{ icon = 'swap'; title = $v.suggest.title; sub = $v.suggest.sub; run = @('use', "$($v.suggest.tool) $($v.suggest.account)") } }
+  foreach ($s in @($v.switches | Where-Object { $_ })) { $more += @{ icon = 'swap'; title = $s.title; sub = $s.sub; run = @('use', "$($s.tool) $($s.account)") } }
+  if ($v.move) { $more += @{ icon = 'move'; title = 'Move work to another AI…'; run = @('behind', 'move') } }
+  if ($v.resume) { $more += @{ icon = 'clock'; title = $v.resume.title; sub = $v.resume.sub; run = @('behind', "continue $($v.resume.tool)") } }
   if ($v) { $more += @{ icon = 'chart'; title = 'History and usage'; run = @('page', @('history')) } }
   foreach ($m in $more) {
     $words = Stack

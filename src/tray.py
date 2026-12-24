@@ -95,15 +95,26 @@ def show(data):
         menu.append(parent)
     if data.get('accounts'):
         add(menu, 'Manage accounts…', lambda *_: subprocess.Popen([NODE, CLI, 'widget', 'manage']) if shutil.which('zenity') else terminal('accounts'))
-    if data.get('suggest'):
-        s = data['suggest']
-        add(menu, f"⇄  {s['title']}", lambda *_: (subprocess.run([NODE, CLI, 'use', s['tool'], s['account']], timeout=60), refresh()))
+    for s in data.get('switches', []):
+        add(menu, f"⇄  {s['title']}", lambda *_, s=s: (subprocess.run([NODE, CLI, 'use', s['tool'], s['account']], timeout=60), refresh()))
+    if data.get('move') and shutil.which('zenity'):
+        add(menu, '➜  Move work to another AI…', lambda *_: subprocess.Popen([NODE, CLI, 'widget', 'move']))
+    if data.get('resume') and shutil.which('zenity'):
+        tool = data['resume']['tool']
+        add(menu, f"◷  {data['resume']['title']}", lambda *_: subprocess.Popen([NODE, CLI, 'widget', 'continue', tool]))
     if data.get('best'):
         add(menu, f"▶  Start work in {data['best']}", lambda *_: terminal('go'))
     if shutil.which('zenity'):
         if data.get('desktop'):
             add(menu, 'Desktop apps…', lambda *_: subprocess.Popen([NODE, CLI, 'widget', 'apps']))
         add(menu, 'Customize…', lambda *_: subprocess.Popen([NODE, CLI, 'widget', 'customize']))
+    at = Gtk.MenuItem(label='Offer to switch')
+    levels = Gtk.Menu()
+    for value in (50, 70, 80, 90, 'always', 'never'):
+        words = f'At {value}% used' if isinstance(value, int) else value.title()
+        add(levels, ('✓  ' if data.get('offer') == value else '     ') + words, lambda _, v=value: (subprocess.run([NODE, CLI, 'widget', 'offer', str(v)], timeout=60), refresh()))
+    at.set_submenu(levels)
+    menu.append(at)
     add(menu, 'Refresh', refresh)
     add(menu, ('✓  ' if data.get('atLogin') else '') + 'Start at login', lambda *_, on=data.get('atLogin'): (subprocess.run([NODE, CLI, 'widget', 'logout' if on else 'login'], timeout=60), refresh()))
     for text, key in (('♥  Support LimitRelay', 'support'), ('★  Star on GitHub', 'star'), ('More from WasiAxis', 'site'), ('WhatsApp us', 'whatsapp')):

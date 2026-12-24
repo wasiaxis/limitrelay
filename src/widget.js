@@ -9,10 +9,10 @@ import * as profiles from './profiles.js';
 import * as usage from './usage.js';
 import * as dialogs from './dialogs.js';
 import { ACCENTS, CHOICES, hex, look, reset, rgbOf, setLook, showInBar, toggleCard } from './look.js';
-import { pick, rank } from './advice.js';
+import { blockedUntil, pick, rank } from './advice.js';
 import { problems } from './status.js';
 import { config, current, home, now, readJson, start as runTool, stateDir, SUPPORT, which, writeJson, credit, BRAND } from './core.js';
-import { meter, name, until } from './render.js';
+import { meter, name, until, when } from './render.js';
 import { installed, preferred, TOOLS } from './run.js';
 import { available, VERSION } from './updates.js';
 
@@ -29,18 +29,67 @@ const accounts = () => Object.keys(logins.TOOLS).filter((t) => which(TOOLS[t].ex
 /** "Codex" says little on its own: it is what a ChatGPT plan gives. */
 export const title = (row) => (row.provider === 'codex' ? `ChatGPT${row.plan ? ` ${row.plan[0].toUpperCase()}${row.plan.slice(1)}` : ''} · Codex${row.label ? ` ${row.label}` : ''}` : name({ ...row, called: '' }));
 
-/** When the account new windows start on is running high and another of the same AI has much more room. */
-export function suggestion(rows, warn = config().warn) {
-  const used = (r) => Math.max(...Object.values(r.windows ?? {}).map((x) => current(x)?.pct ?? 0), 0);
+/** How full the fullest limit of a reading is, or null without a reading. */
+const fullest = (r) => (Object.keys(r?.windows ?? {}).length ? Math.max(...Object.values(r.windows).map((x) => current(x)?.pct ?? 0), 0) : null);
+const accountRows = (rows, tool) => new Map(rows.filter((r) => r.provider === tool).map((r) => [r.account ?? 'main', r]));
+
+/** Whether a reading is high enough to offer a way out: `offer` is a percentage used, 'always' or 'never'. */
+const high = (used, offer) => offer === 'always' || (offer !== 'never' && used !== null && used >= offer);
+
+/** A switch for each AI whose account in use has reached `offer` while another of its accounts has more room. */
+export function switches(rows, { warn = config().warn, figures = look().figures, offer = config().offer } = {}) {
+  const say = (pct) => `${Math.round(figures === 'used' ? pct : 100 - pct)}% ${figures}`;
+  const found = [];
   for (const tool of Object.keys(logins.TOOLS)) {
-    const own = rows.filter((r) => r.provider === tool && r.account && Object.keys(r.windows ?? {}).length);
-    const mine = own.find((r) => r.selected);
-    if (!mine || used(mine) < warn) continue;
-    const other = own.filter((r) => r !== mine).sort((a, b) => used(a) - used(b))[0];
-    if (!other || used(mine) - used(other) < 20) continue;
-    return { tool, account: other.account, title: `Switch ${TOOLS[tool].name === 'Codex' ? 'ChatGPT' : 'Claude'} to ${logins.label(tool, other.account)}`, sub: `For new windows: ${Math.round(100 - used(other))}% left, not ${Math.round(100 - used(mine))}%` };
+    const own = accountRows(rows, tool);
+    const selected = logins.selected(tool);
+    const mine = fullest(own.get(selected));
+    if (!high(mine, offer)) continue;
+    // an account that has never been signed in is not one to switch to
+    const others = [...new Set([...logins.names(tool), ...own.keys()])].filter((n) => n !== selected && (fullest(own.get(n)) !== null || logins.email(tool, n)));
+    const account = others.sort((a, b) => (fullest(own.get(a)) ?? 101) - (fullest(own.get(b)) ?? 101))[0];
+    if (!account) continue;
+    const theirs = fullest(own.get(account));
+    if (offer !== 'always' && theirs !== null && theirs >= mine) continue; // it would be no better
+    const urgent = mine !== null && theirs !== null && mine >= warn && mine - theirs >= 20;
+    const figure = theirs === null ? 'no reading yet' : `${say(theirs)}${mine === null ? '' : `, now ${say(mine)}`}`;
+    found.push({ tool, account, urgent, title: `Switch ${tool === 'codex' ? 'ChatGPT' : 'Claude'} to ${logins.label(tool, account)}`, sub: `For new windows: ${figure}` });
+  }
+  return found.sort((a, b) => b.urgent - a.urgent);
+}
+
+/** Moving work to another AI is offered at the same level. */
+export const offerMove = (rows, offer = config().offer) => offer === 'always'
+  || Object.keys(logins.TOOLS).some((tool) => high(fullest(accountRows(rows, tool).get(logins.selected(tool))), offer));
+
+/** The account new windows use is at its limit: its chat can be reopened when the limit starts again. */
+export function paused(rows, t = now()) {
+  for (const tool of Object.keys(logins.TOOLS)) {
+    const free = blockedUntil(rows, tool, logins.selected(tool), t);
+    if (free) return { tool, title: `Continue ${tool === 'codex' ? 'ChatGPT' : 'Claude'} when free`, sub: `Waits until ${when(free, free - t > 86400)}, then reopens your chat` };
   }
   return null;
+}
+
+/** Asks which project, then waits there in a terminal, as `limitrelay wait` does. */
+export async function continueWhenFree(tool, ui = dialogs) {
+  if (!logins.TOOLS[tool]) return false;
+  const dir = await ui.folder(`Which project's ${APPS[tool]} chat should continue when the limit starts again?`);
+  if (!dir) return false;
+  await ui.terminal(cli, ['wait', tool], dir);
+  return true;
+}
+
+/** Hands the work to another AI: pick which, then the project whose chat it should read. */
+export async function moveWork(ui = dialogs) {
+  const here = installed().filter((t) => !config().hidden.includes(t));
+  if (!here.length) return ui.tell('No AI tool was found to move your work to.');
+  const at = await ui.pick('Move your work to another AI\n\nIt starts by reading your last chat in the project you choose next.', here.map((t) => TOOLS[t].name));
+  if (at === null) return false;
+  const dir = await ui.folder(`Which project should ${TOOLS[here[at]].name} carry on with?`);
+  if (!dir) return false;
+  await ui.terminal(cli, ['relay', here[at]], dir);
+  return true;
 }
 
 /** What every widget draws. */
@@ -92,7 +141,7 @@ export function view(rows) {
       for (const w of barred.windows) w.left = 100 - w.left;
     }
   }
-  return { warn, crit, suggest: suggestion(rows, warn), usage: usage.summary(undefined, undefined, (a) => logins.label('claude', a)), choices: CHOICES, accents: ACCENTS, look: { ...mine, rgb: rgbOf(mine.accent) }, cards: all.map(({ id, name: text }) => ({ id, name: text.replace('  ✓', ''), shown: !mine.hidden.includes(id) })), credit: credit(), accounts: accounts(), profiles: profiles.installed(), desktop: desktop.installed(), problems: problems(rows), update: available(), atLogin: isLogin(), best: TOOLS[pick(rows, installed(), preferred())]?.name ?? null, owner: BRAND.owner, links: { support: SUPPORT.sponsor, star: SUPPORT.repo, site: SUPPORT.site, whatsapp: SUPPORT.whatsapp }, summary, left: barred?.left ?? null, level: barred?.level ?? 'ok', title: barred ? `${barred.name} ${barred.left}% ${mine.figures}` : 'no reading yet', bar: barred ? { provider: barred.provider, name: barred.name.replace('  ✓', ''), limits: barred.windows.map(({ short, left, level }) => ({ short, left, level })) } : null, items };
+  return { warn, crit, switches: switches(rows), move: offerMove(rows), offer: config().offer, resume: dialogs.available() ? paused(rows) : null, usage: usage.summary(undefined, undefined, (a) => logins.label('claude', a)), choices: CHOICES, accents: ACCENTS, look: { ...mine, rgb: rgbOf(mine.accent) }, cards: all.map(({ id, name: text }) => ({ id, name: text.replace('  ✓', ''), shown: !mine.hidden.includes(id) })), credit: credit(), accounts: accounts(), profiles: profiles.installed(), desktop: desktop.installed(), problems: problems(rows), update: available(), atLogin: isLogin(), best: TOOLS[pick(rows, installed(), preferred())]?.name ?? null, owner: BRAND.owner, links: { support: SUPPORT.sponsor, star: SUPPORT.repo, site: SUPPORT.site, whatsapp: SUPPORT.whatsapp }, summary, left: barred?.left ?? null, level: barred?.level ?? 'ok', title: barred ? `${barred.name} ${barred.left}% ${mine.figures}` : 'no reading yet', bar: barred ? { provider: barred.provider, name: barred.name.replace('  ✓', ''), limits: barred.windows.map(({ short, left, level }) => ({ short, left, level })) } : null, items };
 }
 
 /** For SwiftBar, xbar and Argos, for those who already use one. */
