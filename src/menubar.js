@@ -99,6 +99,25 @@ const header = (v, width = WIDTH) => picture(width, 62, () => {
   write(fit(short, font(11), width - 82), 66, 14, font(11), P.soft);
 });
 
+const NEW = [52, 199, 120];
+const CARD = { w: 344, h: 156 };
+const releasePage = (v) => `https://github.com/wasiaxis/limitrelay/releases/tag/v${v.update}`;
+/** The card that says a new version is out. Its buttons are laid over the shapes drawn here. */
+const updateCard = (v, icon) => picture(CARD.w, CARD.h, () => {
+  rounded(0, 0, CARD.w, CARD.h, 16, P.back);
+  [NEW, [245, 166, 35], PINK].forEach((c, n) => rounded(20 + n * 24, CARD.h - 13, 18, 3, 1.5, rgb(...c)));
+  if (icon) icon.drawInRect($.NSMakeRect(20, 72, 52, 52));
+  write(`LimitRelay ${v.update} is ready`, 86, 102, font(15, 0.4), P.ink);
+  write(`You have ${v.current}. Your settings are kept.`, 86, 83, font(11), P.soft);
+  rounded(20, 20, 148, 34, 10, rgb(...NEW));
+  write('⬆  Update now', 94 - widthOf('⬆  Update now', font(12.5, 0.4)) / 2, 29, font(12.5, 0.4), $.NSColor.whiteColor);
+  rounded(176, 20, 72, 34, 10, P.track.colorWithAlphaComponent(P.dark ? 0.14 : 0.1));
+  write('Later', 212 - widthOf('Later', font(12.5, 0.3)) / 2, 29, font(12.5, 0.3), P.ink);
+  writeRight("What's new", CARD.w - 20, 29, font(11.5, 0.3), P.soft);
+});
+/** Where the three buttons are, in the card. */
+const CARD_BUTTONS = [['updateNow:', 20, 20, 148], ['updateLater:', 176, 20, 72], ['updateNotes:', CARD.w - 92, 20, 76]];
+
 const cardHeight = (i) => 36 + i.windows.length * 18;
 const card = (i) => picture(WIDTH, cardHeight(i), () => {
   const h = cardHeight(i);
@@ -600,12 +619,22 @@ function build(v, tallest, page, wideAs, tight = 0) {
       top += 38;
     }
     image(header(v, width), 0, top);
+    const newAt = top + 62;
     if (asks(v)) {
       const box = tile(rgb(0, 0, 0, 0), 11.5);
       put(box, width - PILL - 14, top + 8, PILL, 23);
       targets.push({ box, x: width - PILL - 14, at: top + 8, w: PILL, h: 23, framed: false, fill: rgb(0, 0, 0, 0), hover: rgb(...PINK, 0.2), run: ['visit', v.links.support] });
     }
     top += 62;
+    // until it is installed, a new version has its own line under the name
+    if (v.update) {
+      const box = tile(rgb(...NEW, 0.16), 10);
+      put(box, 8, newAt, width - 16, 30);
+      text(`⬆  LimitRelay ${v.update} is ready`, font(12, 0.4), rgb(...NEW), 20, newAt + 7, width - 130);
+      text('Update now', font(11.5, 0.4), P.ink, width - 94, newAt + 7, 84);
+      targets.push({ box, key: 'u', x: 8, at: newAt, w: width - 16, h: 30, framed: false, fill: rgb(...NEW, 0.16), hover: rgb(...NEW, 0.3), run: ['terminal', ' update'] });
+      top += 36;
+    }
     if (tabs.length > 1) {
       // two halves of one pill, across the whole drop-down
       const half = (width - 20) / 2;
@@ -729,7 +758,6 @@ function build(v, tallest, page, wideAs, tight = 0) {
     if (v.resume) rows.push({ title: v.resume.title, sub: v.resume.sub, icon: 'clock.arrow.circlepath', run: ['behind', `continue ${v.resume.tool}`] });
     rows.push({ title: 'History and usage', icon: 'chart.bar', run: ['page', historyPage], more: true });
     (v.problems || []).forEach((p) => rows.push({ title: `${p.name}: ${p.text}`, icon: 'exclamationmark.triangle.fill', run: ['visit', p.url] }));
-    if (v.update) rows.push({ title: `Update to ${v.update}`, icon: 'arrow.up.circle.fill', run: ['terminal', ' update'], key: 'u' });
     if (v.best) rows.push({ title: `Start work in ${v.best}`, icon: 'play.fill', run: ['terminal', ' go'], key: 's' });
     rows.push({ title: 'Open LimitRelay', icon: 'macwindow', run: ['terminal', ''], key: 'o' });
     if ((v.accounts || []).length || (v.desktop || []).length) rows.push({ title: 'Accounts', icon: 'person.2', run: ['page', everyAccountPage], key: 'm', more: true });
@@ -984,8 +1012,16 @@ function run(argv) {
   const read = (more = '') => JSON.parse(shell.doShellScript(`${quote(node)} ${quote(cli)} widget data${more}`, { alteringLineEndings: false }));
   const app = $.NSApplication.sharedApplication;
 
+  const icon = $.NSImage.alloc.initWithContentsOfFile(cli.replace(/bin\/[^/]+$/, 'src/icon.png'));
   if (preview) { // the whole drop-down drawn into a PNG, to check the design
     const v = read();
+    if (argv[3] === 'update') {
+      themed(null, v.look.theme);
+      const card = updateCard({ ...v, update: v.update || '9.9.9' }, icon);
+      const rep = $.NSBitmapImageRep.imageRepWithData(card.TIFFRepresentation);
+      rep.representationUsingTypeProperties(4, $.NSDictionary.dictionary).writeToFileAtomically(preview, true);
+      return 'drawn';
+    }
     themed(null, v.look.theme);
     const main = build(v, 2000);
     const behindIt = { history: historyPage, calendar: calendarPage, focus: focusPage, tasks: tasksPage, remind: remindPage }[argv[3]];
@@ -1199,6 +1235,38 @@ function run(argv) {
     item.button.title = `${words ? `${icon ? ' ' : ''}${words}` : ''}${v.update ? ' ⬆' : ''}`;
   };
 
+  let notice = null;
+  let offered = '';
+  const dismiss = () => { if (notice) notice.orderOut(null); notice = null; };
+  const putOff = () => { cli_('update --later'); dismiss(); };
+  /** The card, in the top corner, without taking the keyboard from what is being typed. */
+  const announce = () => {
+    if (!v.update || !v.nudge) return dismiss();
+    if (offered === v.update) return null;
+    offered = v.update;
+    dismiss();
+    themed(null, v.look.theme);
+    const area = $.NSScreen.screens.objectAtIndex(0).visibleFrame;
+    notice = $.LimitRelayPanel.alloc.initWithContentRectStyleMaskBackingDefer($.NSMakeRect(area.origin.x + area.size.width - CARD.w - 14, area.origin.y + area.size.height - CARD.h - 10, CARD.w, CARD.h), 128, 2, false);
+    notice.opaque = false;
+    notice.backgroundColor = $.NSColor.clearColor;
+    notice.level = 101;
+    notice.hasShadow = true;
+    notice.collectionBehavior = 1 | 256;
+    const face = $.NSImageView.alloc.initWithFrame($.NSMakeRect(0, 0, CARD.w, CARD.h));
+    face.image = updateCard(v, icon);
+    notice.contentView = face;
+    CARD_BUTTONS.forEach(([action, x, y, w]) => {
+      const button = $.NSButton.alloc.initWithFrame($.NSMakeRect(x, y, w, 34));
+      button.transparent = true;
+      button.target = target;
+      button.action = action;
+      face.addSubview(button);
+    });
+    notice.orderFrontRegardless;
+    return null;
+  };
+
   const refresh = () => {
     stamp = changed();
     try { v = read(panel ? ' --fresh' : ''); } catch (e) { item.button.title = '◆ !'; return; }
@@ -1212,6 +1280,7 @@ function run(argv) {
       light(at);
     }
     shown = next;
+    announce();
   };
 
   ObjC.registerSubclass({
@@ -1291,6 +1360,9 @@ function run(argv) {
       'mouseExited:': { types: ['void', ['id']], implementation: () => { if (panel) light(-1); } },
       'mouseEntered:': { types: ['void', ['id']], implementation: () => {} },
       'refresh:': { types: ['void', ['id']], implementation: () => refresh() },
+      'updateNow:': { types: ['void', ['id']], implementation: () => { putOff(); inTerminal(' update'); } },
+      'updateLater:': { types: ['void', ['id']], implementation: () => putOff() },
+      'updateNotes:': { types: ['void', ['id']], implementation: () => $.NSWorkspace.sharedWorkspace.openURL($.NSURL.URLWithString(releasePage(v))) },
       // a choice made in Customize shows at once
       'watch:': {
         types: ['void', ['id']],

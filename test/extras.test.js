@@ -468,6 +468,12 @@ test('the Windows taskbar widget draws its panel and its strip', { skip: process
   // a page inside the panel: Back and each line can be chosen
   const page = execFileSync('powershell', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', script, '-Node', process.execPath, '-Cli', bin, '-Once', '-View', view, '-Show', 'customize'], { encoding: 'utf8', timeout: 90000 });
   assert.match(page, /choices=14/);
+  // with a newer version out: the line under the name, and the card in the corner
+  const told = path.join(temp(), 'update.json');
+  writeFileSync(told, JSON.stringify({ ...JSON.parse(readFileSync(view, 'utf8')), update: '9.9.9', current: '9.9.8', nudge: true }));
+  const out2 = png.replace(/\.png$/, '-new.png');
+  execFileSync('powershell', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', script, '-Node', process.execPath, '-Cli', bin, '-Once', '-View', told, '-Png', out2], { encoding: 'utf8', timeout: 60000 });
+  assert.ok(readFileSync(out2.replace(/\.png$/, '-update.png')).length > 5000);
 });
 
 test('a chosen action is done at once, without a second list, and any login can be given a name', async () => {

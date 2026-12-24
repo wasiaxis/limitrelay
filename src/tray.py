@@ -12,7 +12,7 @@ try:
         from gi.repository import AppIndicator3 as Indicator
     from gi.repository import GLib, Gtk
     sys.dont_write_bytecode = True
-    from panel import Panel, terminal as open_terminal
+    from panel import Notice, Panel, terminal as open_terminal
 except (ValueError, ImportError):
     sys.exit(3)
 
@@ -48,7 +48,20 @@ def refresh(*_):
     return True
 
 
+offered = [None, None]  # the version the card was shown for, and the card
+
+
+def announce(data):
+    version = data.get('update') if data.get('nudge') else None
+    if version and offered[0] != version:
+        offered[0], offered[1] = version, Notice(data, NODE, CLI)
+    elif not version and offered[1]:
+        offered[1].destroy()
+        offered[1] = None
+
+
 def show(data):
+    announce(data)
     look = data.get('look', {})
     parts = [DOTS[data['level']] if look.get('icon') != 'none' else '']
     if look.get('text') == 'name and percent' and data.get('bar'):

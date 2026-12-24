@@ -20,18 +20,40 @@ export async function latest() {
   } catch { return null; }
 }
 
-export async function check(ask = latest) {
+export async function check(ask = latest, { card = false } = {}) {
   const found = await ask();
-  const told = readJson(file(), {}).told;
-  if (newer(found) && found !== told && config().notify) notify(`LimitRelay ${found} is out. Run: limitrelay update`);
-  writeJson(file(), { t: found ? now() : now() - EVERY + RETRY, latest: found ?? readJson(file(), {}).latest ?? null, told: newer(found) ? found : told });
+  const saved = readJson(file(), {});
+  const { told } = saved;
+  // an open widget shows its own card: one announcement is enough
+  if (newer(found) && found !== told && config().notify && !card) notify(`LimitRelay ${found} is out. Run: limitrelay update`);
+  writeJson(file(), { ...saved, t: found ? now() : now() - EVERY + RETRY, latest: found ?? saved.latest ?? null, told: newer(found) ? found : told });
 }
 
 /** The newer version, if the last check found one. */
 export function available() {
   if (config().updates === 'off') return null;
-  const v = readJson(file(), {}).latest;
+  const { latest: v, preview: until } = readJson(file(), {});
+  // a rehearsal: the next number up, for ten minutes
+  if (until > now()) return VERSION.replace(/\d+$/, (n) => Number(n) + 1);
   return newer(v) ? v : null;
+}
+
+/** Whether the card should be on screen: there is an update and it has not been put off. */
+export function nudge() {
+  const v = available();
+  const { later } = readJson(file(), {});
+  return Boolean(v) && !(later?.v === v && later.until > now());
+}
+
+/** Put the card off for a day. The update stays listed in the widget. */
+export function later(hours = 24) {
+  const { preview, ...saved } = readJson(file(), {});
+  writeJson(file(), { ...saved, later: preview ? saved.later : { v: available(), until: now() + hours * 3600 } });
+}
+
+/** Show the card now, to see what an update looks like. Nothing is installed by looking. */
+export function rehearse() {
+  writeJson(file(), { ...readJson(file(), {}), preview: now() + 600, later: undefined });
 }
 
 export function checkBehind(atOnce = false) {

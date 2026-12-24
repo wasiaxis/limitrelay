@@ -24,7 +24,7 @@ import { providers, readAll, readNow } from '../src/index.js';
 import { perModel } from '../src/models.js';
 import * as manage from '../src/manage.js';
 import { bar, box, modelTable, name, statusText, table, thin, until, when } from '../src/render.js';
-import { available, check, checkBehind } from '../src/updates.js';
+import { available, check, checkBehind, later, rehearse } from '../src/updates.js';
 import * as usage from '../src/usage.js';
 import * as focus from '../src/focus.js';
 import * as tasks from '../src/tasks.js';
@@ -307,7 +307,7 @@ async function main(args) {
     if (flags.has('--open')) openUrl(command === 'suggest' ? SUPPORT.ideas : SUPPORT.repo);
     return;
   }
-  if (command === 'update-check') return check();
+  if (command === 'update-check') return check(undefined, { card: widget.running() });
   if (command === 'refresh') return void team.publish(await readAll());
   if (command === 'panel-info') {
     const { warn, crit } = config();
@@ -329,6 +329,12 @@ async function main(args) {
   if (command === 'trending') return console.log(await manage.leaderboard(flags.has('--fresh'), target));
   if (command === 'tools') return console.log(manage.tools(args.filter((a) => a !== 'tools')));
   if (command === 'update') {
+    // the card's "Later", and a rehearsal of the card
+    if (flags.has('--later')) return later();
+    if (flags.has('--preview')) {
+      rehearse();
+      return console.log(`The update card shows in the widget within a few seconds, for ten minutes. No widget yet: ${cli()} widget`);
+    }
     console.log(header('Update'));
     const result = await manage.update(!flags.has('--check'));
     console.log(checklist(result));

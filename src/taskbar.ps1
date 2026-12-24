@@ -984,6 +984,14 @@ function New-Main($tallest, $tight, $cap) {
     [void]$page.Children.Add((New-Tools $width))
   }
   [void]$page.Children.Add($top)
+  # until it is installed, a new version has its own line under the name
+  if ($v -and $v.update) {
+    $green = Paint 52 199 120
+    $soft = Paint 52 199 120 0.16
+    $ready = Box (Row @('*', 'auto') @((Text "$([char]0x2B06)  LimitRelay $($v.update) is ready" 12 $green 'SemiBold'), (Text 'Update now' 11.5 $script:C.ink 'SemiBold'))) $soft 10
+    $ready.Padding = Thick 12 7 12 7; $ready.Margin = Thick 8 0 8 6
+    [void]$page.Children.Add((Target $ready @('terminal', 'update') 'u' $script:C.edge))
+  }
 
   if ($tabs.Count -gt 1) { [void]$page.Children.Add((New-Switcher $tabs $shownTab)) }
 
@@ -1020,7 +1028,6 @@ function New-Main($tallest, $tight, $cap) {
     [void]$page.Children.Add((Target $box @('visit', $trouble.url)))
   }
   $buttons = @()
-  if ($v.update) { $buttons += , @('up', 'Update', @('terminal', 'update'), 'u') }
   if ($v.best) { $buttons += , @('play', 'Start', @('terminal', 'go'), 's') }
   $buttons += , @('open', 'Open', @('terminal', ''), 'o')
   if (@($v.accounts | Where-Object { $_ }).Count -or $apps.Count) { $buttons += , @('people', 'Accounts', @('page', @('everyone')), 'm') }
@@ -1269,6 +1276,77 @@ function New-Pill([switch]$Slim) {
   $b.Padding = Thick $side 0 $side 0; $b.Height = 36
   $b.Tag = @{ fill = $b.Background; hover = (Paint 128 128 128 0.19) }
   $b
+}
+
+# ---- a new version: a card in the corner, without taking the keyboard from what is being typed ----
+
+function New-UpdateCard {
+  $green = Paint 52 199 120
+  $page = Stack
+  $lines = Stack 'Horizontal'
+  foreach ($c in @(@(52, 199, 120), @(245, 166, 35), @(232, 90, 150))) {
+    $bar = New-Object Windows.Controls.Border
+    $bar.Width = 20; $bar.Height = 3; $bar.CornerRadius = New-Object Windows.CornerRadius 1.5; $bar.Margin = Thick 0 0 5 0
+    $bar.Background = Paint $c[0] $c[1] $c[2]
+    [void]$lines.Children.Add($bar)
+  }
+  [void]$page.Children.Add($lines)
+  $logo = New-Object Windows.Controls.Image
+  $file = Join-Path $PSScriptRoot 'icon.png'
+  if (Test-Path $file) { $logo.Source = New-Object Windows.Media.Imaging.BitmapImage (New-Object Uri $file) }
+  $logo.Width = 52; $logo.Height = 52; $logo.Margin = Thick 0 0 14 0
+  $words = Stack
+  $words.VerticalAlignment = 'Center'
+  [void]$words.Children.Add((Text "LimitRelay $($script:v.update) is ready" 16 $script:C.ink 'SemiBold'))
+  [void]$words.Children.Add((Text "You have $($script:v.current). Your settings are kept." 11.5 $script:C.soft))
+  $top = Row @('auto', '*') @($logo, $words)
+  $top.Margin = Thick 0 14 0 16
+  [void]$page.Children.Add($top)
+  $soft = $script:C.track
+  $now = Box (Text "$([char]0x2B06)  Update now" 13 (Paint 255 255 255) 'SemiBold') $green 10
+  $now.Width = 148; $now.Height = 34; $now.Tag = 'now'
+  $no = Box (Text 'Later' 13 $script:C.ink) $soft 10
+  $no.Width = 72; $no.Height = 34; $no.Margin = Thick 8 0 0 0; $no.Tag = 'later'
+  $new = Box (Text "What's new" 12 $script:C.soft) (Paint 128 128 128 0.004) 10
+  $new.Height = 34; $new.HorizontalAlignment = 'Right'; $new.Tag = 'notes'
+  foreach ($b in $now, $no, $new) {
+    $b.Child.HorizontalAlignment = 'Center'; $b.Child.VerticalAlignment = 'Center'
+    $b.Cursor = [Windows.Input.Cursors]::Hand
+    $b.Add_MouseLeftButtonUp({ param($s) Invoke-Card $s.Tag })
+  }
+  $left = Stack 'Horizontal'
+  [void]$left.Children.Add($now); [void]$left.Children.Add($no)
+  [void]$page.Children.Add((Row @('auto', '*') @($left, $new)))
+  $card = Box $page $script:C.back 16
+  $card.Width = 344; $card.Padding = Thick 20 14 20 18
+  $card.BorderThickness = Thick 1; $card.BorderBrush = $script:C.edge
+  $card
+}
+
+function Close-UpdateCard { if ($script:notice) { $script:notice.Close(); $script:notice = $null } }
+
+function Invoke-Card($what) {
+  if ($what -eq 'notes') { Start-Process "https://github.com/wasiaxis/limitrelay/releases/tag/v$($script:v.update)"; return }
+  Wait-Node 'update --later'
+  Close-UpdateCard
+  if ($what -eq 'now') { Invoke-Choice @('terminal', 'update') }
+}
+
+function Show-UpdateCard {
+  if (-not $script:v.update -or -not $script:v.nudge) { Close-UpdateCard; return }
+  if ($script:offered -eq $script:v.update) { return }
+  $script:offered = $script:v.update
+  Close-UpdateCard
+  Set-Palette
+  $w = New-Object Windows.Window
+  $w.WindowStyle = 'None'; $w.AllowsTransparency = $true; $w.Background = [Windows.Media.Brushes]::Transparent
+  $w.ShowInTaskbar = $false; $w.Topmost = $true; $w.ShowActivated = $false; $w.SizeToContent = 'WidthAndHeight'
+  $w.FontFamily = New-Object Windows.Media.FontFamily 'Segoe UI'
+  $w.Content = New-UpdateCard
+  # bottom right, above the taskbar, where Windows puts its own notices
+  $w.Add_ContentRendered({ param($s) $area = [Windows.SystemParameters]::WorkArea; $s.Left = $area.Right - $s.ActualWidth - 12; $s.Top = $area.Bottom - $s.ActualHeight - 12 })
+  $script:notice = $w
+  $w.Show()
 }
 
 function Set-Menu {
@@ -1556,6 +1634,7 @@ function Receive-View {
   $script:shown = $words
   Show-Pill
   if ($script:panel.IsVisible) { Show-Content }
+  Show-UpdateCard
 }
 
 # ---- checking the design: draw both into PNG files and leave ----
@@ -1599,6 +1678,7 @@ if ($Once) {
     $holder.Child = $content
     [Windows.Media.TextOptions]::SetTextFormattingMode($holder, 'Display')
     Save-Png $holder $Png
+    if ($script:v.update) { Save-Png (New-UpdateCard) ($Png -replace '\.png$', '-update.png') }
     $strip = Box $pill $(if ((Get-Mode 'SystemUsesLightTheme') -eq 1) { Paint 238 238 238 } else { Paint 32 32 32 }) 0 4
     Save-Png $strip ($Png -replace '\.png$', '-taskbar.png')
     Save-Png (Box (New-Pill -Slim) $strip.Background 0 4) ($Png -replace '\.png$', '-icon.png')

@@ -1,11 +1,11 @@
 # The Linux panel: the same cards, accounts and history as on the Mac and Windows, drawn with GTK 3.
 # Opened from the tray menu. `python3 panel.py --png out.png view.json [history]` draws it into a picture instead.
-import calendar, datetime, json, math, shutil, subprocess, sys, threading, webbrowser
+import calendar, datetime, json, math, os, shutil, subprocess, sys, threading, webbrowser
 
 import gi
 gi.require_version('Gtk', '3.0')
 gi.require_version('Gdk', '3.0')
-from gi.repository import Gdk, GLib, Gtk, Pango
+from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, Pango
 
 WIDTH = 360
 BRAND = {'claude': (217, 119, 87), 'codex': (16, 163, 127), 'antigravity': (86, 120, 246), 'copilot': (137, 87, 229), 'deepseek': (77, 107, 254), 'opencode': (96, 104, 122)}
@@ -47,6 +47,11 @@ def style(colours, accent):
     .lr button.row:hover {{ background: rgba({r},{g},{b},0.24); }}
     .lr button.sponsor {{ background: rgba(232,90,150,0.16); border-radius: 12px; padding: 1px 10px; }}
     .lr button.sponsor label {{ color: rgb(232,90,150); font-weight: bold; }}
+    .lr button.ready {{ background: rgba(52,199,120,0.16); border-radius: 10px; padding: 4px 12px; }}
+    .lr button.ready label {{ color: rgb(52,199,120); font-weight: bold; }}
+    .lr button.primary {{ background: rgb(52,199,120); border-radius: 10px; padding: 6px 18px; }}
+    .lr button.primary label {{ color: white; font-weight: bold; }}
+    .lr .lead {{ font-size: 15px; font-weight: bold; }}
     .lr .time {{ font-size: 28px; font-weight: bold; }}
     .lr .date {{ color: rgb({r},{g},{b}); font-weight: bold; }}
     .lr .today {{ background: rgb({r},{g},{b}); color: white; border-radius: 14px; font-weight: bold; }}
@@ -374,6 +379,9 @@ class View:
         words.pack_start(label(v.get('summary') or v.get('title') or '', 'soft'), False, False, 0)
         row.pack_start(words, True, True, 0)
         page.pack_start(row, False, False, 0)
+        # until it is installed, a new version has its own line under the name
+        if v.get('update'):
+            page.pack_start(button(f"⬆  LimitRelay {v['update']} is ready  ·  Update now", lambda _: self.run(['update'], True), 'ready'), False, False, 0)
 
     def card(self, item, compact):
         card = box(gap=3, klass='tile')
@@ -470,8 +478,6 @@ class View:
                 self.timer(page)
             self.tools(page)
         self.header(page)
-        if v.get('update'):
-            self.action(page, f"⬆  Update to {v['update']}", None, lambda _: self.run(['update'], True))
         for p in v.get('problems', []):
             self.action(page, f"⚠  {p['name']}", p['text'], lambda _, u=p['url']: webbrowser.open(u))
         for item in v.get('items', []):
@@ -562,6 +568,62 @@ class View:
                 page.pack_start(line, False, False, 0)
 
 
+def update_card(data, now, later, notes):
+    """The card that says a new version is out: the logo, the version, and what to do about it."""
+    card = box(gap=14, klass='lr')
+    for side in ('set_margin_start', 'set_margin_end'):
+        getattr(card, side)(0)
+    inside = box(gap=14)
+    inside.set_border_width(18)
+    top = box(False, 14)
+    icon = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'icon.png')
+    if os.path.exists(icon):
+        top.pack_start(Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_size(icon, 52, 52)), False, False, 0)
+    words = box(gap=3)
+    words.set_valign(Gtk.Align.CENTER)
+    words.pack_start(label(f"LimitRelay {data['update']} is ready", 'lead'), False, False, 0)
+    words.pack_start(label(f"You have {data.get('current', '')}. Your settings are kept.", 'soft'), False, False, 0)
+    top.pack_start(words, True, True, 0)
+    inside.pack_start(top, False, False, 0)
+    row = box(False, 8)
+    row.pack_start(button('⬆  Update now', now, 'primary'), False, False, 0)
+    row.pack_start(button('Later', later), False, False, 0)
+    row.pack_end(button("What's new", notes), False, False, 0)
+    inside.pack_start(row, False, False, 0)
+    card.pack_start(inside, False, False, 0)
+    card.set_size_request(350, -1)
+    return card
+
+
+class Notice(Gtk.Window):
+    """The card in the top corner. It does not take the keyboard from what is being typed."""
+
+    def __init__(self, data, node, cli):
+        super().__init__(title='LimitRelay update')
+        self.set_decorated(False)
+        self.set_skip_taskbar_hint(True)
+        self.set_keep_above(True)
+        self.set_focus_on_map(False)
+        self.set_type_hint(Gdk.WindowTypeHint.NOTIFICATION)
+        look = data.get('look', {})
+        style(DARK if dark(look.get('theme')) else LIGHT, look.get('rgb') or (58, 208, 118))
+
+        def put_off():
+            subprocess.run([node, cli, 'update', '--later'], capture_output=True, timeout=60)
+            self.destroy()
+
+        def update(*_):
+            put_off()
+            terminal(node, cli, 'update')
+
+        page = f"https://github.com/wasiaxis/limitrelay/releases/tag/v{data['update']}"
+        self.add(update_card(data, update, lambda *_: put_off(), lambda *_: webbrowser.open(page)))
+        screen = Gdk.Display.get_default()
+        area = (screen.get_primary_monitor() or screen.get_monitor(0)).get_workarea()
+        self.show_all()
+        self.move(area.x + area.width - 362, area.y + 12)
+
+
 class Panel(Gtk.Window):
     """The window by the tray. It closes on Escape or a click elsewhere."""
 
@@ -640,7 +702,13 @@ class Panel(Gtk.Window):
 def picture(out, source, page):
     data = json.load(open(source, encoding='utf-8'))
     holder = Gtk.OffscreenWindow()
-    holder.add(View(data, lambda *_: None, lambda *_: None, page).widget())
+    nothing = lambda *_: None
+    if page == 'update':
+        look = data.get('look', {})
+        style(DARK if dark(look.get('theme')) else LIGHT, look.get('rgb') or (58, 208, 118))
+        holder.add(update_card({**data, 'update': data.get('update') or '9.9.9'}, nothing, nothing, nothing))
+    else:
+        holder.add(View(data, nothing, nothing, page).widget())
     holder.show_all()
     for _ in range(40):
         while Gtk.events_pending():
