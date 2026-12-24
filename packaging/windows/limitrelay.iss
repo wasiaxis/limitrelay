@@ -340,7 +340,8 @@ begin
   Words[4] := 'Another tool does it better';
   Words[5] := 'Something else';
 #if Ver >= EncodeVer(6,6,0)
-  Form := CreateCustomForm(ScaleX(480), ScaleY(502), True, True);
+  // Inno Setup scales these for the screen itself: scaled here as well, they leave an empty margin
+  Form := CreateCustomForm(480, 502, True, True);
 #else
   Form := CreateCustomForm;
   Form.ClientWidth := ScaleX(480);
