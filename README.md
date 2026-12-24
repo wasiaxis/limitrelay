@@ -4,6 +4,8 @@
 
 LimitRelay shows 5-hour and weekly usage for Claude Code, Codex and Antigravity in one place, keeps that view on screen inside your terminal CLIs, and hands your conversation to another account or another AI with one key.
 
+**♥ [Sponsor LimitRelay](SPONSORS.md)** to keep it free and working on every system · bank transfer, any amount
+
 > **Status: early release.** Developed and tried mostly on macOS. See [what has and has not been verified](#project-status).
 
 ```
