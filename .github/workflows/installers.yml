@@ -142,7 +142,9 @@ jobs:
           if ($remove -notmatch '/FEEDBACK') { throw "uninstall does not ask: $remove" }
           Start-Process "$at\unins000.exe" '/SILENT', '/FEEDBACK'
           Shot 'uninstall'
-          Get-Process unins000, _iu* -ErrorAction SilentlyContinue | Stop-Process -Force
+          # the question is asked by a copy of the uninstaller in the temporary folder: close that one too
+          Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'unins000|_unins|_iu' -and $_.ProcessId -ne $PID -and $_.Name -notmatch 'pwsh' } | ForEach-Object { $_.Name; Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+          Start-Sleep 3
           if (-not (Test-Path "$at\app")) { throw 'removed without being asked' }
       - name: goes away again
         timeout-minutes: 3

@@ -37,7 +37,7 @@ UninstallDisplayIcon={app}\LimitRelay.exe
 
 [Messages]
 WelcomeLabel1=Welcome to LimitRelay
-WelcomeLabel2=Your AI coding limits by the clock, and your work moves on when one runs out.%n%nVersion [ver] installs for you only: no administrator, and nothing else to install first.
+WelcomeLabel2=Your AI coding limits by the clock, and your work moves on when one runs out.%n%nVersion {#Version} installs for you only: no administrator, and nothing else to install first.
 FinishedHeadingLabel=LimitRelay is ready
 FinishedLabel=Your limits are on the taskbar. If you like it, please consider sponsoring the project.
 
@@ -211,7 +211,7 @@ begin
   Words[4] := 'Another tool does it better';
   Words[5] := 'Something else';
 #if Ver >= EncodeVer(6,6,0)
-  Form := CreateCustomForm(ScaleX(480), ScaleY(502), False, False);
+  Form := CreateCustomForm(ScaleX(480), ScaleY(502), True, True);
 #else
   Form := CreateCustomForm;
   Form.ClientWidth := ScaleX(480);
