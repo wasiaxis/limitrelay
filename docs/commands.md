@@ -75,6 +75,18 @@ Four commands choose an account: `use` for new windows, `switch` for the chat yo
 | `lmr account remove claude\|codex <name>` | Forget an account. Chats and settings stay |
 | `lmr account here claude work` | New windows opened through LimitRelay in this folder use that account (`none` to undo) |
 
+## Your day
+
+| Command | Does |
+|---------|------|
+| `lmr focus` · `lmr focus 50` | A focus timer: 25 minutes (or what you give), then a 5 minute break |
+| `lmr focus break` · `lmr focus stop` | Start a break, or stop the timer |
+| `lmr remind` · `lmr remind claude` | See which limits are high, and get a note when one starts again |
+| `lmr task` | The task list |
+| `lmr task add "write the release note"` | Add a task |
+| `lmr task done 1` · `lmr task remove 1` · `lmr task clear` | Finish, remove, or clear the finished ones |
+| `lmr task go 1` | Open the AI with the most room on that task, in this folder |
+
 ## Widget
 
 | Command | Does |

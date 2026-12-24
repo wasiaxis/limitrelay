@@ -197,7 +197,7 @@ const LINKS = [['support', 'heart.fill', 'Support', [235, 72, 140]], ['star', 's
 
 const appName = (a) => (a.tool === 'codex' ? 'ChatGPT · Codex' : a.name);
 const word = (w) => w[0].toUpperCase() + w.slice(1);
-const SETTINGS = [['figures', 'Figures show', 'percent'], ['theme', 'Theme', 'circle.lefthalf.filled'], ['accent', 'Colour', 'paintpalette'], ['layout', 'Layout', 'rectangle.3.group'],
+const SETTINGS = [['clock', 'Clock and calendar', 'clock'], ['tools', 'Focus and tasks', 'timer'], ['figures', 'Figures show', 'percent'], ['theme', 'Theme', 'circle.lefthalf.filled'], ['accent', 'Colour', 'paintpalette'], ['layout', 'Layout', 'rectangle.3.group'],
   ['order', 'Card order', 'arrow.up.arrow.down'], ['links', 'Links row', 'link'], ['accounts', 'Accounts shown', 'person.2'],
   ['border', 'Moving border', 'sparkles']];
 const BESIDE = [['icon', 'Icon', 'menubar.rectangle'], ['text', 'Text', 'textformat']];
@@ -249,6 +249,120 @@ const historyPage = {
           .concat((u.accounts || []).length ? [{ head: 'Claude accounts, chats active this week' }].concat(u.accounts.map(line)) : []));
   },
 };
+// ---- the clock at the top of the drop-down, and the calendar behind its date
+const DAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const CLOCK_HIGH = 72;
+// the focus timer, as last read
+let running = null;
+const leftWords = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+/** The time as the system writes it, so a 24-hour Mac gets 24 hours. */
+const timeNow = () => {
+  const f = $.NSDateFormatter.alloc.init;
+  f.dateStyle = 0;
+  f.timeStyle = 1; // short
+  return String(ObjC.unwrap(f.stringFromDate($.NSDate.date)));
+};
+/** A dial with hands, the time beside it, and the date that opens the calendar. */
+const clockPicture = (width) => picture(width, CLOCK_HIGH, () => {
+  const d = new Date();
+  plate(8, 4, width - 16, CLOCK_HIGH - 8, 14);
+  const [cx, cy, r] = [44, CLOCK_HIGH / 2, 25];
+  rounded(cx - r, cy - r, r * 2, r * 2, r, rgb(...ACCENT, 0.14));
+  const hand = (turn, from, to, wide, colour) => {
+    const angle = turn * 2 * Math.PI;
+    const path = $.NSBezierPath.bezierPath;
+    path.moveToPoint($.NSMakePoint(cx + Math.sin(angle) * from, cy + Math.cos(angle) * from));
+    path.lineToPoint($.NSMakePoint(cx + Math.sin(angle) * to, cy + Math.cos(angle) * to));
+    path.lineWidth = wide;
+    path.lineCapStyle = 1; // round
+    colour.setStroke;
+    path.stroke;
+  };
+  for (let n = 0; n < 12; n++) hand(n / 12, r - (n % 3 ? 4 : 6), r - 2, n % 3 ? 1 : 2, n % 3 ? P.faint : P.soft);
+  hand(((d.getHours() % 12) + d.getMinutes() / 60) / 12, -3, r * 0.5, 3.5, P.ink);
+  hand((d.getMinutes() + d.getSeconds() / 60) / 60, -4, r * 0.74, 2.5, P.ink);
+  hand(d.getSeconds() / 60, -7, r * 0.8, 1, rgb(...ACCENT));
+  rounded(cx - 2.5, cy - 2.5, 5, 5, 2.5, rgb(...ACCENT));
+  const said = timeNow();
+  const [, digit = said, half = ''] = /^(.*?)\s*([AP]M)$/i.exec(said) || [];
+  write(digit, 82, 28, digits(27, 0.35), P.ink);
+  if (half) write(half, 86 + widthOf(digit, digits(27, 0.35)), 33, font(12, 0.3), P.soft);
+  write(fit(`${DAY[d.getDay()]}, ${d.getDate()} ${MONTH[d.getMonth()]}`, font(13, 0.3), width - 112), 82, 12, font(12.5, 0.3), rgb(...ACCENT));
+  const left = running ? running.until - Date.now() / 1000 : 0;
+  if (left > 0) {
+    writeRight(leftWords(left), width - 40, 37, digits(15, 0.4), rgb(...ACCENT));
+    writeRight(running.mode === 'break' ? 'break' : 'focus', width - 40, 24, font(10), P.faint);
+  }
+  writeRight('›', width - 22, 26, font(20, 0.2), P.faint);
+});
+
+// months away from this one, on the calendar page
+let CAL = 0;
+const monthPicture = (width) => {
+  const today = new Date();
+  const first = new Date(today.getFullYear(), today.getMonth() + CAL, 1);
+  const days = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+  const start = Number($.NSCalendar.currentCalendar.firstWeekday) - 1; // the system's first day of the week
+  const lead = (first.getDay() - start + 7) % 7;
+  const weeks = Math.ceil((lead + days) / 7);
+  const cell = Math.min(46, (width - 32) / 7);
+  const high = 58 + weeks * 32;
+  const left = (width - cell * 7) / 2;
+  return picture(width, high, () => {
+    plate(8, 2, width - 16, high - 4, 14);
+    const title = `${MONTH[first.getMonth()]} ${first.getFullYear()}`;
+    write(title, width / 2 - widthOf(title, font(14, 0.4)) / 2, high - 28, font(14, 0.4), P.ink);
+    const centred = (words, col, y, f, colour) => write(words, left + col * cell + cell / 2 - widthOf(words, f) / 2, y, f, colour);
+    for (let n = 0; n < 7; n++) centred(DAY[(start + n) % 7].slice(0, 2), n, high - 48, font(10, 0.3), P.faint);
+    for (let n = 0; n < days; n++) {
+      const [col, row] = [(lead + n) % 7, Math.floor((lead + n) / 7)];
+      const y = high - 78 - row * 32;
+      const is = !CAL && n + 1 === today.getDate();
+      const weekday = (start + col) % 7;
+      if (is) rounded(left + col * cell + cell / 2 - 14, y - 4, 28, 28, 14, rgb(...ACCENT));
+      centred(String(n + 1), col, y + 3, digits(12.5, is ? 0.5 : 0.1), is ? $.NSColor.whiteColor : weekday === 0 || weekday === 6 ? P.faint : P.ink);
+    }
+  });
+};
+const calendarPage = {
+  title: 'Calendar',
+  single: true,
+  rows: () => {
+    const d = new Date();
+    // the ISO week: the one that holds this week's Thursday
+    const thursday = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7) + 3));
+    const week = Math.floor((thursday - Date.UTC(thursday.getUTCFullYear(), 0, 1)) / 604800000) + 1;
+    return [{ title: `${DAY[d.getDay()]}, ${d.getDate()} ${MONTH[d.getMonth()]} ${d.getFullYear()}`, plain: true },
+      { title: `${timeNow()}  ·  week ${week}`, plain: true },
+      { month: true },
+      { title: 'Previous month', icon: 'chevron.left', run: ['month', -1] },
+      { title: 'Next month', icon: 'chevron.right', run: ['month', 1] },
+    ].concat(CAL ? [{ title: 'Back to today', icon: 'calendar', run: ['month', 0] }] : []);
+  },
+};
+
+const focusPage = { title: 'Focus timer', single: true, rows: (v) => (v.focus
+  ? [{ title: `${v.focus.mode === 'break' ? 'Break' : 'Focus'} running: ends in ${leftWords(Math.max(0, v.focus.until - Date.now() / 1000))}`, plain: true },
+    { title: 'Stop the timer', icon: 'stop.circle', run: ['doing', 'focus stop'] }]
+  : [{ title: 'Focus for 25 minutes', sub: 'then a 5 minute break', icon: 'timer', run: ['doing', 'focus focus 25'] },
+    { title: 'Focus for 50 minutes', icon: 'timer', run: ['doing', 'focus focus 50'] },
+    { title: 'Break for 5 minutes', icon: 'cup.and.saucer', run: ['doing', 'focus break 5'] }]) };
+const taskPage = (id) => ({ title: 'Task', single: true, rows: (v) => {
+  const t = (v.tasks || []).find((x) => x.id === id);
+  if (!t) return [];
+  return [{ title: t.text, plain: true },
+    { title: t.done ? 'Open it again' : 'Mark as done', icon: 'checkmark.circle', run: ['did', `task done ${id}`] },
+    { title: 'Give it to an AI…', sub: 'the one with the most room, in a project you pick', icon: 'paperplane', run: ['behind', `task go ${id}`] },
+    { title: 'Remove', icon: 'trash', run: ['did', `task remove ${id}`] }];
+} });
+const tasksPage = { title: 'Tasks', single: true, rows: (v) => [{ title: 'Add a task…', icon: 'plus.circle', run: ['behind', 'task add'] }]
+  .concat((v.tasks || []).map((t) => ({ title: t.text, icon: t.done ? 'checkmark.circle.fill' : 'circle', more: true, run: ['page', taskPage(t.id)] })))
+  .concat((v.tasks || []).some((t) => t.done) ? [{ title: 'Clear finished tasks', icon: 'trash', run: ['doing', 'task clear'] }] : []) };
+
+const remindPage = { title: 'Tell me when it is back', single: true, rows: (v) => ((v.reminders || []).length
+  ? [{ title: 'Pick one for a note when it starts again', plain: true }].concat(v.reminders.map((r) => ({ title: r.title, sub: r.sub, icon: r.on ? 'checkmark.circle.fill' : 'bell', run: ['doing', `remind '${r.key.replace(/'/g, '')}'`] })))
+  : [{ title: 'Every limit has room right now', plain: true }]) };
 const cardsPage = { title: 'Which cards show', rows: (v) => v.cards.map((c) => ({ title: c.name, icon: c.shown ? 'eye' : 'eye.slash', on: c.shown, run: ['card', c.id] })) };
 const green = [46, 184, 98];
 // which of the two account lists the card shows; it lasts as long as the widget runs
@@ -351,13 +465,17 @@ const accountPage = (tool, name) => ({
  * The whole drop-down as one view: pictures, rows that light up, and a clear layer on top that takes the
  * mouse and the keys. `run` is told what was chosen. Returns what the panel needs to size and drive itself.
  */
+// the clock on screen, so that its hands can move without drawing everything again
+let clock = null;
 function build(v, tallest, page, wideAs, tight = 0) {
+  if (!page) clock = null;
+  running = v.focus;
   // `tight` rises when the drop-down would not fit the screen: first smaller links and rows, then one-line cards
   const mine = v.look;
   ACCENT = mine.rgb;
   const mini = mine.layout === 'mini';
-  const compact = mini || mine.layout === 'compact' || tight > 1;
-  const halves = tight > 1 ? undefined : { tiles: stat, rings: dial }[mine.layout];
+  const compact = mini || mine.layout === 'compact';
+  const halves = { tiles: stat, rings: dial }[mine.layout];
   // desktop or terminal, one at a time: the switch decides both the usage cards and the accounts shown
   const lists = page ? {} : accountLists(v);
   const tabs = Object.keys(lists).filter((k) => lists[k].length);
@@ -372,12 +490,9 @@ function build(v, tallest, page, wideAs, tight = 0) {
   const all = v.items;
   const stack = all.reduce((n, i) => n + size(i), 0);
   // tiles sit two to a line, or four when two would not fit the screen
-  const half = mine.layout === 'rings' ? 128 : 84;
   const longest = tabs.length ? Math.max(...tabs.map((k) => lists[k].length)) : 0;
-  const shortRoom = tallest - 260 - (tabs.length ? 102 + longest * rowHigh : 0); // header, switch, buttons, links and footer
-  const across = halves && Math.ceil(all.length / 2) * half > shortRoom ? 4 : 2;
-  // cards that would run off the screen go side by side, whatever the layout says
-  const columns = page || halves ? 1 : mine.layout === 'wide' || stack > shortRoom ? Math.min(all.length > 6 ? 3 : 2, Math.max(1, all.length)) : 1;
+  const across = 2;
+  const columns = page || halves || mine.layout !== 'wide' ? 1 : Math.min(all.length > 6 ? 3 : 2, Math.max(1, all.length));
   // the main actions are always one row of buttons
   const iconRow = !page;
   const width = page ? wideAs : halves ? 16 + HALF * across : WIDTH * columns;
@@ -433,6 +548,31 @@ function build(v, tallest, page, wideAs, tight = 0) {
     separator();
     rows = [{ title: 'Back', icon: 'chevron.left', run: ['back'] }].concat(page.rows(v));
   } else {
+    if (mine.clock !== 'hidden') {
+      const view = $.NSImageView.alloc.initWithFrame($.NSMakeRect(0, 0, width, CLOCK_HIGH));
+      view.image = clockPicture(width);
+      put(view, 0, top, width, CLOCK_HIGH);
+      clock = { view, width };
+      const box = tile(rgb(0, 0, 0, 0), 14);
+      put(box, 8, top + 4, width - 16, CLOCK_HIGH - 8);
+      targets.push({ box, x: 8, at: top + 4, w: width - 16, h: CLOCK_HIGH - 8, framed: false, fill: rgb(0, 0, 0, 0), hover: rgb(...ACCENT, 0.16), run: ['page', calendarPage], key: 'd' });
+      top += CLOCK_HIGH;
+    }
+    if (mine.tools !== 'hidden') {
+      const open = (v.tasks || []).filter((t) => !t.done).length;
+      const waiting = (v.reminders || []).filter((r) => r.on).length;
+      const three = [['timer', v.focus ? (v.focus.mode === 'break' ? 'Break' : 'Focusing') : 'Focus', focusPage], ['checklist', open ? `Tasks · ${open}` : 'Tasks', tasksPage], [waiting ? 'bell.fill' : 'bell', waiting ? `Alerts · ${waiting}` : 'Alerts', remindPage]];
+      const each = (width - 16) / 3;
+      three.forEach(([icon, words, next], n) => {
+        const x = 8 + n * each + (n ? 1 : 0);
+        const box = edged(tile(P.tile, 8));
+        put(box, x, top, each - 3, 32);
+        symbol(icon, rgb(...ACCENT), x + 10, top + 8, 16);
+        text(words, font(12, 0.3), P.ink, x + 32, top + 7, each - 40);
+        targets.push({ box, x, at: top, w: each - 3, h: 32, framed: true, fill: P.tile, hover: rgb(...ACCENT, 0.24), run: ['page', next] });
+      });
+      top += 38;
+    }
     image(header(v, width), 0, top);
     top += 62;
     if (tabs.length > 1) {
@@ -601,6 +741,12 @@ function build(v, tallest, page, wideAs, tight = 0) {
       top += 84;
       return;
     }
+    if (r.month) {
+      const grid = monthPicture(width);
+      image(grid, 0, top);
+      top += grid.size.height + 4;
+      return;
+    }
     if (r.plain) { // to be read, not pressed
       text(r.title, font(12.5, 0.2), P.ink, x + 9, top + 3, each - 18);
       if (r.sub) text(r.sub, font(11), P.faint, x + 9, top + 20, each - 18);
@@ -655,7 +801,7 @@ function build(v, tallest, page, wideAs, tight = 0) {
   }
   image(foot(v, width), 0, top);
   top += 26;
-  if (!page && tight < 2 && top > tallest) return build(v, tallest, page, wideAs, tight + 1);
+  if (!page && tight < 1 && top > tallest) return build(v, tallest, page, wideAs, tight + 1);
   if (single && tight < 2 && top > tallest) {
     const fewer = { ...v, usage: { ...v.usage, projects: (v.usage.projects || []).slice(0, tight ? 2 : 4) }, items: tight ? v.items.slice(0, 4) : v.items };
     return build(fewer, tallest, page, wideAs, tight + 1);
@@ -811,7 +957,8 @@ function run(argv) {
     const v = read();
     themed(null, v.look.theme);
     const main = build(v, 2000);
-    const built = argv[3] === 'history' ? build(v, 1100, historyPage, main.width) : main;
+    const behindIt = { history: historyPage, calendar: calendarPage, focus: focusPage, tasks: tasksPage, remind: remindPage }[argv[3]];
+    const built = behindIt ? build(v, 1100, behindIt, main.width) : main;
     const content = $.NSBox.alloc.initWithFrame($.NSMakeRect(0, 0, built.width, built.height));
     content.boxType = 4;
     content.borderWidth = 0;
@@ -835,6 +982,9 @@ function run(argv) {
   let current = -1;
   let closed = 0;
   let v = null;
+  let scroller = null;
+  let drawnPage;
+  let below = 0;
   let stamp = '';
   let ticks = 0;
   const lookFile = () => `${ObjC.unwrap($.NSProcessInfo.processInfo.environment.objectForKey('LIMITRELAY_HOME')) || `${ObjC.unwrap($.NSHomeDirectory())}/.limitrelay`}/look.json`;
@@ -878,7 +1028,7 @@ function run(argv) {
     });
   };
   const hit = (event) => {
-    const p = event.locationInWindow;
+    const p = layer.convertPointFromView(event.locationInWindow, $()); // right when scrolled, too
     return built.targets.findIndex((t) => p.x >= t.x && p.x <= t.x + t.w && p.y >= t.y && p.y <= t.y + t.h);
   };
 
@@ -909,6 +1059,9 @@ function run(argv) {
     login: () => { cli_(`widget ${v.atLogin ? 'logout' : 'login'}`); refresh(); },
     refresh: () => refresh(),
     offer: (value) => { cli_(`widget offer ${value}`); refresh(); },
+    month: (step) => { CAL = step ? CAL + step : 0; draw(); },
+    doing: (words) => { cli_(`widget ${words}`); refresh(); },
+    did: (words) => { cli_(`widget ${words}`); pages.pop(); refresh(); draw(); },
     quit: () => app.terminate(null),
   };
   const choose = (at) => {
@@ -928,9 +1081,15 @@ function run(argv) {
     const wideAs = page ? build(v, screen.size.height).width : 0;
     built = build(v, screen.size.height, page, wideAs);
     const x = Math.max(screen.origin.x + 8, Math.min(frame.origin.x + frame.size.width / 2 - built.width / 2, screen.origin.x + screen.size.width - built.width - 8));
-    panel.setFrameDisplay($.NSMakeRect(x, frame.origin.y - built.height - 4, built.width, built.height), true);
+    const high = Math.min(built.height, screen.size.height - 8);
+    // how far down it was scrolled, kept while the same page is drawn again
+    if (scroller && drawnPage === page) below = scroller.documentView.frame.size.height - scroller.contentView.bounds.origin.y - scroller.frame.size.height;
+    else if (drawnPage !== page) below = 0;
+    drawnPage = page;
+    scroller = null;
+    panel.setFrameDisplay($.NSMakeRect(x, frame.origin.y - high - 4, built.width, high), true);
     // solid, not see-through: what is behind the panel must not decide whether its words can be read
-    const back = $.NSBox.alloc.initWithFrame($.NSMakeRect(0, 0, built.width, built.height));
+    const back = $.NSBox.alloc.initWithFrame($.NSMakeRect(0, 0, built.width, high));
     back.boxType = 4;
     back.borderWidth = 1;
     back.borderColor = P.track;
@@ -940,11 +1099,21 @@ function run(argv) {
     back.fillColor = P.back;
     panel.contentView = back;
     layer = $.LimitRelayLayer.alloc.initWithFrame($.NSMakeRect(0, 0, built.width, built.height));
-    fill(back.contentView, built, layer);
-    const glow = $.NSView.alloc.initWithFrame($.NSMakeRect(0, 0, built.width, built.height));
+    const glow = $.NSView.alloc.initWithFrame($.NSMakeRect(0, 0, built.width, high));
     glow.wantsLayer = true;
-    back.contentView.addSubviewPositionedRelativeTo(glow, -1, layer); // under the layer that takes the clicks
-    edge(glow, built.width, built.height, v.look.border, v.look.border === 'pulse' ? METER[v.level]() : rgb(...ACCENT));
+    back.contentView.addSubview(glow); // added first, so it stays under the layer that takes the clicks
+    if (built.height > high) {
+      scroller = $.NSScrollView.alloc.initWithFrame($.NSMakeRect(0, 2, built.width, high - 4));
+      scroller.drawsBackground = false;
+      scroller.hasVerticalScroller = true;
+      scroller.scrollerStyle = 1; // over the content, not beside it
+      const all = $.NSView.alloc.initWithFrame($.NSMakeRect(0, 0, built.width, built.height));
+      fill(all, built, layer);
+      scroller.documentView = all;
+      back.contentView.addSubview(scroller);
+      all.scrollPoint($.NSMakePoint(0, built.height - (high - 4) - below));
+    } else fill(back.contentView, built, layer);
+    edge(glow, built.width, high, v.look.border, v.look.border === 'pulse' ? METER[v.level]() : rgb(...ACCENT));
     layer.addTrackingArea($.NSTrackingArea.alloc.initWithRectOptionsOwnerUserInfo(layer.bounds, 0x01 | 0x02 | 0x80 | 0x200, target, $()));
     light(-1);
     panel.makeFirstResponder(layer);
@@ -953,6 +1122,7 @@ function run(argv) {
   const open = () => {
     if (!v) return;
     pages = [];
+    CAL = 0;
     // 128: takes the keys without waiting to be let in front
     panel = $.LimitRelayPanel.alloc.initWithContentRectStyleMaskBackingDefer($.NSMakeRect(0, 0, WIDTH, 100), 128, 2, false);
     panel.opaque = false;
@@ -1044,6 +1214,9 @@ function run(argv) {
           else if (letter === 'q') app.terminate(null);
           else if (letter === 'r') refresh();
           else if (at >= 0) choose(at);
+          // the keys can reach a row that is scrolled out of sight
+          const lit = scroller && built.targets[current];
+          if (lit) layer.scrollRectToVisible($.NSMakeRect(lit.x, lit.y, lit.w, lit.h));
         },
       },
       // ⌘ and a letter arrives here, not at keyDown
@@ -1094,6 +1267,8 @@ function run(argv) {
           ticks += 1;
           // at once when a choice or a reading changes; every few seconds while open
           if (changed() !== stamp || figures() !== seen || (panel && ticks % 5 === 0)) refresh();
+          if (panel && clock && !pages.length) clock.view.image = clockPicture(clock.width);
+          if (running && Date.now() / 1000 > running.until) { running = null; refresh(); }
         },
       },
     },

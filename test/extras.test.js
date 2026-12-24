@@ -460,11 +460,14 @@ test('the Windows taskbar widget draws its panel and its strip', { skip: process
   const history = png.replace(/\.png$/, '-history.png');
   execFileSync('powershell', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', script, '-Node', process.execPath, '-Cli', bin, '-Once', '-View', view, '-Show', 'history', '-Png', history], { encoding: 'utf8', timeout: 90000 });
   assert.ok(readFileSync(history).length > 5000);
+  const calendar = png.replace(/\.png$/, '-calendar.png');
+  execFileSync('powershell', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', script, '-Node', process.execPath, '-Cli', bin, '-Once', '-View', view, '-Show', 'calendar', '-Png', calendar], { encoding: 'utf8', timeout: 90000 });
+  assert.ok(readFileSync(calendar).length > 5000);
   assert.match(out, /cards=2/); // Copilot has no desktop app, so the first side shows the other two
   assert.ok(readFileSync(png).length > 10000);
   // a page inside the panel: Back and each line can be chosen
   const page = execFileSync('powershell', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', script, '-Node', process.execPath, '-Cli', bin, '-Once', '-View', view, '-Show', 'customize'], { encoding: 'utf8', timeout: 90000 });
-  assert.match(page, /choices=12/);
+  assert.match(page, /choices=14/);
 });
 
 test('a chosen action is done at once, without a second list, and any login can be given a name', async () => {
@@ -599,4 +602,25 @@ test('Windows scripts keep to plain characters: PowerShell 5 reads a file withou
       .filter((line) => !line.trim().startsWith('#') && /[^\x00-\x7f]/.test(line.replace(/\s#.*$/, '')));
     assert.deepEqual(bad, [], file);
   }
+});
+
+test('the focus timer goes on to a break, tasks are kept, and a reminder is sent once', () => {
+  const at = (file) => JSON.stringify(new URL(`../src/${file}`, import.meta.url).href);
+  const code = `const f = await import(${at('focus.js')});
+    const k = await import(${at('tasks.js')});
+    const r = await import(${at('remind.js')});
+    const t = Math.floor(Date.now() / 1000), got = [], waits = [], wait = (...a) => waits.push(a);
+    f.start('focus', 25, { wait });
+    got.push(f.status().mode, f.finish(1, { say: (s) => got.push(s), wait }));
+    f.finish(waits[0][0], { say: (s) => got.push(s), wait });
+    got.push(f.status().mode, f.stop(), f.status());
+    k.add(['write', 'the note']); k.add('ship it'); k.toggle(1);
+    got.push(k.load().map((x) => x.id + ':' + Boolean(x.done)).join()); k.clear(); got.push(k.load().length);
+    const rows = [{ provider: 'claude', label: 'work', account: 'work', windows: { five_hour: { pct: 90, resets: t + 3600 } } }, { provider: 'copilot', label: '', windows: { month: { pct: 10, resets: t + 3600 } } }];
+    got.push(r.choices(rows, { offer: 50 }).length);
+    r.toggle(rows, 'claude|work', { wait, offer: 50 });
+    got.push(r.choices(rows, { offer: 50 })[0].on, r.due({ say: (s) => got.push(s) }), r.due({ say: (s) => got.push(s), t: t + 3601 }), r.due({ t: t + 3601 }));
+    console.log(got.join('|'));`;
+  const out = execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, LIMITRELAY_HOME: temp() }, encoding: 'utf8', timeout: 60000 });
+  assert.equal(out.trim(), 'focus|false|Focus done. Take 5 minutes.|break|Timer stopped.||2:false,1:true|1|1|Claude work is back: its limit has started again.|true|0|1|0');
 });

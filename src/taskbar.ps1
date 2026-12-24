@@ -4,6 +4,8 @@
 # ASCII only: Windows PowerShell reads a script without a byte order mark in the local code page.
 param([Parameter(Mandatory)][string]$Node, [Parameter(Mandatory)][string]$Cli, [switch]$Once, [string]$Png, [string]$View, [string]$Show, [string]$Half, [string]$Layout, [int]$Tall, [string]$Fit, [string]$Ready, [string]$Log)
 $ErrorActionPreference = 'Stop'
+$script:cal = 0 # months away from this one, on the calendar page
+$script:clock = $null
 trap { if ($Log) { "$_`n$($_.ScriptStackTrace)" | Set-Content $Log } else { [Console]::Error.WriteLine("$_`n$($_.ScriptStackTrace)") }; exit 1 }
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Xaml, UIAutomationClient, UIAutomationTypes
 Add-Type -TypeDefinition @'
@@ -90,7 +92,7 @@ $ICON = @{ play = 0xE768; open = 0xE8A7; people = 0xE716; palette = 0xE790; gear
   trash = 0xE74D; terminal = 0xE756; desktop = 0xE7F4; figures = 0xE9D2; theme = 0xE793; accent = 0xE790; layout = 0xF0E2; order = 0xE8CB; links = 0xE71B; accounts = 0xE716
   border = 0xE945; taskbar = 0xE75B; picture = 0xE91B; text = 0xE8D2; gauge = 0xEC4A; grid = 0xF0E2; undo = 0xE7A7; dropper = 0xEF3C
   support = 0xEB52; star = 0xE735; site = 0xE774; whatsapp = 0xE8BD
-  tall = 0xE7F8; wide = 0xE7F4; compact = 0xE8FD; tiles = 0xF0E2; rings = 0xEA3A; mini = 0xE949 ; chart = 0xE9D2; swap = 0xE8AB; clock = 0xE823; move = 0xE72A}
+  tall = 0xE7F8; wide = 0xE7F4; compact = 0xE8FD; tiles = 0xF0E2; rings = 0xEA3A; mini = 0xE949 ; chart = 0xE9D2; swap = 0xE8AB; clock = 0xE823; move = 0xE72A; calendar = 0xE787}
 
 # ---- small building blocks ----
 
@@ -301,6 +303,10 @@ function Invoke-Choice($run) {
     'login' { Wait-Node "widget $(if ($script:v.atLogin) { 'logout' } else { 'login' })"; Request-View -Again }
     'refresh' { Request-View -Again }
     'offer' { Wait-Node "widget offer $value"; Request-View -Again }
+    'doing' { Wait-Node "widget $value"; Request-View -Again }
+    'did' { Wait-Node "widget $value"; $script:pages = @($script:pages | Select-Object -SkipLast 1); $script:current = -1; Request-View -Again; Show-Content }
+    'calendar' { $script:cal = 0; $script:pages += , @('calendar'); $script:current = -1; Show-Content }
+    'month' { $script:cal = if ($value) { $script:cal + $value } else { 0 }; $script:current = -1; Show-Content }
     'quit' { $script:pill.Close(); $script:panel.Close(); $script:app.Shutdown() }
   }
 }
@@ -463,7 +469,7 @@ function New-Accounts($list, $shownTab, $width, $rowHigh) {
 function Capital($words) { if ($words) { $words.Substring(0, 1).ToUpper() + $words.Substring(1) } }
 function App-Name($a) { if ($a.tool -eq 'codex') { "ChatGPT $DOT Codex" } else { $a.name } }
 
-$SETTINGS = @(@('figures', 'Figures show'), @('theme', 'Theme'), @('accent', 'Colour'), @('layout', 'Layout'), @('order', 'Card order'), @('links', 'Links row'), @('accounts', 'Accounts shown'), @('border', 'Moving border'))
+$SETTINGS = @(@('clock', 'Clock and calendar'), @('tools', 'Focus and tasks'), @('figures', 'Figures show'), @('theme', 'Theme'), @('accent', 'Colour'), @('layout', 'Layout'), @('order', 'Card order'), @('links', 'Links row'), @('accounts', 'Accounts shown'), @('border', 'Moving border'))
 $BESIDE = @(@('icon', 'Icon', 'picture'), @('text', 'Text', 'text'), @('place', 'Position', 'taskbar'))
 
 # a page is @(name, more...); what comes back is its title and its rows
@@ -487,11 +493,188 @@ function Get-History {
 
 function Get-Offered($o) { if ("$o" -eq 'always') { 'Always' } elseif ("$o" -eq 'never') { 'Never' } else { "At $o% used" } }
 
+# ---- the clock at the top of the drop-down, and the calendar behind its date
+
+$EN = [Globalization.CultureInfo]::InvariantCulture
+
+function New-Line-Shape($x1, $y1, $x2, $y2, $brush, $thick) {
+  $l = New-Object Windows.Shapes.Line
+  $l.X1 = $x1; $l.Y1 = $y1; $l.X2 = $x2; $l.Y2 = $y2; $l.Stroke = $brush; $l.StrokeThickness = $thick
+  $l.StrokeStartLineCap = 'Round'; $l.StrokeEndLineCap = 'Round'
+  $l
+}
+
+function Set-Hand($hand, $turn, $from, $to) {
+  $angle = $turn * 2 * [Math]::PI
+  $hand.X1 = 30 + [Math]::Sin($angle) * $from; $hand.Y1 = 30 - [Math]::Cos($angle) * $from
+  $hand.X2 = 30 + [Math]::Sin($angle) * $to; $hand.Y2 = 30 - [Math]::Cos($angle) * $to
+}
+
+# the hands and the words move on their own, without drawing the panel again
+function Update-Clock {
+  $c = $script:clock
+  if (-not $c) { return }
+  $d = [DateTime]::Now
+  Set-Hand $c.hour ((($d.Hour % 12) + $d.Minute / 60) / 12) -3 15
+  Set-Hand $c.minute (($d.Minute + $d.Second / 60) / 60) -4 22
+  Set-Hand $c.second ($d.Second / 60) -7 24
+  $said = $d.ToString('t') # as the system writes it, 12 or 24 hours
+  if ($said -match '^(.*?)\s*([AaPp]\.?[Mm]\.?)$') { $c.time.Text = $Matches[1]; $c.half.Text = $Matches[2].ToUpper() } else { $c.time.Text = $said; $c.half.Text = '' }
+  $c.date.Text = $d.ToString('dddd, d MMMM', $EN)
+}
+
+function New-Clock {
+  $dial = New-Object Windows.Controls.Canvas
+  $dial.Width = 60; $dial.Height = 60; $dial.Margin = Thick 12 0 14 0; $dial.VerticalAlignment = 'Center'
+  $face = New-Object Windows.Shapes.Ellipse
+  $face.Width = 60; $face.Height = 60; $face.Fill = Tint $script:accent 0.14
+  [void]$dial.Children.Add($face)
+  foreach ($n in 0..11) {
+    $long = $n % 3 -eq 0
+    $tick = New-Line-Shape 0 0 0 0 $(if ($long) { $script:C.soft } else { $script:C.faint }) $(if ($long) { 2 } else { 1 })
+    Set-Hand $tick ($n / 12) $(if ($long) { 23 } else { 25 }) 27
+    [void]$dial.Children.Add($tick)
+  }
+  $hour = New-Line-Shape 30 30 30 15 $script:C.ink 3.5
+  $minute = New-Line-Shape 30 30 30 8 $script:C.ink 2.5
+  $second = New-Line-Shape 30 30 30 6 (Tint $script:accent) 1
+  $pin = New-Object Windows.Shapes.Ellipse
+  $pin.Width = 5; $pin.Height = 5; $pin.Fill = Tint $script:accent
+  [Windows.Controls.Canvas]::SetLeft($pin, 27.5); [Windows.Controls.Canvas]::SetTop($pin, 27.5)
+  foreach ($part in $hour, $minute, $second, $pin) { [void]$dial.Children.Add($part) }
+
+  $time = Text '' 30 $script:C.ink 'SemiBold'
+  $half = Text '' 13 $script:C.soft 'SemiBold'
+  $half.Margin = Thick 5 8 0 0
+  $now = Stack 'Horizontal'
+  [void]$now.Children.Add($time); [void]$now.Children.Add($half)
+  $date = Text '' 13 (Tint $script:accent) 'SemiBold'
+  $words = Stack
+  $words.VerticalAlignment = 'Center'
+  [void]$words.Children.Add($now); [void]$words.Children.Add($date)
+  $end = Text ([string][char]0x203A) 20 $script:C.faint
+  $script:clock = @{ hour = $hour; minute = $minute; second = $second; time = $time; half = $half; date = $date }
+  Update-Clock
+  $box = Box (Row @('auto', '*', '24') @($dial, $words, $end)) $script:C.tile 14
+  $box.Height = 78; $box.Margin = Thick 8 6 8 4
+  Target $box @('calendar') 'd' $script:C.edge
+}
+
+function New-Month($width) {
+  $today = [DateTime]::Today
+  $first = (New-Object DateTime $today.Year, $today.Month, 1).AddMonths($script:cal)
+  $start = [int][Globalization.CultureInfo]::CurrentCulture.DateTimeFormat.FirstDayOfWeek
+  $lead = (([int]$first.DayOfWeek) - $start + 7) % 7
+  $grid = Even 7
+  $grid.Width = 7 * [Math]::Min(46, [Math]::Floor(($width - 40) / 7))
+  foreach ($n in 0..6) {
+    $head = Text ($EN.DateTimeFormat.DayNames[($start + $n) % 7].Substring(0, 2)) 10 $script:C.faint 'SemiBold' 'Center'
+    $head.Height = 20
+    [void]$grid.Children.Add($head)
+  }
+  for ($n = 0; $n -lt $lead; $n++) { [void]$grid.Children.Add((Text '')) }
+  foreach ($n in 1..[DateTime]::DaysInMonth($first.Year, $first.Month)) {
+    $day = $first.AddDays($n - 1)
+    $is = $day -eq $today
+    $ink = if ($is) { $WHITE } elseif ($day.DayOfWeek -in 'Saturday', 'Sunday') { $script:C.faint } else { $script:C.ink }
+    $mark = Box (Text "$n" 12.5 $ink $(if ($is) { 'Bold' } else { 'Normal' }) 'Center') $(if ($is) { Tint $script:accent } else { $CLEAR }) 14
+    $mark.Width = 28; $mark.Height = 28; $mark.Margin = Thick 0 2 0 2
+    [void]$grid.Children.Add($mark)
+  }
+  $title = Text $first.ToString('MMMM yyyy', $EN) 14 $script:C.ink 'SemiBold' 'Center'
+  $title.Margin = Thick 0 2 0 6
+  $all = Stack
+  [void]$all.Children.Add($title); [void]$all.Children.Add($grid)
+  $box = Plate $all 14
+  $box.Width = $width - 16; $box.Padding = Thick 8; $box.Margin = Thick 0 4 0 4
+  $box
+}
+
+function Get-Calendar {
+  $d = [DateTime]::Now
+  $week = $EN.Calendar.GetWeekOfYear($d.AddDays(3 - ((([int]$d.DayOfWeek) + 6) % 7)), [Globalization.CalendarWeekRule]::FirstFourDayWeek, [DayOfWeek]::Monday)
+  $rows = @(
+    @{ title = $d.ToString('dddd, d MMMM yyyy', $EN); plain = $true }
+    @{ title = "$($d.ToString('t'))  $DOT  week $week"; plain = $true }
+    @{ month = $true }
+    @{ title = 'Previous month'; icon = 'back'; run = @('month', -1) }
+    @{ title = 'Next month'; icon = 'more'; run = @('month', 1) })
+  if ($script:cal) { $rows += @{ title = 'Back to today'; icon = 'calendar'; run = @('month', 0) } }
+  @{ title = 'Calendar'; single = $true; rows = $rows }
+}
+
+# ---- the focus timer, the task list and the reminders
+
+function Get-Focus {
+  $f = $script:v.focus
+  $rows = if ($f) {
+    $left = [Math]::Max(0, $f.until - [DateTimeOffset]::UtcNow.ToUnixTimeSeconds())
+    $name = if ($f.mode -eq 'break') { 'Break' } else { 'Focus' }
+    @(@{ title = "$name running: ends in $([Math]::Floor($left / 60)) min"; plain = $true }
+      @{ title = 'Stop the timer'; icon = 'back'; run = @('doing', 'focus stop') })
+  } else {
+    @(@{ title = 'Focus for 25 minutes'; sub = 'then a 5 minute break'; icon = 'clock'; run = @('doing', 'focus focus 25') }
+      @{ title = 'Focus for 50 minutes'; icon = 'clock'; run = @('doing', 'focus focus 50') }
+      @{ title = 'Break for 5 minutes'; icon = 'clock'; run = @('doing', 'focus break 5') })
+  }
+  @{ title = 'Focus timer'; single = $true; rows = @($rows) }
+}
+
+function Get-Tasks {
+  $all = @($script:v.tasks | Where-Object { $_ })
+  $rows = @(@{ title = 'Add a task...'; icon = 'swap'; run = @('behind', 'task add') })
+  foreach ($t in $all) { $rows += @{ title = $(if ($t.done) { "$([char]0x2713)  $($t.text)" } else { $t.text }); icon = 'more'; run = @('page', @('task', $t.id)) } }
+  if (@($all | Where-Object { $_.done }).Count) { $rows += @{ title = 'Clear finished tasks'; icon = 'back'; run = @('doing', 'task clear') } }
+  @{ title = 'Tasks'; single = $true; rows = $rows }
+}
+
+function Get-Task($id) {
+  $t = @($script:v.tasks | Where-Object { $_.id -eq $id })[0]
+  $rows = @(if ($t) {
+      @{ title = $t.text; plain = $true }
+      @{ title = $(if ($t.done) { 'Open it again' } else { 'Mark as done' }); icon = 'more'; run = @('did', "task done $id") }
+      @{ title = 'Give it to an AI...'; sub = 'the one with the most room, in a project you pick'; icon = 'move'; run = @('behind', "task go $id") }
+      @{ title = 'Remove'; icon = 'back'; run = @('did', "task remove $id") }
+    })
+  @{ title = 'Task'; single = $true; rows = $rows }
+}
+
+function Get-Reminders {
+  $all = @($script:v.reminders | Where-Object { $_ })
+  $rows = if ($all.Count) {
+    @(@{ title = 'Pick one for a note when it starts again'; plain = $true }) + @($all | ForEach-Object { @{ title = $(if ($_.on) { "$([char]0x2713)  $($_.title)" } else { $_.title }); sub = $_.sub; icon = 'clock'; run = @('doing', "remind `"$($_.key)`"") } })
+  } else { @(@{ title = 'Every limit has room right now'; plain = $true }) }
+  @{ title = 'Tell me when it is back'; single = $true; rows = @($rows) }
+}
+
+function New-Tools($width) {
+  $v = $script:v
+  $open = @($v.tasks | Where-Object { $_ -and -not $_.done }).Count
+  $waiting = @($v.reminders | Where-Object { $_ -and $_.on }).Count
+  $three = @(
+    @($(if ($v.focus) { if ($v.focus.mode -eq 'break') { 'Break' } else { 'Focusing' } } else { 'Focus' }), 'focus', 'f'),
+    @($(if ($open) { "Tasks $DOT $open" } else { 'Tasks' }), 'tasks', 'k'),
+    @($(if ($waiting) { "Alerts $DOT $waiting" } else { 'Alerts' }), 'remind', 'n'))
+  $grid = Even 3
+  $grid.Margin = Thick 5 0 5 4
+  foreach ($one in $three) {
+    $b = Box (Text $one[0] 12 $script:C.ink 'SemiBold' 'Center') $script:C.tile 8
+    $b.Height = 30; $b.Margin = Thick 3 0 3 0
+    [void]$grid.Children.Add((Target $b @('page', @($one[1])) $one[2] $script:C.edge))
+  }
+  $grid
+}
+
 function Get-Page($where) {
   $v = $script:v
   $name = $where[0]
   switch ($name) {
     'history' { Get-History }
+    'calendar' { Get-Calendar }
+    'focus' { Get-Focus }
+    'tasks' { Get-Tasks }
+    'remind' { Get-Reminders }
+    'task' { Get-Task $where[1] }
     'settings' {
       @{ title = 'Settings'; rows = @(
           @{ title = "Offer to switch:  $(Get-Offered $v.offer)"; icon = 'swap'; more = $true; run = @('page', @('offer')) }
@@ -667,6 +850,7 @@ function New-Page($where, $width) {
       continue
     }
     if ($r.chart) { [void]$flow.Children.Add((New-Chart $r.chart ($each * $per + 16) $script:v.warn $script:v.crit)); continue }
+    if ($r.month) { [void]$flow.Children.Add((New-Month ($each * $per + 16))); continue }
     if ($r.plain) { # to be read, not pressed
       $said = Stack
       $said.Width = $each * $per - 18; $said.Margin = Thick 9 2 9 3
@@ -726,8 +910,9 @@ function New-Main($tallest, $tight, $cap) {
   # how it is arranged comes from every card and the longer list, so that switching never changes the width
   $half = if ($layout -eq 'rings') { 128 } else { 84 }
   $longest = if ($tabs.Count) { ($tabs | ForEach-Object { @($lists[$_]).Count } | Measure-Object -Maximum).Maximum } else { 0 }
-  $shortRoom = $tallest - 260 - $(if ($tabs.Count) { 102 + $longest * $rowHigh } else { 0 })
-  $across = if ($halves -and [Math]::Ceiling($every.Count / 2) * $half -gt $shortRoom) { 4 } else { 2 }
+  $clockShown = -not ($v -and $v.look.clock -eq 'hidden')
+  $shortRoom = $tallest - 260 - $(if ($clockShown) { 88 } else { 0 }) - $(if ($v -and $v.look.tools -ne 'hidden') { 34 } else { 0 }) - $(if ($tabs.Count) { 102 + $longest * $rowHigh } else { 0 })
+  $across = 2 # the cards scroll when they do not fit, so the layout chosen stays
   $columns = if ($halves) { 1 } elseif ($layout -eq 'wide') { [Math]::Min($(if ($every.Count -gt 6) { 3 } else { 2 }), [Math]::Max(1, $every.Count)) } else { 1 }
   $width = if ($halves) { 16 + 162 * $across } else { 340 * $columns }
 
@@ -743,6 +928,9 @@ function New-Main($tallest, $tight, $cap) {
   [void]$head.Children.Add((Text $(if (-not $v) { "Reading your limits$([char]0x2026)" } elseif ($v.summary) { $v.summary } else { 'Waiting for the first reading' }) 11 $script:C.soft))
   $top = Row @('auto', '*') @($ring, $head)
   $top.Height = 62
+  $script:clock = $null
+  if ($clockShown) { [void]$page.Children.Add((New-Clock)) }
+  if ($v -and $v.look.tools -ne 'hidden') { [void]$page.Children.Add((New-Tools $width)) }
   [void]$page.Children.Add($top)
 
   if ($tabs.Count -gt 1) { [void]$page.Children.Add((New-Switcher $tabs $shownTab)) }
@@ -870,7 +1058,7 @@ function New-Content {
     $body = New-Main $tallest $tight $cap
     $over = (Get-Height $body) - ($tallest - 4)
     if ($over -le 0) { break }
-    if ($tight) { $cap = [Math]::Max(90, [Math]::Floor($script:cards.DesiredSize.Height - $over)) }
+    if ($tight) { $cap = [Math]::Max(180, [Math]::Floor($script:cards.DesiredSize.Height - $over)) }
   }
   # a page behind a row is as wide as the drop-down it came from, so nothing jumps sideways
   if ($script:pages.Count) {
@@ -1423,6 +1611,7 @@ $watch = New-Object Windows.Threading.DispatcherTimer
 $watch.Interval = [TimeSpan]::FromSeconds(1)
 $watch.Add_Tick({
   $script:ticks++
+  if ($script:panel.IsVisible) { Update-Clock }
   Receive-Who
   $now = Get-Stamp
   # at once when a choice or a reading changes; every few seconds while open, and every half minute
