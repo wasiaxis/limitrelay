@@ -327,6 +327,15 @@ function New-Card($i) {
   foreach ($w in @($i.windows | Where-Object { $_ })) {
     $note = if ($w.out) { Text "out in $($w.out)" 10 $script:C.warn 'SemiBold' 'Right' } else { Text $(if ($w.resets) { "$RELOAD $($w.resets)" }) 10 $script:C.soft 'Normal' 'Right' }
     $meter = Meter $w.left $script:C.bar[$w.level]
+    if ($null -ne $w.mark) {
+      # where an even pace would have brought the bar by now
+      $tick = New-Object Windows.Controls.Grid
+      foreach ($part in [double]$w.mark, (100 - [double]$w.mark)) { $c = New-Object Windows.Controls.ColumnDefinition; $c.Width = New-Object Windows.GridLength $part, 'Star'; $tick.ColumnDefinitions.Add($c) }
+      $at = Box $null $script:C.ink 1
+      $at.Width = 2; $at.Height = 10; $at.HorizontalAlignment = 'Left'; $at.Margin = Thick -1 0 0 0
+      [Windows.Controls.Grid]::SetColumn($at, 1); [void]$tick.Children.Add($at)
+      [Windows.Controls.Grid]::SetColumnSpan($tick, 2); [void]$meter.Children.Add($tick)
+    }
     $meter.Margin = Thick 0 0 8 0
     $line = Row @('50', '*', '34', '74') @((Text $w.tag 10 $script:C.soft), $meter, (Text "$($w.left)%" 10 $script:C.ink 'Medium'), $note)
     $line.Margin = Thick 28 0 0 0; $line.Height = 18

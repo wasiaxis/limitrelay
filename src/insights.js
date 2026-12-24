@@ -17,6 +17,29 @@ export function forecast(samples, resets, t = now()) {
   return (!resets || full < resets) && full - t <= 5 * 3600 ? Math.round(full) : null;
 }
 
+/** How far through a weekly or monthly window we are, in percent; null for a short one or an unknown end. */
+export function through(window, resets, t = now()) {
+  if (!resets || resets <= t || (window !== 'seven_day' && window !== 'month')) return null;
+  let start = resets - 7 * 86400;
+  if (window === 'month') {
+    const d = new Date(resets * 1000);
+    d.setUTCMonth(d.getUTCMonth() - 1);
+    start = d.getTime() / 1000;
+  }
+  return Math.min(100, Math.max(0, (100 * (t - start)) / (resets - start)));
+}
+
+/** When a long window reaches 100% at the pace it has had since it began, if that is before it resets. */
+export function pace(window, pct, resets, t = now()) {
+  const gone = through(window, resets, t);
+  // a day in, and a tenth used: less than that says too little about the rest
+  if (gone === null || pct < 10 || pct >= 100) return null;
+  const elapsed = (gone / 100) * (window === 'month' ? 30 : 7) * 86400;
+  if (elapsed < 86400) return null;
+  const full = t + ((100 - pct) * elapsed) / pct;
+  return full < resets ? Math.round(full) : null;
+}
+
 export function notify(text) {
   if (process.env.LIMITRELAY_NO_NOTIFY) return;
   const q = JSON.stringify(text);
@@ -97,7 +120,7 @@ export function track(rows) {
         h.level = level;
         changed = true;
       }
-      windows[k] = { ...w, full: forecast(h.samples, c.resets) };
+      windows[k] = { ...w, full: forecast(h.samples, c.resets) ?? pace(k, c.pct, c.resets) };
       // the shortest limit a tool has is the one its chart follows
       if (k === 'five_hour' || !chart) { chart = day(h.hours, now()); weekly = week(h.days, now()); }
     }

@@ -10,6 +10,7 @@ import * as usage from './usage.js';
 import * as focus from './focus.js';
 import * as tasks from './tasks.js';
 import * as remind from './remind.js';
+import { through } from './insights.js';
 import * as dialogs from './dialogs.js';
 import { ACCENTS, CHOICES, hex, look, reset, rgbOf, setLook, showInBar, toggleCard } from './look.js';
 import { blockedUntil, pick, rank } from './advice.js';
@@ -126,7 +127,7 @@ export function view(rows) {
     windows: Object.keys(TAGS).map((k) => [k, x.row.windows[k] ?? {}]).map(([k, w]) => ({ k, w: current(w) })).filter((y) => y.w && y.w.pct !== undefined)
       .map(({ k, w }) => {
         const full = x.row.windows[k].full; // at the pace of the last hour, when that comes before the reset
-        return { tag: TAGS[k] ?? k, short: { five_hour: '5h', seven_day: 'W', month: 'M' }[k] ?? k, left: Math.round(100 - w.pct), level: level(100 - w.pct), resets: w.resets ? until(w.resets) : '', full: full > now() ? full : null, out: full > now() ? until(full) : '' };
+        return { tag: TAGS[k] ?? k, short: { five_hour: '5h', seven_day: 'W', month: 'M' }[k] ?? k, left: Math.round(100 - w.pct), level: level(100 - w.pct), resets: w.resets ? until(w.resets) : '', mark: through(k, w.resets) === null ? null : Math.round(100 - through(k, w.resets)), full: full > now() ? full : null, out: full > now() ? until(full) : '' };
       }),
     bar: meter(100 - x.left, 12).join(''),
     detail: `${TAGS[x.tight.k]} limit${x.tight.resets ? ` · resets in ${until(x.tight.resets)}` : ''}`,
@@ -152,7 +153,10 @@ export function view(rows) {
   if (mine.figures === 'used') {
     for (const item of items) {
       item.left = 100 - item.left;
-      for (const w of item.windows) w.left = 100 - w.left;
+      for (const w of item.windows) {
+        w.left = 100 - w.left;
+        if (w.mark !== null) w.mark = 100 - w.mark;
+      }
     }
     if (barred && !items.includes(barred)) {
       barred.left = 100 - barred.left;
