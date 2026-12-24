@@ -467,7 +467,7 @@ test('the Windows taskbar widget draws its panel and its strip', { skip: process
   assert.ok(readFileSync(png).length > 10000);
   // a page inside the panel: Back and each line can be chosen
   const page = execFileSync('powershell', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', script, '-Node', process.execPath, '-Cli', bin, '-Once', '-View', view, '-Show', 'customize'], { encoding: 'utf8', timeout: 90000 });
-  assert.match(page, /choices=12/);
+  assert.match(page, /choices=14/);
 });
 
 test('a chosen action is done at once, without a second list, and any login can be given a name', async () => {
