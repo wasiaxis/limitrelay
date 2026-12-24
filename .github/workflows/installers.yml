@@ -9,6 +9,7 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - shell: pwsh
@@ -28,7 +29,8 @@ jobs:
       - name: installs, runs without any other Node.js, and goes away again
         shell: pwsh
         run: |
-          $setup = Start-Process dist\LimitRelay-Setup-x64.exe '/VERYSILENT','/SUPPRESSMSGBOXES','/TASKS=desktop' -Wait -PassThru
+          $setup = Start-Process dist\LimitRelay-Setup-x64.exe '/VERYSILENT','/SUPPRESSMSGBOXES','/TASKS=desktop' -PassThru
+          $setup.WaitForExit()
           if ($setup.ExitCode) { throw "setup ended with $($setup.ExitCode)" }
           $at = "$env:LOCALAPPDATA\Programs\LimitRelay"
           # an app Windows lists as LimitRelay, on the Start menu and the desktop
@@ -57,7 +59,7 @@ jobs:
           & "$at\bin\limitrelay.cmd" version; if ($LASTEXITCODE) { throw 'does not run' }
           & "$at\bin\lmr.cmd" help; if ($LASTEXITCODE) { throw 'lmr does not run' }
           # installing over itself is how an update goes
-          Start-Process dist\LimitRelay-Setup-x64.exe '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
+          (Start-Process dist\LimitRelay-Setup-x64.exe '/VERYSILENT','/SUPPRESSMSGBOXES' -PassThru).WaitForExit()
           & "$at\bin\limitrelay.cmd" widget stop
           # removing it from Settings shows our own window
           $remove = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*_is1' | Where-Object DisplayName -eq 'LimitRelay').UninstallString
@@ -69,7 +71,7 @@ jobs:
           $shot.Save("$PWD\pictures\uninstall.png")
           Get-Process unins000, _iu* -ErrorAction SilentlyContinue | Stop-Process -Force
           if (-not (Test-Path "$at\app")) { throw 'removed without being asked' }
-          Start-Process "$at\unins000.exe" '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
+          (Start-Process "$at\unins000.exe" '/VERYSILENT','/SUPPRESSMSGBOXES' -PassThru).WaitForExit()
           Start-Sleep 5
           if (Test-Path "$at\app") { throw 'still there after removing' }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
