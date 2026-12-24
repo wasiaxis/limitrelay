@@ -793,7 +793,7 @@ function New-Main($tallest, $tight, $cap) {
 
   $more = @()
   foreach ($s in @($v.switches | Where-Object { $_ })) { $more += @{ icon = 'swap'; title = $s.title; sub = $s.sub; run = @('use', "$($s.tool) $($s.account)") } }
-  if ($v.move) { $more += @{ icon = 'move'; title = 'Move work to another AI…'; run = @('behind', 'move') } }
+  if ($v.move) { $more += @{ icon = 'move'; title = "Move work to another AI$([char]0x2026)"; run = @('behind', 'move') } }
   if ($v.resume) { $more += @{ icon = 'clock'; title = $v.resume.title; sub = $v.resume.sub; run = @('behind', "continue $($v.resume.tool)") } }
   if ($v) { $more += @{ icon = 'chart'; title = 'History and usage'; run = @('page', @('history')) } }
   foreach ($m in $more) {

@@ -592,3 +592,11 @@ test('a full account is offered to be continued, and the first run does only wha
   await firstSteps(async () => replies.shift(), steps, () => {});
   assert.deepEqual(done, ['setup']);
 });
+
+test('Windows scripts keep to plain characters: PowerShell 5 reads a file without a mark as ANSI', () => {
+  for (const file of ['taskbar.ps1', 'tray.ps1', 'window.ps1']) {
+    const bad = readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8').split('\n')
+      .filter((line) => !line.trim().startsWith('#') && /[^\x00-\x7f]/.test(line.replace(/\s#.*$/, '')));
+    assert.deepEqual(bad, [], file);
+  }
+});
