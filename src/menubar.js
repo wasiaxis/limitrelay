@@ -203,7 +203,11 @@ const SETTINGS = [['figures', 'Figures show', 'percent'], ['theme', 'Theme', 'ci
 const BESIDE = [['icon', 'Icon', 'menubar.rectangle'], ['text', 'Text', 'textformat']];
 
 // ---- the pages behind a row. Each draws itself from the latest figures, so a change shows where it was made.
+const offered = (o) => (o === 'always' ? 'Always' : o === 'never' ? 'Never' : `At ${o}% used`);
+const offerPage = { title: 'Offer to switch', rows: (v) => [50, 70, 80, 90, 'always', 'never']
+  .map((o) => ({ title: offered(o), on: v.offer === o, run: ['offer', String(o)] })) };
 const settingsPage = { title: 'Settings', rows: (v) => [
+  { title: `Offer to switch:  ${offered(v.offer)}`, icon: 'arrow.left.arrow.right', more: true, run: ['page', offerPage] },
   { title: 'Start at login', icon: 'power', on: v.atLogin, run: ['login'] },
   { title: 'Refresh now', icon: 'arrow.clockwise', run: ['refresh'] },
   { title: 'Quit LimitRelay', icon: 'xmark.circle', run: ['quit'] },
@@ -549,7 +553,9 @@ function build(v, tallest, page, wideAs, tight = 0) {
       top += tall;
       separator();
     }
-    if (v.suggest) rows.push({ title: v.suggest.title, sub: v.suggest.sub, icon: 'arrow.left.arrow.right', run: ['use', `${v.suggest.tool} ${v.suggest.account}`] });
+    (v.switches || []).forEach((s) => rows.push({ title: s.title, sub: s.sub, icon: 'arrow.left.arrow.right', run: ['use', `${s.tool} ${s.account}`] }));
+    if (v.move) rows.push({ title: 'Move work to another AI…', icon: 'arrowshape.turn.up.right', run: ['behind', 'move'] });
+    if (v.resume) rows.push({ title: v.resume.title, sub: v.resume.sub, icon: 'clock.arrow.circlepath', run: ['behind', `continue ${v.resume.tool}`] });
     rows.push({ title: 'History and usage', icon: 'chart.bar', run: ['page', historyPage], more: true });
     (v.problems || []).forEach((p) => rows.push({ title: `${p.name}: ${p.text}`, icon: 'exclamationmark.triangle.fill', run: ['visit', p.url] }));
     if (v.update) rows.push({ title: `Update to ${v.update}`, icon: 'arrow.up.circle.fill', run: ['terminal', ' update'], key: 'u' });
@@ -578,7 +584,7 @@ function build(v, tallest, page, wideAs, tight = 0) {
       targets.push({ box, x, at: top, w: wide - 4, h: 44, fill: P.tile, hover: rgb(...ACCENT, 0.24), run: r.run, key: r.key });
     });
     top += 48;
-    rows = rows.filter((r) => ['exclamationmark.triangle.fill', 'arrow.left.arrow.right', 'chart.bar'].includes(r.icon));
+    rows = rows.filter((r) => ['exclamationmark.triangle.fill', 'arrow.left.arrow.right', 'clock.arrow.circlepath', 'arrowshape.turn.up.right', 'chart.bar'].includes(r.icon));
   }
   const per = !page && width > WIDTH ? 2 : 1;
   const single = page && page.single;
@@ -902,6 +908,7 @@ function run(argv) {
     // `widget login` also starts a widget, which answers that one is already running
     login: () => { cli_(`widget ${v.atLogin ? 'logout' : 'login'}`); refresh(); },
     refresh: () => refresh(),
+    offer: (value) => { cli_(`widget offer ${value}`); refresh(); },
     quit: () => app.terminate(null),
   };
   const choose = (at) => {

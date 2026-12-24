@@ -398,7 +398,7 @@ test('Antigravity is a terminal tool with one login: it opens and signs in, and 
 
 test('usage is counted per project, cost kept per chat, and a switch is offered only when it helps', async () => {
   const usage = await import('../src/usage.js');
-  const { suggestion } = await import('../src/widget.js');
+  const { switches, offerMove, moveWork } = await import('../src/widget.js');
   const t = Math.floor(Date.now() / 1000);
   usage.recordCost({ session_id: 'a', cost: { total_cost_usd: 1 }, workspace: { project_dir: '/x/shop' } }, 'main', t);
   usage.recordCost({ session_id: 'a', cost: { total_cost_usd: 3 }, workspace: { project_dir: '/x/shop' } }, 'main', t);
@@ -409,9 +409,20 @@ test('usage is counted per project, cost kept per chat, and a switch is offered 
   assert.match(s.projects[0].sub, /Claude 1\.5M.*ChatGPT 2k.*about \$3\.00/);
 
   const row = (account, pct, selected) => ({ provider: 'claude', account, selected, windows: { five_hour: { pct, resets: t + 3600 } } });
-  assert.equal(suggestion([row('main', 85, true), row('work', 10)], 70).account, 'work');
-  assert.equal(suggestion([row('main', 50, true), row('work', 10)], 70), null); // not running high yet
-  assert.equal(suggestion([row('main', 85, true), row('work', 75)], 70), null); // the other is nearly as full
+  // offered only once the one in use reaches the level chosen, and only when the other has more room
+  const at = (pct, other, offer = 50) => switches([row('main', pct, true), row('work', other)], { warn: 70, figures: 'left', offer });
+  assert.deepEqual(at(40, 10), []);
+  assert.deepEqual([at(50, 10)[0].account, at(50, 10)[0].urgent, at(50, 10)[0].sub], ['work', false, 'For new windows: 90% left, now 50% left']);
+  assert.equal(at(85, 10)[0].urgent, true);
+  assert.deepEqual(at(60, 75), []);
+  assert.equal(at(5, 75, 'always').length, 1);
+  assert.deepEqual(at(99, 10, 'never'), []);
+  assert.equal(offerMove([row('main', 40, true)], 50), false);
+  assert.equal(offerMove([row('main', 60, true)], 50), true);
+  const chosen = [];
+  const ui = { pick: async () => 0, folder: async () => '/work/app', terminal: async (_, words) => chosen.push(words[0]), tell: async () => null };
+  await moveWork(ui);
+  assert.ok(chosen.every((w) => w === 'relay'));
 });
 
 test('a new version is asked for again soon after a failure, and every hour otherwise', async () => {
@@ -559,4 +570,33 @@ test('the widget does not take the account of the window that started it, and a 
   accounts.rename('claude', 'work', 'job');
   assert.equal(readJson(path.join(stateDir(), 'claude@job.json'), {}).t, 5);
   accounts.remove('claude', 'job');
+});
+
+test('a full account is offered to be continued, and the first run does only what was agreed to', async () => {
+  const { paused, continueWhenFree } = await import('../src/widget.js');
+  const { firstSteps } = await import('../src/manage.js');
+  const t = 1_800_000_000;
+  const full = [{ provider: 'claude', windows: { five_hour: { pct: 100, resets: t + 3600 } } }];
+  assert.equal(paused(full, t).tool, 'claude');
+  assert.match(paused(full, t).sub, /then reopens your chat/);
+  assert.equal(paused([{ provider: 'claude', windows: { five_hour: { pct: 10, resets: t + 3600 } } }], t), null);
+  const opened = [];
+  const ui = { folder: async () => '/work/app', terminal: async (_, words, dir) => opened.push([words, dir]) };
+  assert.equal(await continueWhenFree('claude', ui), true);
+  assert.deepEqual(opened, [[['wait', 'claude'], '/work/app']]);
+  assert.equal(await continueWhenFree('claude', { ...ui, folder: async () => null }), false);
+
+  const done = [];
+  const replies = ['', 'n', ''];
+  const steps = Object.fromEntries(['setup', 'widget', 'accounts'].map((k) => [k, () => (done.push(k), k)]));
+  await firstSteps(async () => replies.shift(), steps, () => {});
+  assert.deepEqual(done, ['setup']);
+});
+
+test('Windows scripts keep to plain characters: PowerShell 5 reads a file without a mark as ANSI', () => {
+  for (const file of ['taskbar.ps1', 'tray.ps1', 'window.ps1']) {
+    const bad = readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8').split('\n')
+      .filter((line) => !line.trim().startsWith('#') && /[^\x00-\x7f]/.test(line.replace(/\s#.*$/, '')));
+    assert.deepEqual(bad, [], file);
+  }
 });

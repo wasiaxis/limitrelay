@@ -6,7 +6,7 @@
 
 | Command | Does |
 |---------|------|
-| `lmr setup` | Turn on the panel and status lines (once) |
+| `lmr guide` | Set everything up, one question at a time |
 | `lmr` | See your limits |
 | `lmr claude` (or `codex`, `agy` …) | Open your AI CLI with the panel under it |
 | `lmr accounts` | Add and manage accounts from a menu |
@@ -98,12 +98,14 @@ A colour of your own: `lmr widget accent '#ff8800'`.
 
 | Command | Does |
 |---------|------|
+| `lmr guide` | Set LimitRelay up one question at a time; it starts by itself the first time you run `lmr` |
 | `lmr setup [claude\|codex\|agy\|opencode\|shell]` | Turn integrations on |
 | `lmr uninstall` | Turn them all off |
 | `lmr settings` | A menu for every setting |
 | `lmr doctor` | Check the installation |
 | `lmr update [--check]` | Get the newest version |
 | `lmr auto on\|off` | Automatic switching (off by default) |
+| `lmr offer 70` | The widget offers to switch once the account in use is 70% used (default 50; also `always` or `never`) |
 | `lmr cap 97` | Set the cap for both windows |
 | `lmr cap 5h 97` · `lmr cap week 98` | Set one of them |
 | `lmr warn 70` · `lmr crit 90` | Warning and critical colours and alerts |

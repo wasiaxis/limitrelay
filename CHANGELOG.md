@@ -6,6 +6,9 @@
 - `help` fits one screen with the everyday commands; `help all` lists every command, and `help <command>` explains one with examples. `<command> --help` does the same.
 - A mistyped command suggests the right one.
 - The command reference is reorganised by task, and the README lists the everyday commands.
+- The first run asks three questions and sets up what you say yes to: the panel, the widget, a second account. `lmr guide` asks them again.
+- The widget offers to switch account, or to move work to another AI, once the account in use is 50% used. Change the level under Settings or with `lmr offer`.
+- When the account in use is at its limit, the widget offers "Continue when free": pick the project, and its chat reopens when the limit starts again.
 
 ## 0.9.0
 

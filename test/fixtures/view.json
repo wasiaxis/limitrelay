@@ -422,12 +422,14 @@
  ],
  "warn": 70,
  "crit": 90,
- "suggest": {
+ "resume": {"tool": "claude", "title": "Continue Claude when free", "sub": "Waits until 3:40pm, then reopens your chat"},
+ "move": true, "offer": 50,
+ "switches": [{
   "tool": "claude",
   "account": "home",
   "title": "Switch Claude to home",
   "sub": "For new windows: 92% left, not 28%"
- },
+ }],
  "usage": {
   "ready": true,
   "total": "4.2M",

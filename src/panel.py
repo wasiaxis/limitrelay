@@ -281,9 +281,13 @@ class View:
             page.pack_start(self.card(item, layout in ('compact', 'mini')), False, False, 0)
         if not v.get('items'):
             page.pack_start(label('No AI has reported a limit yet. Chat once, then look again.', 'soft', wrap=True), False, False, 8)
-        if v.get('suggest'):
-            s = v['suggest']
-            self.action(page, f"⇄  {s['title']}", s['sub'], lambda _: self.run(['use', s['tool'], s['account']]))
+        for s in v.get('switches', []):
+            self.action(page, f"⇄  {s['title']}", s['sub'], lambda _, s=s: self.run(['use', s['tool'], s['account']]))
+        if v.get('move') and shutil.which('zenity'):
+            self.action(page, '➜  Move work to another AI…', None, lambda _: self.run(['widget', 'move']))
+        if v.get('resume') and shutil.which('zenity'):
+            tool = v['resume']['tool']
+            self.action(page, f"◷  {v['resume']['title']}", v['resume']['sub'], lambda _: self.run(['widget', 'continue', tool]))
         self.desktop(page)
         self.accounts(page)
 

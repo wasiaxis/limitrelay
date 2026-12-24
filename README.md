@@ -118,7 +118,7 @@ The [getting started guide](docs/getting-started.md) walks through it step by st
 
 | Type | To |
 |------|----|
-| `lmr setup` | turn LimitRelay on (once) |
+| `lmr guide` | set it up, one question at a time |
 | `lmr` | see your limits and reset times |
 | `lmr claude`, `lmr codex` … | open your AI CLI with the panel under it |
 | `lmr go "fix the tests"` | start the AI with the most room |
