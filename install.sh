@@ -21,7 +21,7 @@ main() {
 
   if [ "${1:-}" = "--uninstall" ]; then
     [ -x "$DIR/current/bin/limitrelay.js" ] && command -v node >/dev/null && node "$DIR/current/bin/limitrelay.js" uninstall >/dev/null || true
-    rm -rf "$DIR"; rm -f "$BIN/limitrelay"
+    rm -rf "$DIR"; rm -f "$BIN/limitrelay"; [ -L "$BIN/lmr" ] && [ "$(readlink "$BIN/lmr")" = "$BIN/limitrelay" ] && rm -f "$BIN/lmr"
     ok "removed. Your settings in ~/.limitrelay were kept."; echo; return
   fi
 
@@ -54,6 +54,8 @@ main() {
   chmod +x "$DIR/current/bin/limitrelay.js"
   ln -sfn "$DIR/current/bin/limitrelay.js" "$BIN/limitrelay"
   ok "installed to $BIN/limitrelay"
+  # the short name, unless something else of that name is already there
+  if [ -L "$BIN/lmr" ] || [ ! -e "$BIN/lmr" ]; then ln -sfn "$BIN/limitrelay" "$BIN/lmr"; ok "short name: lmr"; fi
 
   case ":$PATH:" in *":$BIN:"*) ;; *) printf '\n  Add this to your shell profile:\n    %sexport PATH="%s:$PATH"%s\n' "$B" "$BIN" "$N" ;; esac
   found="$(command -v limitrelay || true)"

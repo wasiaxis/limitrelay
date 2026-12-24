@@ -25,62 +25,11 @@ import * as manage from '../src/manage.js';
 import { bar, box, modelTable, name, statusText, table, thin, until, when } from '../src/render.js';
 import { available, check, checkBehind } from '../src/updates.js';
 import * as usage from '../src/usage.js';
+import { cli, commandHelp, helpText, unknown, WORDS } from '../src/help.js';
 import { about, checklist, goodbye, header, help, nextSteps, support, VERSION, welcome } from '../src/ui.js';
 import { installed, next, preferred, request, spare, supervise, TOOLS, toolFor } from '../src/run.js';
 import { previous, previousAgy, profileBlocked, setup, uninstall } from '../src/setup.js';
 import { serveCodex } from '../src/statusline.js';
-
-const HELP = `limitrelay: your AI coding limits in one place, and your work moves on when one runs out
-
-See your limits
-  limitrelay                     usage and reset times
-  limitrelay watch               keep refreshing (--fresh: ask every tool now)
-  limitrelay best                which AI to use now
-  limitrelay go ["task"]         start the AI with the most room, on your task
-  limitrelay queue add "task"    line up work; queue run does it, waiting for limits to reset
-  limitrelay checkpoint [save|restore <id>]      undo what an AI did to your files (git folders)
-  limitrelay team [join <folder> <name>|leave]   see the whole team's room, no server
-  limitrelay demo                what it looks like, with made-up figures
-  limitrelay widget [login|stop] your limits in the menu bar or notification area
-  limitrelay widget customize    theme, colour, layout and cards of the widget
-  limitrelay tools               CLIs supported and popular; tools install|update|hide|show|add|remove <name>
-  limitrelay trending [mcp|local|editor|helper|all] [--fresh]  what developers use most
-  limitrelay report              your last 7 days
-  limitrelay usage               tokens per project, and cost per account
-  limitrelay models [tool]       per-model figures from this computer (claude, codex)
-  limitrelay --json              the same data for scripts
-  limitrelay line                one line for tmux, Starship or your prompt
-  limitrelay check <tool> [--max=80]             exit 0 under, 1 over: gate scripts and jobs
-  limitrelay mcp                 let your agents ask what is left
-  limitrelay card [file.svg]     a shareable picture of your usage
-
-Work across AIs
-  limitrelay run <cli> [args]    open any CLI with the panel under it (also: limitrelay codex)
-      Ctrl+] then a key          switch account or move the work to another AI
-
-  limitrelay accounts                            see room on each account; pick, add, remove
-  limitrelay open claude|codex <account>         this window only, on that account
-  limitrelay account here claude|codex <account|none>   this project always uses it
-  limitrelay wait [claude|codex]                 continue the chat when the limit starts again
-  limitrelay account add claude|codex <name>     sign in a second account
-  limitrelay account list | remove <tool> <name>
-  limitrelay use claude|codex <name>             the account the next window opens with
-  limitrelay switch [name]                       inside a chat: same conversation, other account
-  limitrelay relay [tool] [--note="..."]         move the work to another AI (claude, codex, agy, opencode, copilot, cursor, qwen)
-
-Set up and look after
-  limitrelay auto on|off         switch by itself at the cap      limitrelay cap 97 · cap week 98
-  limitrelay settings            change any of this from a menu
-  limitrelay theme default|mono|colorblind|neon                   limitrelay warn 70 · crit 90
-  limitrelay notify on|off       desktop notes at warn/crit/reset
-  limitrelay setup               panel in your terminals + status lines (undo: uninstall)
-  limitrelay config list|get|set|unset|reset                      every setting
-  limitrelay handoffs [show|remove <n>|clear]                     what was passed on
-  limitrelay doctor              check your setup            limitrelay update [--check]
-  limitrelay config set updates notify|auto|off                how you hear about new versions
-  limitrelay support | suggest   help us, ask for a feature  limitrelay about | version
-  limitrelay completion zsh|bash|fish|powershell
-  limitrelay --probe             read Claude now (sends one tiny Haiku request)`;
 
 async function stdinJson() {
   let text = '';
@@ -159,10 +108,19 @@ async function waitAndResume(word, message) {
 }
 
 async function main(args) {
+  // `help watch` and `watch --help`; after `run <cli>` or `queue run --`, --help is the CLI's own
+  const cut = args.indexOf('--');
+  const own = cut < 0 ? args : args.slice(0, cut);
+  const asked = !(toolFor(args[0]) || (args[0] === 'run' && args[1] && !args[1].startsWith('-'))) && own.some((a) => a === '--help' || a === '-h');
+  if (asked || args[0] === 'help') {
+    const topic = [...(args[0] === 'help' ? own.slice(1) : own)].find((a) => !a.startsWith('-'));
+    if (!topic || topic === 'all') return console.log(help(helpText(topic === 'all')));
+    const found = commandHelp(topic);
+    if (!found) throw new Error(unknown(topic));
+    return console.log(found);
+  }
   // after `queue run --`, every word belongs to the CLI that runs the task
   if (args[0] === 'queue') {
-    const cut = args.indexOf('--');
-    const own = cut < 0 ? args : args.slice(0, cut);
     const [, action, ...words] = own.filter((a) => !a.startsWith('--'));
     const tool = own.find((a) => a.startsWith('--tool='))?.slice(7);
     if (action === 'add') return console.log(queue.add(words, { tool }));
@@ -181,7 +139,6 @@ async function main(args) {
   const flags = new Set(args.filter((a) => a.startsWith('--')));
   const value = (k) => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
   let [command, target, extra] = args.filter((a) => !a.startsWith('--'));
-  if (flags.has('--help') || args[0] === '-h') return console.log(help(HELP));
   if (flags.has('--version') || args[0] === '-v') return console.log(VERSION);
 
   if (command === 'widget') accounts.outside();
@@ -294,7 +251,6 @@ async function main(args) {
   if (command === 'completion') return console.log(manage.completion(target));
   if (command === 'about') return console.log(about());
   if (command === 'version') return console.log(VERSION);
-  if (command === 'help') return console.log(help(HELP));
   if (['auto', 'notify', 'bar', 'warn', 'crit', 'theme'].includes(command)) {
     const v = manage.set(command, target);
     if (command !== 'auto') return console.log(`${command}: ${target}${['warn', 'crit'].includes(command) ? '%' : ''}`);
@@ -455,7 +411,9 @@ async function main(args) {
     writeFileSync(file, card(await readAll()));
     return console.log(`Saved ${file}`);
   }
-  if (command) throw new Error(`unknown command: ${command}\n${HELP}`);
+  // a word that is neither a command nor an AI CLI
+  if (command && !WORDS.includes(command)) throw new Error(unknown(command));
+  if (command) throw new Error(`${command}: not understood\n${commandHelp(command) ?? unknown(command)}`);
   if (flags.has('--probe') && !(await providers.claude.probe())) console.error('Claude did not report its limits.');
   // the first time a person runs it, say hello; scripts and pipes never see this
   const hello = path.join(stateDir(), 'welcomed');
@@ -471,6 +429,7 @@ async function main(args) {
   const saved = !flags.has('--fresh') && !flags.has('--probe') && readJson(path.join(stateDir(), 'rows.json'), null);
   const rows = saved && Date.now() / 1000 - saved.t < 180 ? readNow(20) : await readAll();
   console.log(flags.has('--json') ? JSON.stringify(rows, null, 2) : [table(rows), ...paces(rows).map((p) => (thin() ? `  ${p}` : p))].join('\n'));
+  if (process.stdout.isTTY && !flags.has('--json')) console.log(`\n  ${cli()} help · what else you can do`);
 }
 
 /** Internal: the two panel lines and the menu, asked for by src/bridge.py. */

@@ -17,6 +17,7 @@ deb=build/deb
 mkdir -p "$deb/DEBIAN" "$deb/usr/lib" "$deb/usr/bin"
 cp -R "build/$name" "$deb/usr/lib/limitrelay"
 ln -s ../lib/limitrelay/bin/limitrelay.js "$deb/usr/bin/limitrelay"
+ln -s limitrelay "$deb/usr/bin/lmr"
 cat > "$deb/DEBIAN/control" <<CONTROL
 Package: limitrelay
 Version: $version
@@ -49,10 +50,12 @@ AI coding limits under any CLI, with relay and account switching.
 mkdir -p %{buildroot}/usr/lib %{buildroot}/usr/bin
 cp -R "$PWD/build/$name" %{buildroot}/usr/lib/limitrelay
 ln -s ../lib/limitrelay/bin/limitrelay.js %{buildroot}/usr/bin/limitrelay
+ln -s limitrelay %{buildroot}/usr/bin/lmr
 
 %files
 /usr/lib/limitrelay
 /usr/bin/limitrelay
+/usr/bin/lmr
 SPEC
 rpmbuild -bb --quiet --define "_topdir $top" --define "__brp_mangle_shebangs %{nil}" "$top/limitrelay.spec"
 cp "$top"/RPMS/noarch/*.rpm "dist/limitrelay-${version}.noarch.rpm"

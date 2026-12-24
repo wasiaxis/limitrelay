@@ -1,24 +1,50 @@
 # Command reference
 
-## Seeing usage
+`lmr` is short for `limitrelay`. Both names work everywhere. In a terminal, `lmr help` shows the everyday commands, `lmr help all` shows every command, and `lmr help <command>` explains one, with examples.
+
+## Start here
 
 | Command | Does |
 |---------|------|
-| `limitrelay` | Usage and reset times for every tool and account |
-| `limitrelay watch` | The same, refreshed every 15 seconds |
-| `limitrelay --json` | The same as JSON, for scripts |
-| `limitrelay models [claude\|codex]` | Replies and tokens per model, from session files on this computer |
-| `limitrelay card [file.svg]` | A picture of your usage without account names |
-| `limitrelay --probe` | Reads Claude's limits now (one small Haiku request) |
+| `lmr setup` | Turn on the panel and status lines (once) |
+| `lmr` | See your limits |
+| `lmr claude` (or `codex`, `agy` …) | Open your AI CLI with the panel under it |
+| `lmr accounts` | Add and manage accounts from a menu |
+| `lmr widget` | Put your limits in the menu bar, taskbar or tray |
+| `lmr doctor` | Check that everything works |
 
-## Running a CLI
+## See your limits
 
 | Command | Does |
 |---------|------|
-| `limitrelay run <cli> [args]` | Opens any CLI with the panel under it |
-| `limitrelay claude`, `codex`, `agy`, `opencode`, `copilot`, `cursor`, `qwen` | Short form |
+| `lmr` | Usage and reset times for every tool and account |
+| `lmr watch` | The same, refreshed every 15 seconds |
+| `lmr --fresh` | Ask every tool now instead of using the reading of the last 3 minutes |
+| `lmr --json` | The same as JSON, for scripts |
+| `lmr --probe` | Read Claude now (one small Haiku request) |
+| `lmr best` | Which AI to use now |
+| `lmr usage` | Tokens per project over seven days, and estimated cost per Claude account |
+| `lmr report` | Your last seven days |
+| `lmr models [claude\|codex]` | Replies and tokens per model, from session files on this computer |
+| `lmr check <tool> [--max=80]` | Exit code 0 while under, 1 when over, 2 if unknown |
+| `lmr line` | One line for tmux (`set -g status-right '#(limitrelay line)'`), Starship or a prompt |
+| `lmr card [file.svg]` | A picture of your usage without account names |
 
-Arguments after the CLI name are passed through unchanged.
+## Work with your AIs
+
+| Command | Does |
+|---------|------|
+| `lmr run <cli> [args]` | Open any CLI with the panel under it. Arguments after the CLI name are passed through unchanged |
+| `lmr claude` · `lmr codex` · `lmr agy` · `lmr opencode` · `lmr copilot` · `lmr cursor` · `lmr qwen` | Short form of `run` |
+| `lmr go ["task"]` | Start the AI with the most room, with your task as its first message |
+| `lmr relay [tool]` | Move the work to another AI |
+| `lmr relay codex --note="finish the tests"` | The same, with a note added to the handoff |
+| `lmr wait [claude\|codex] [--then="..."]` | Continue the last chat when the limit starts again |
+| `lmr queue add "task" [--tool=codex]` | Line up a task for this folder |
+| `lmr queue run [-- flags]` | Run the queue, waiting for limits to reset. CLIs keep their normal permissions; to let one edit files, pass its own flag after `--` |
+| `lmr queue` · `lmr queue remove <n or done>` | See or tidy the queue |
+| `lmr checkpoint` · `lmr checkpoint save` · `lmr checkpoint restore <id>` | Snapshots of a git folder; one is made before each move (setting `checkpoint`) |
+| `lmr handoffs` · `lmr handoffs show <n>` · `lmr handoffs remove <n>` · `lmr handoffs clear` | List, read or delete handoff files |
 
 ### Panel keys
 
@@ -35,98 +61,82 @@ Press **Ctrl+]**, then:
 
 ## Accounts
 
-| Command | Does |
-|---------|------|
-| `limitrelay account add claude\|codex <name>` | Create an account and sign in |
-| `limitrelay account list` | Accounts and who is signed in |
-| `limitrelay account remove claude\|codex <name>` | Forget an account. Chats and settings stay |
-| `limitrelay use claude\|codex <name>` | Choose the account the next window opens with |
-| `limitrelay switch [name]` | Inside a LimitRelay window: same conversation, other account |
-
-## Relay
+Four commands choose an account: `use` for new windows, `switch` for the chat you are in, `open` for one window, `account here` for one folder.
 
 | Command | Does |
 |---------|------|
-| `limitrelay relay [tool]` | Move the work to another AI |
-| `limitrelay relay codex --note="finish the tests"` | Add a note to the handoff |
+| `lmr accounts` | Room left on each account; pick, add or remove from a menu |
+| `lmr use [claude\|codex] <name>` | The account new windows open with (name the tool if both have it) |
+| `lmr switch [name]` | Inside a LimitRelay window: same conversation, other account |
+| `lmr open claude\|codex <name>` | One window on that account; new windows elsewhere are not changed |
+| `lmr account add claude\|codex <name>` | Create an account and sign in |
+| `lmr account list` | Accounts and who is signed in |
+| `lmr account rename claude work office` | Rename an added account; it stays signed in |
+| `lmr account remove claude\|codex <name>` | Forget an account. Chats and settings stay |
+| `lmr account here claude work` | New windows opened through LimitRelay in this folder use that account (`none` to undo) |
 
-## Housekeeping
-
-| Command | Does |
-|---------|------|
-| `limitrelay config` | Every setting and whether you changed it |
-| `limitrelay config get\|set\|unset <key> [value]` | Read, change or undo one setting |
-| `limitrelay config reset` · `config path` | Back to defaults · where the file is |
-| `limitrelay handoffs` | List handoff files |
-| `limitrelay handoffs show\|remove <n>` · `handoffs clear` | Read or delete them |
-| `limitrelay doctor` | Check the installation |
-| `limitrelay update [--check]` | Get the newest version |
-| `limitrelay about` · `version` | Copyright and version |
-| `limitrelay completion zsh\|bash\|powershell` | Tab completion, e.g. `eval "$(limitrelay completion zsh)"` |
-| `limitrelay suggest` | Where to ask for a feature |
-
-## Settings and setup
+## Widget
 
 | Command | Does |
 |---------|------|
-| `limitrelay auto on\|off` | Automatic switching (off by default) |
-| `limitrelay settings` | A menu for every setting |
-| `limitrelay setup codex`, `setup opencode` | Add LimitRelay to that tool's own status line |
-| `limitrelay accounts` | Room left on each account; pick, add or remove |
-| `limitrelay use <name>` | Use that account (name the tool too if both have it) |
-| `limitrelay wait [claude or codex] [--then="..."]` | Continue the last chat when the limit starts again |
-| `limitrelay go ["task"]` | Start the AI with the most room, with your task as its first message |
-| `limitrelay queue add "task" [--tool=codex]` | Line up a task for this folder |
-| `limitrelay queue run [-- flags]` | Run the queue, waiting for limits to reset. CLIs keep their normal permissions; to let one edit files, pass its own flag after `--` |
-| `limitrelay queue`, `queue remove <n or done>` | See or tidy the queue |
-| `limitrelay checkpoint`, `save`, `restore <id>` | Snapshots of a git folder; one is made before each move (setting `checkpoint`) |
-| `limitrelay team join <folder> <name>`, `team`, `team leave` | Percentages shared through a folder your team already syncs |
-| `limitrelay demo` | A tour with made-up figures |
-| `limitrelay widget` | Your tightest figure in the macOS menu bar, the Windows notification area or the Linux tray; click for all of them |
-| `limitrelay widget login`, `logout`, `stop` | Start it at every login, stop doing so, or just close it |
-| `limitrelay widget add claude`, `remove claude work` | Add or remove an account in pop-up windows (also `codex`) |
-| `limitrelay account rename claude work office` | Rename an added account; it stays signed in |
-| `limitrelay account here claude work` (or `none`) | New windows opened through LimitRelay in this folder use that account |
-| `limitrelay widget manage` | All accounts in a window: add, rename, sign in again, use, open, remove |
-| `limitrelay open claude work` | One window on that account; new windows elsewhere are not changed |
-| `limitrelay widget print` | The same for SwiftBar, xbar or Argos |
-| `limitrelay line` | One line for tmux (`set -g status-right '#(limitrelay line)'`), Starship or a prompt |
-| `limitrelay check <tool> [--max=80]` | Exit code 0 while under, 1 when over, 2 if unknown |
-| `limitrelay mcp` | MCP server: agents ask for limits and the best AI (`claude mcp add limitrelay -- limitrelay mcp`) |
-| `limitrelay --fresh` | Ask every tool now instead of using the reading of the last 3 minutes |
-| `limitrelay tools` | Supported and popular CLIs, with what you have installed |
-| `limitrelay tools install <name>` | Install a CLI with npm, or see where to get it |
-| `limitrelay tools update [name or all]` | Update the AI tools you have |
-| `limitrelay trending [mcp, local, editor, helper or all] [--fresh]` | What developers use most |
-| `limitrelay tools hide <name>`, `show <name>` | Choose what the panel and menus offer |
-| `limitrelay tools add <command> [flag]`, `remove <name>` | Add your own CLI; the flag (such as `-i`) is how it takes a first prompt |
-| `limitrelay best` | Which AI to use now |
-| `limitrelay report` | Your last seven days |
-| `limitrelay usage` | Tokens per project over seven days, and estimated cost per Claude account |
-| `limitrelay cap 97` | Set the cap for both windows |
-| `limitrelay cap 5h 97`, `cap week 98` | Set one of them |
-| `limitrelay warn 70`, `limitrelay crit 90` | Warning and critical colours and alerts |
-| `limitrelay theme default\|mono\|colorblind\|neon` | Terminal colours |
-| `limitrelay notify on\|off` | Desktop notifications |
-| `limitrelay bar on\|off` | The two-line terminal panel |
-| `limitrelay setup [claude\|codex\|agy\|opencode\|shell]` | Turn integrations on |
-| `limitrelay uninstall` | Turn them all off |
-| `limitrelay support` | Help, bug reports and contacts |
-
-`setup` also adds LimitRelay's native Codex status line (an MCP server named `limitrelay-statusline`; choose **LimitRelay limits** once in Codex's `/statusline`) and its OpenCode TUI plugin under `<OpenCode config>/plugins/limitrelay/`. `uninstall` removes both. An existing server with the same name, or a foreign plugin folder, is left alone.
+| `lmr widget` | Your tightest figure in the macOS menu bar, the Windows notification area or the Linux tray; click for all of them |
+| `lmr widget login` · `lmr widget logout` · `lmr widget stop` | Start it at every login, stop doing so, or just close it |
+| `lmr widget customize` | Theme, colour, layout and cards |
+| `lmr widget manage` | All accounts in a window: add, rename, sign in again, use, open, remove |
+| `lmr widget add claude` · `lmr widget remove claude work` | Add or remove an account in pop-up windows (also `codex`) |
+| `lmr widget print` | The same for SwiftBar, xbar or Argos |
 
 ## How the widget looks
 
-`limitrelay widget customize` opens a window to choose the theme, colour, layout, card order and which cards show.
-The same from a terminal: `limitrelay widget theme dark`, `widget accent purple`, `widget layout wide`,
+`lmr widget customize` opens a window to choose the theme, colour, layout, card order and which cards show.
+The same from a terminal: `lmr widget theme dark`, `widget accent purple`, `widget layout wide`,
 `widget order name`, `widget links hidden`, `widget accounts all`.
 The item beside the clock: `widget icon bars`, `widget text both limits`, `widget shows highest`.
-A colour of your own: `limitrelay widget accent '#ff8800'`.
+A colour of your own: `lmr widget accent '#ff8800'`.
+
+## Set up and look after
+
+| Command | Does |
+|---------|------|
+| `lmr setup [claude\|codex\|agy\|opencode\|shell]` | Turn integrations on |
+| `lmr uninstall` | Turn them all off |
+| `lmr settings` | A menu for every setting |
+| `lmr doctor` | Check the installation |
+| `lmr update [--check]` | Get the newest version |
+| `lmr auto on\|off` | Automatic switching (off by default) |
+| `lmr cap 97` | Set the cap for both windows |
+| `lmr cap 5h 97` · `lmr cap week 98` | Set one of them |
+| `lmr warn 70` · `lmr crit 90` | Warning and critical colours and alerts |
+| `lmr notify on\|off` | Desktop notifications |
+| `lmr theme default\|mono\|colorblind\|neon` | Terminal colours |
+| `lmr bar on\|off` | The two-line terminal panel |
+| `lmr config` | Every setting and whether you changed it |
+| `lmr config get\|set\|unset <key> [value]` | Read, change or undo one setting |
+| `lmr config reset` · `lmr config path` | Back to defaults, or where the file is |
+| `lmr completion zsh\|bash\|fish\|powershell` | Tab completion, e.g. `eval "$(limitrelay completion zsh)"` |
+| `lmr support` · `lmr suggest` | Help, bug reports and feature requests |
+| `lmr about` · `lmr version` | Copyright and version |
+
+`setup` also adds LimitRelay's native Codex status line (an MCP server named `limitrelay-statusline`; choose **LimitRelay limits** once in Codex's `/statusline`) and its OpenCode TUI plugin under `<OpenCode config>/plugins/limitrelay/`. `uninstall` removes both. An existing server with the same name, or a foreign plugin folder, is left alone.
+
+## More
+
+| Command | Does |
+|---------|------|
+| `lmr tools` | Supported and popular CLIs, with what you have installed |
+| `lmr tools install <name>` | Install a CLI with npm, or see where to get it |
+| `lmr tools update [name or all]` | Update the AI tools you have |
+| `lmr tools hide <name>` · `lmr tools show <name>` | Choose what the panel and menus offer |
+| `lmr tools add <command> [flag]` · `lmr tools remove <name>` | Add your own CLI; the flag (such as `-i`) is how it takes a first prompt |
+| `lmr trending [mcp\|local\|editor\|helper\|all] [--fresh]` | What developers use most |
+| `lmr mcp` | MCP server: agents ask for limits and the best AI (`claude mcp add limitrelay -- limitrelay mcp`) |
+| `lmr team join <folder> <name>` · `lmr team` · `lmr team leave` | Percentages shared through a folder your team already syncs |
+| `lmr demo` | A tour with made-up figures |
 
 ## OpenCode and Copilot accounts
 
-`limitrelay profile add opencode work`, then `limitrelay profile opencode work login` and `limitrelay profile opencode work`. Each account has a folder of its own, so its history is separate too. A new Copilot account may use your GitHub sign-in until you sign in inside it.
+`lmr profile add opencode work`, then `lmr profile opencode work login` and `lmr profile opencode work`. Each account has a folder of its own, so its history is separate too. A new Copilot account may use your GitHub sign-in until you sign in inside it.
 
 ## Desktop apps
 
-`limitrelay app` lists them; `limitrelay app claude work` (or `chatgpt`, `antigravity`) opens a separate window signed in as that account, leaving your usual window as it is. Sign in once per account, with your usual window of that app quit, because the browser hands the sign-in to whichever one opened first. Antigravity accounts are added with `limitrelay app add antigravity work`. macOS; on Windows, Claude and Antigravity when installed in their usual folders (not yet tried there).
+`lmr app` lists them; `lmr app claude work` (or `chatgpt`, `antigravity`) opens a separate window signed in as that account, leaving your usual window as it is. Sign in once per account, with your usual window of that app quit, because the browser hands the sign-in to whichever one opened first. Antigravity accounts are added with `lmr app add antigravity work`. macOS; on Windows, Claude and Antigravity when installed in their usual folders (not yet tried there).

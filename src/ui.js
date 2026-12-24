@@ -79,9 +79,9 @@ export function checklist(text) {
   }).join('\n');
 }
 
-/** Help with its commands picked out. */
+/** Help with its headings and commands picked out. */
 export const help = (text) => (pretty()
-  ? `\n${logo()}\n\n${text.split('\n').slice(1).map((l) => (/^\S/.test(l) ? `  ${paint('1;36', l)}` : l.replace(/^(\s+)(limitrelay[^ ]*(?: [^ ]+)*?|Ctrl\+\] then a key)(\s{2,}|$)/, (_, a, cmd, gap) => `${a}${paint(1, cmd)}${gap}`))).join('\n')}\n`
+  ? `\n${logo()}\n\n${text.split('\n').slice(1).map((l) => (/^\S/.test(l) ? `  ${paint('1;36', l)}` : l.replace(/^(\s+)((?:lmr|limitrelay)(?: \S+)*?)(\s{2,}|$)/, (_, a, cmd, gap) => `${a}${paint(1, cmd)}${gap}`))).join('\n')}\n`
   : text);
 
 export const goodbye = () => `

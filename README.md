@@ -112,6 +112,27 @@ Open a new terminal tab and start `claude`, `codex`, `agy`, `opencode`, `copilot
 
 The [getting started guide](docs/getting-started.md) walks through it step by step.
 
+## Everyday commands
+
+`lmr` is short for `limitrelay`; both work.
+
+| Type | To |
+|------|----|
+| `lmr setup` | turn LimitRelay on (once) |
+| `lmr` | see your limits and reset times |
+| `lmr claude`, `lmr codex` … | open your AI CLI with the panel under it |
+| `lmr go "fix the tests"` | start the AI with the most room |
+| `lmr relay` | move your work to another AI |
+| `lmr accounts` | add and manage accounts from a menu |
+| `lmr use work` | open new windows with that account |
+| `lmr switch` | continue this chat on another account |
+| `lmr widget` | put your limits in the menu bar, taskbar or tray |
+| `lmr settings` | change limits, colours and alerts |
+| `lmr doctor` | check that everything works |
+| `lmr update` | get the newest version |
+
+In the terminal, `lmr help` shows these, `lmr help all` shows everything and `lmr help <command>` explains one. The [command reference](docs/commands.md) has them all.
+
 ## Compatibility
 
 | Tool | Panel | 5-hour and weekly limits | Extra accounts | Relay from | Relay to |
