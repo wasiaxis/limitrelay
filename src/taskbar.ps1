@@ -1058,7 +1058,7 @@ function New-Content {
     $body = New-Main $tallest $tight $cap
     $over = (Get-Height $body) - ($tallest - 4)
     if ($over -le 0) { break }
-    if ($tight) { $cap = [Math]::Max(90, [Math]::Floor($script:cards.DesiredSize.Height - $over)) }
+    if ($tight) { $cap = [Math]::Max(180, [Math]::Floor($script:cards.DesiredSize.Height - $over)) }
   }
   # a page behind a row is as wide as the drop-down it came from, so nothing jumps sideways
   if ($script:pages.Count) {
