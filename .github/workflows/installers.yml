@@ -25,10 +25,6 @@ jobs:
           [System.Drawing.Graphics]::FromImage($shot).CopyFromScreen($all.Location, [System.Drawing.Point]::Empty, $all.Size)
           $shot.Save("$PWD\pictures\welcome.png")
           Get-Process LimitRelay-Setup* -ErrorAction SilentlyContinue | Stop-Process -Force
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: setup-pictures
-          path: pictures
       - name: installs, runs without any other Node.js, and goes away again
         shell: pwsh
         run: |
@@ -43,6 +39,17 @@ jobs:
           if ($app.AppID -ne 'WasiAxis.LimitRelay') { throw 'not listed in the Start menu as LimitRelay' }
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\WindowsPowerShell\v1.0"
           # opening it starts the widget, from this copy
+          # run by hand again, it says that LimitRelay is already there
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $env:PATH += ";$env:SystemRoot\System32"
+          Start-Process dist\LimitRelay-Setup-x64.exe
+          Start-Sleep 8
+          $all = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $shot = New-Object System.Drawing.Bitmap $all.Width, $all.Height
+          [System.Drawing.Graphics]::FromImage($shot).CopyFromScreen($all.Location, [System.Drawing.Point]::Empty, $all.Size)
+          New-Item -ItemType Directory pictures -Force | Out-Null
+          $shot.Save("$PWD\pictures\again.png")
+          Get-Process LimitRelay-Setup* -ErrorAction SilentlyContinue | Stop-Process -Force
           Start-Process "$at\LimitRelay.exe"
           $state = "$env:USERPROFILE\.limitrelay\widget.json"
           foreach ($n in 1..60) { if (Test-Path $state) { break }; Start-Sleep 1 }
@@ -55,6 +62,11 @@ jobs:
           Start-Process "$at\unins000.exe" '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
           Start-Sleep 5
           if (Test-Path "$at\app") { throw 'still there after removing' }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: setup-pictures
+          path: pictures
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: installer-windows

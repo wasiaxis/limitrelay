@@ -2,7 +2,7 @@
 
 ## 0.12.2
 
-- Windows setup: LimitRelay is its own app (`LimitRelay.exe`) with its own icon, listed in the Start menu, with an optional desktop icon, a branded setup and an optional link to sponsor. Opening it shows the panel, and setup says when another copy is installed.
+- Windows setup: LimitRelay is its own app (`LimitRelay.exe`) with its own icon, listed in the Start menu, with an optional desktop icon, a branded setup and an optional link to sponsor. Opening it shows the panel, and setup says when another copy, or this one, is already installed.
 - One widget only, the newest: a widget left running by an older or different copy is replaced instead of blocking the new one.
 - A "♥ Sponsor" button beside the name at the top of the widget (hidden with the links, under Style).
 

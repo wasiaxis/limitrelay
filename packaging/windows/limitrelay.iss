@@ -70,6 +70,28 @@ Filename: "{app}\node\node.exe"; Parameters: """{app}\app\bin\limitrelay.js"" un
 [Code]
 var Updating: Boolean;
 
+// run by hand over a copy that is already there: say so first
+function InitializeSetup: Boolean;
+var Have, Question: String;
+begin
+  Result := True;
+  if WizardSilent then Exit;
+  if not RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{7C1B0B2E-5B0E-4E0A-9D2B-5C9B7E3A1F4D}_is1', 'DisplayVersion', Have) then Exit;
+  if Have = '{#Version}' then
+    Question := 'LimitRelay ' + Have + ' is already installed.' + #13#10#13#10 + 'Install it again?'
+  else
+    Question := 'LimitRelay ' + Have + ' is installed.' + #13#10#13#10 + 'Replace it with version {#Version}? Your settings are kept.';
+  Result := MsgBox(Question, mbConfirmation, MB_YESNO) = IDYES;
+end;
+
+// the progress page says what is happening, not the name of every file
+procedure CurPageChanged(Page: Integer);
+begin
+  if Page <> wpInstalling then Exit;
+  WizardForm.FilenameLabel.Visible := False;
+  WizardForm.StatusLabel.Caption := 'Installing LimitRelay and the Node.js it runs on...';
+end;
+
 function IsUpdate: Boolean;
 begin
   Result := Updating and WizardSilent;
@@ -123,6 +145,11 @@ begin
   if not (Exec(ExpandConstant('{cmd}'), '/c where node', '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0)) then
     SetPath(ExpandConstant('{app}\node'), True);
   if not WizardSilent then TellOtherCopy;
+end;
+
+procedure CurInstallProgressChanged(Progress, Max: Integer);
+begin
+  WizardForm.StatusLabel.Caption := 'Installing LimitRelay and the Node.js it runs on...';
 end;
 
 procedure CurUninstallStepChanged(Step: TUninstallStep);
