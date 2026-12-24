@@ -89,7 +89,7 @@ ${logo()}
 
   ${paint(1, 'LimitRelay is switched off. Thanks for building with us.')}
   ${paint(2, 'Your chats, accounts and settings are still where they were.')}
-  ${paint(2, `Tell us what was missing: ${SUPPORT.ideas}`)}
+  ${paint(2, `Tell us what was missing: ${SUPPORT.feedback}`)}
 `;
 
 /** One line after a session: where the limits stand. */
@@ -108,6 +108,7 @@ Not affiliated with or endorsed by Anthropic, OpenAI, Google or DeepSeek.`;
 
 export const support = () => `${paint(1, 'Support LimitRelay')}
   star it          ${SUPPORT.repo}
+  feedback         ${SUPPORT.feedback}
   suggest          ${SUPPORT.ideas}
   report a bug     ${SUPPORT.issues}
   work with us     ${SUPPORT.email} · ${SUPPORT.site}\n  whatsapp         ${SUPPORT.whatsapp}${SUPPORT.sponsor ? `\n  sponsor          ${SUPPORT.sponsor}` : ''}`;

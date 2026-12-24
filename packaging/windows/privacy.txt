@@ -1,4 +1,4 @@
-LimitRelay has no server and sends no telemetry. It keeps its files in your user folder.
+LimitRelay has no server and keeps its files in your user folder. It sends no usage data unless you say yes: setup offers to share anonymous feature counts, and the box is not ticked. Change it at any time: limitrelay counts on, or off.
 
 It does use the network for a few things, for example asking GitHub every hour whether there is a newer version (turn off: limitrelay config set updates off) and reading the public status pages of AI providers (turn off: limitrelay config set status off).
 

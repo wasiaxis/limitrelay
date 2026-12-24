@@ -75,6 +75,8 @@ export const GROUPS = [
     ['mcp', 'let your agents ask what is left'],
     ['team [join <folder> <name>|leave]', "your team's room, through a shared folder"],
     ['demo', 'a tour with made-up figures'],
+    ['feedback', 'tell us what you love or what is wrong', 'Opens a page on GitHub; nothing is sent until you submit it.'],
+    ['counts [on|off]', 'share anonymous feature counts (off to begin with)', 'Shows what is counted. No names, accounts, chats, files or ID.'],
     ['support', 'get help, report a bug, ask for a feature'],
     ['about', 'who made it, and the version'],
   ]],

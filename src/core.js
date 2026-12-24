@@ -66,7 +66,7 @@ const REPO = 'https://github.com/wasiaxis/limitrelay';
 // sponsor stays empty until WasiAxis has a real sponsorship page; it shows everywhere once set
 /** Name, contacts and footer: the maintainer changes them in this one file. */
 export const BRAND = JSON.parse(readFileSync(new URL('./brand.json', import.meta.url), 'utf8'));
-export const SUPPORT = { site: BRAND.site, repo: REPO, issues: `${REPO}/issues`, ideas: `${REPO}/issues/new?template=feature_request.md`, email: BRAND.email, whatsapp: BRAND.whatsapp, sponsor: `${REPO}/blob/main/SPONSORS.md` };
+export const SUPPORT = { site: BRAND.site, repo: REPO, issues: `${REPO}/issues`, ideas: `${REPO}/issues/new?template=feature_request.md`, feedback: `${REPO}/issues/new?template=feedback.md&title=Feedback`, email: BRAND.email, whatsapp: BRAND.whatsapp, sponsor: `${REPO}/blob/main/SPONSORS.md` };
 /** The line at the foot of the widget and its windows. Windows draws no flags, only their two letters. */
 export function credit() {
   const win = process.platform === 'win32';
@@ -92,7 +92,7 @@ export function mainDir(tool) {
 }
 
 export const DEFAULTS = {
-  theme: 'default', warn: 70, crit: 90, sound: true, offer: 50, cap5h: 97, capweek: 98, auto: 'off', notify: true, bar: true, tips: true, goodbye: true, updates: 'notify', webhook: '', panel: 'full', hidden: [], custom: {}, status: true, checkpoint: true, teamDir: '', teamName: '',
+  theme: 'default', warn: 70, crit: 90, sound: true, offer: 50, cap5h: 97, capweek: 98, auto: 'off', notify: true, bar: true, tips: true, goodbye: true, updates: 'notify', counts: false, webhook: '', panel: 'full', hidden: [], custom: {}, status: true, checkpoint: true, teamDir: '', teamName: '',
   order: ['claude', 'codex', 'antigravity', 'opencode', 'copilot', 'cursor', 'qwen', 'pi'],
 };
 const configFile = () => path.join(stateDir(), 'config.json');

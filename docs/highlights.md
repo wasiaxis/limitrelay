@@ -18,7 +18,7 @@ LimitRelay shows your AI coding limits under whichever CLI you use, and carries 
 2. **One key to move on**, without leaving the terminal tab.
 3. **Your work travels with you**: messages, replies and repository state.
 4. **Plan ahead** with reset times and the run-out forecast.
-5. **Private by design**: local, open source, no telemetry, no dependencies.
+5. **Private by design**: local, open source, no dependencies, no usage data without your yes.
 
 ## Three-minute demo
 

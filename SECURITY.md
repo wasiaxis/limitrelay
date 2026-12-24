@@ -12,8 +12,9 @@ Everything stays in `~/.limitrelay/`. Extra account logins are stored by the CLI
 
 ## What leaves your computer
 
-LimitRelay has no server and sends no telemetry. Data leaves only when:
+LimitRelay has no server. Data leaves only when:
 
+- you said yes to [anonymous feature counts](#anonymous-feature-counts) (off to begin with)
 - you relay, and the next AI reads the handoff file
 - you use `--probe`, which sends one small request to Claude
 - you update a copy from a setup file or a `.run` installer: the new installer and its checksums are downloaded from GitHub
@@ -27,6 +28,17 @@ LimitRelay has no server and sends no telemetry. Data leaves only when:
 - the CLIs themselves talk to their providers, as they normally do
 
 Handoffs have common key and token formats removed. Treat this as a safety net, not a guarantee.
+
+## Anonymous feature counts
+
+Off unless you turn them on, at setup or with `limitrelay counts on`. They show us which features are worth working on.
+
+- **How:** our GitHub page has a [release with one tiny file per feature](https://github.com/wasiaxis/limitrelay/releases/tag/feature-counts). At most once a day, your computer downloads the files of the features it used the day before, and the one for macOS, Windows or Linux. GitHub counts downloads, and those public totals are all we get.
+- **Never sent:** names, accounts, projects, chats, files, limits, how often you used something, or an ID for you or your computer.
+- **What GitHub sees:** your internet address, as with any download, under its own privacy policy. We never see it.
+- **Stop:** `limitrelay counts off`, which also deletes what was noted. `DO_NOT_TRACK=1` stops it too. `limitrelay counts` shows what is waiting to be counted.
+
+The full list of names is in [src/counts.js](src/counts.js).
 
 ## Reporting a vulnerability
 

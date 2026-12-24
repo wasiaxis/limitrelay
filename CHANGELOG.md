@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.0
+
+- **Feedback** button in the widget and `limitrelay feedback`: say what you love or what is wrong. It opens a page; nothing is sent until you submit it.
+- Setup now asks whether to share anonymous feature counts, so we know what to work on. The answer is no unless you say yes, and an update never turns it on. No names, accounts, chats, files or ID, and no server of ours: see [how it works](SECURITY.md#anonymous-feature-counts). `limitrelay counts` shows it and turns it on or off.
+
 ## 0.12.4
 
 - A new version now announces itself: a card in the corner with **Update now**, **Later** (off for a day) and **What's new**, and a line under the name in the widget until you update. macOS, Windows and Linux. `limitrelay update --preview` shows the card without installing anything.

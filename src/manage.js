@@ -32,6 +32,7 @@ const CHECKS = {
   auto: (v) => (bool(v) ? 'on' : 'off'),
   checkpoint: bool,
   status: bool,
+  counts: bool,
   notify: bool, bar: bool, tips: bool, goodbye: bool,
   updates: (v) => { if (!['notify', 'auto', 'off'].includes(v)) throw new Error('say notify, auto or off'); return v; },
   webhook: (v) => {
@@ -77,8 +78,12 @@ const MENU = [
   ['goodbye', 'Goodbye line after a session (on/off)'],
   ['updates', 'New versions (notify/auto/off)'],
   ['status', 'Provider outage warnings'],
+  ['counts', 'Share anonymous feature counts (on/off)'],
   ['webhook', 'Tell a web address when a limit resets'],
 ];
+
+/** Asked at setup; Enter means no. */
+export const COUNTS_ASK = 'Share which features you use, to help decide what to build? Anonymous counts only: no names, accounts, chats or files.';
 
 /** The first run: each step is asked, then done; Enter takes the answer in capitals. */
 export async function firstSteps(ask, steps, say = console.log, name = 'limitrelay') {
@@ -92,6 +97,7 @@ export async function firstSteps(ask, steps, say = console.log, name = 'limitrel
   if (await answer('Turn on the panel under your AI CLIs? It adds a status line to them and shortcuts to your shell.', true)) await step(steps.setup);
   if (await answer('Show your limits beside the clock, now and at every login?', true)) await step(steps.widget);
   if (steps.accounts && await answer('Add a second Claude or ChatGPT account now?', false)) await step(steps.accounts);
+  if (steps.counts && await answer(COUNTS_ASK, false)) await step(steps.counts);
   say(`\n  Ready. ${name} shows your limits, ${name} help shows the rest.\n`);
 }
 

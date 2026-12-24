@@ -15,6 +15,7 @@ import * as status from '../src/status.js';
 import * as team from '../src/team.js';
 import * as looks from '../src/look.js';
 import * as widget from '../src/widget.js';
+import * as counts from '../src/counts.js';
 import * as copies from '../src/copies.js';
 import { card } from '../src/card.js';
 import { notify } from '../src/insights.js';
@@ -105,6 +106,7 @@ async function guide() {
     widget: async () => `${widget.login(true)}\n${await widget.start()}`,
     accounts: Object.keys(accounts.TOOLS).some((t) => installed().includes(t))
       ? async () => manage.accountsMenu((q) => rl.question(q), await readAll(undefined, 30), console.log, { tool: undefined }) : null,
+    counts: () => { manage.set('counts', 'on'); return `Thank you. See or stop it: ${cli()} counts`; },
   }, console.log, cli());
   rl.close();
 }
@@ -158,6 +160,7 @@ async function main(args) {
     if (!found) throw new Error(unknown(topic));
     return console.log(found);
   }
+  counts.used(toolFor(args[0]) ? 'run' : counts.featureOf(own.filter((a) => !a.startsWith('-')))); // notes nothing unless you said yes
   // after `queue run --`, every word belongs to the CLI that runs the task
   if (args[0] === 'queue') {
     const [, action, ...words] = own.filter((a) => !a.startsWith('--'));
@@ -203,6 +206,8 @@ async function main(args) {
     const rl = createInterface({ input: process.stdin, output: process.stdout });
     rl.on('SIGINT', () => process.exit(0));
     const added = await manage.offerTools((q) => rl.question(q));
+    // asked once; Enter means no
+    if (!('counts' in readJson(path.join(stateDir(), 'config.json'), {}))) manage.set('counts', /^y/i.test((await rl.question(`\n${manage.COUNTS_ASK} [y/N] `)).trim()) ? 'on' : 'off');
     rl.close();
     // a new tool needs its shortcut too
     if (added) console.log(checklist(`${added}\n${added.includes('is installed') ? setup('shell') : ''}`));
@@ -302,6 +307,19 @@ async function main(args) {
     return console.log(`claude → ${account}. Close this chat, then continue it with: limitrelay run claude --continue`);
   }
   if (command === 'relay') return relay(target, value('note'));
+  if (command === 'feedback') {
+    console.log(`Tell us what you love or what is wrong (a public page; nothing is sent until you submit it):\n  ${SUPPORT.feedback}\nPrivately: ${SUPPORT.email}`);
+    if (process.stdout.isTTY) openUrl(SUPPORT.feedback);
+    return;
+  }
+  if (command === 'counts') {
+    if (target === 'send') return void (await counts.send());
+    if (target) {
+      manage.set('counts', target);
+      if (!config().counts) counts.forget();
+    }
+    return console.log(counts.explain(cli()));
+  }
   if (command === 'support' || command === 'suggest') {
     console.log(support());
     if (flags.has('--open')) openUrl(command === 'suggest' ? SUPPORT.ideas : SUPPORT.repo);

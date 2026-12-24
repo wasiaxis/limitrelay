@@ -19,7 +19,7 @@ Free and open source, by [WasiAxis](https://www.wasiaxis.com/).
 | **Every system** | Testing on macOS, Linux and Windows with each release |
 | **Every CLI** | Keeping up as AI tools appear, change and retire |
 | **Your requests** | Time for the fixes and features people ask for |
-| **Staying free** | No paid tier, no accounts with us, no telemetry |
+| **Staying free** | No paid tier, no accounts with us, no usage data without a yes |
 
 ## Give any amount
 

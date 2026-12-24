@@ -127,6 +127,8 @@ A colour of your own: `lmr widget accent '#ff8800'`.
 | `lmr notify on\|off` | Desktop notifications |
 | `lmr theme default\|mono\|colorblind\|neon` | Terminal colours |
 | `lmr bar on\|off` | The two-line terminal panel |
+| `lmr feedback` | Tell us what you love or what is wrong, on a GitHub page |
+| `lmr counts` · `lmr counts on\|off` | Share anonymous feature counts (off by default); shows what is counted |
 | `lmr config` | Every setting and whether you changed it |
 | `lmr config get\|set\|unset <key> [value]` | Read, change or undo one setting |
 | `lmr config reset` · `lmr config path` | Back to defaults, or where the file is |

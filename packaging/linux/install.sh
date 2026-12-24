@@ -55,6 +55,12 @@ if [ -t 0 ] && [ -t 1 ]; then
   printf '\n  Show your limits inside your AI tools and under them in the terminal? [Y/n]: '
   read -r answer || answer=n
   case "$answer" in ''|y|Y|yes) "$DIR/node/bin/node" "$DIR/app/bin/limitrelay.js" setup --quiet || true ;; esac
+  # asked once; Enter means no
+  if [ "$("$DIR/node/bin/node" "$DIR/app/bin/limitrelay.js" config get counts 2>/dev/null)" != true ]; then
+    printf '\n  Share which features you use, to help decide what to build? Anonymous counts only: no names, accounts, chats or files. [y/N]: '
+    read -r answer || answer=n
+    case "$answer" in y|Y|yes) "$DIR/node/bin/node" "$DIR/app/bin/limitrelay.js" config set counts on || true ;; esac
+  fi
   echo "Close and reopen any AI session or terminal that was already open."
 fi
 echo "Next:  limitrelay setup     then:  limitrelay widget login"

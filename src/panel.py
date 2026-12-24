@@ -508,7 +508,7 @@ class View:
         if v.get('look', {}).get('links') == 'shown' and layout != 'mini':
             links = box(False, 4)
             links.set_homogeneous(True)
-            for key, words in (('support', '♥ Support'), ('star', '★ Star'), ('site', v.get('owner', 'WasiAxis')), ('whatsapp', 'WhatsApp')):
+            for key, words in (('support', '♥ Support'), ('star', '★ Star'), ('feedback', '☺ Feedback'), ('site', v.get('owner', 'WasiAxis')), ('whatsapp', 'WhatsApp')):
                 url = v.get('links', {}).get(key)
                 if url:
                     links.pack_start(button(words, lambda _, u=url: webbrowser.open(u)), True, True, 0)
