@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.2
+
+- Windows setup: LimitRelay has its own icon; opening it from the Start menu shows the panel; and it says when another copy is installed.
+- One widget only, the newest: a widget left running by an older or different copy is replaced instead of blocking the new one.
+- A "♥ Sponsor" button beside the name at the top of the widget (hidden with the links, under Style).
+
 ## 0.12.1
 
 - The npm page links to the sponsor page.

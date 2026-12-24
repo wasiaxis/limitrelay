@@ -45,6 +45,8 @@ def style(colours, accent):
     .lr button.on {{ background: rgba(58,208,118,0.16); border-color: rgb(58,208,118); }}
     .lr button.row {{ background: transparent; }}
     .lr button.row:hover {{ background: rgba({r},{g},{b},0.24); }}
+    .lr button.sponsor {{ background: rgba(232,90,150,0.16); border-radius: 12px; padding: 1px 10px; }}
+    .lr button.sponsor label {{ color: rgb(232,90,150); font-weight: bold; }}
     .lr .time {{ font-size: 28px; font-weight: bold; }}
     .lr .date {{ color: rgb({r},{g},{b}); font-weight: bold; }}
     .lr .today {{ background: rgb({r},{g},{b}); color: white; border-radius: 14px; font-weight: bold; }}
@@ -359,12 +361,18 @@ class View:
         row.pack_start(canvas(50, 50, ring), False, False, 0)
         words = box(gap=2)
         words.set_valign(Gtk.Align.CENTER)
-        words.pack_start(label('LimitRelay', 'title'), False, False, 0)
+        named = box(False, 6)
+        named.pack_start(label('LimitRelay', 'title'), False, False, 0)
+        kind = label('used' if v.get('look', {}).get('figures') == 'used' else 'left', 'faint')
+        kind.set_valign(Gtk.Align.CENTER)
+        named.pack_start(kind, False, False, 0)
+        url = v.get('links', {}).get('support')
+        if url and v.get('look', {}).get('links') == 'shown':
+            ask = button('♥ Sponsor', lambda _: webbrowser.open(url), 'sponsor')
+            named.pack_end(ask, False, False, 0)
+        words.pack_start(named, False, False, 0)
         words.pack_start(label(v.get('summary') or v.get('title') or '', 'soft'), False, False, 0)
         row.pack_start(words, True, True, 0)
-        kind = label('used' if v.get('look', {}).get('figures') == 'used' else 'left', 'faint', end=True)
-        kind.set_valign(Gtk.Align.START)
-        row.pack_end(kind, False, False, 0)
         page.pack_start(row, False, False, 0)
 
     def card(self, item, compact):

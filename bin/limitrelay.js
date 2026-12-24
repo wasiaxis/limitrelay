@@ -351,6 +351,7 @@ async function main(args) {
     if (target === 'manage') return void (await widget.manageAccounts());
     if (target === 'continue') return void (await widget.continueWhenFree(tool));
     if (target === 'move') return void (await widget.moveWork());
+    if (target === 'launch') return void (await widget.launch());
     if (target === 'remind') return void remind.toggle(await readAll(), tool);
     if (target === 'focus') {
       const act = { stop: () => focus.stop(), pause: () => focus.pause(), resume: () => focus.resume(), add: () => focus.more(account) }[tool];
