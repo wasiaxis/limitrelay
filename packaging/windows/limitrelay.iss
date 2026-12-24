@@ -51,6 +51,7 @@ Type: filesandordirs; Name: "{app}\app"
 
 [Files]
 Source: "{#Stage}\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
+Source: "uninstall.bmp"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 ; an app of its own, with its own identity: a shortcut to node.exe is listed by Windows as Node.js
@@ -162,12 +163,13 @@ var Reasons: array[0..5] of TNewRadioButton;
     Share: TNewCheckBox;
     Feedback: String;
 
+function Hex(B: Integer): String;
+begin
+  Result := '%' + Copy('0123456789ABCDEF', B div 16 + 1, 1) + Copy('0123456789ABCDEF', B mod 16 + 1, 1);
+end;
+
 function Encode(S: String): String;
 var N, C: Integer;
-  function Hex(B: Integer): String;
-  begin
-    Result := '%' + Copy('0123456789ABCDEF', B div 16 + 1, 1) + Copy('0123456789ABCDEF', B mod 16 + 1, 1);
-  end;
 begin
   Result := '';
   for N := 1 to Length(S) do begin
@@ -194,8 +196,13 @@ begin
   Result.Caption := Words;
 end;
 
+procedure Place(Control: TControl; Left, Top, Width, Height: Integer);
+begin
+  Control.SetBounds(ScaleX(Left), ScaleY(Top), ScaleX(Width), ScaleY(Height));
+end;
+
 function AskWhy: Boolean;
-var Form: TSetupForm; Go, Keep: TNewButton; N: Integer; Words: array[0..5] of String;
+var Form: TSetupForm; Banner: TBitmapImage; Foot: TPanel; Go, Keep: TNewButton; N: Integer; Words: array[0..5] of String;
 begin
   Words[0] := 'It was hard to set up';
   Words[1] := 'My limits did not show, or were wrong';
@@ -204,48 +211,62 @@ begin
   Words[4] := 'Another tool does it better';
   Words[5] := 'Something else';
 #if Ver >= EncodeVer(6,6,0)
-  Form := CreateCustomForm(ScaleX(480), ScaleY(440), False, False);
+  Form := CreateCustomForm(ScaleX(480), ScaleY(502), False, False);
 #else
   Form := CreateCustomForm;
   Form.ClientWidth := ScaleX(480);
-  Form.ClientHeight := ScaleY(440);
+  Form.ClientHeight := ScaleY(502);
 #endif
   try
     Form.Caption := 'Uninstall LimitRelay';
     Form.Color := clWindow;
+    Form.Font.Name := 'Segoe UI';
     Form.Position := poScreenCenter;
-    Line(Form, 'Sorry to see you go', 22, 16, True);
-    Line(Form, 'Would you tell us why? It helps us put it right.', 60, 9, False);
+
+    Banner := TBitmapImage.Create(Form);
+    Banner.Parent := Form;
+    Place(Banner, 0, 0, 480, 112);
+    Banner.Stretch := True;
+    Banner.Bitmap.LoadFromFile(ExpandConstant('{app}\uninstall.bmp'));
+
+    Line(Form, 'What made you decide?', 130, 11, True);
     for N := 0 to 5 do begin
       Reasons[N] := TNewRadioButton.Create(Form);
       Reasons[N].Parent := Form;
-      Reasons[N].SetBounds(ScaleX(28), ScaleY(90 + N * 27), ScaleX(424), ScaleY(22));
+      Place(Reasons[N], 30, 162 + N * 28, 420, 22);
       Reasons[N].Caption := Words[N];
     end;
-    Line(Form, 'Anything we should know? (optional)', 260, 9, False);
+    Line(Form, 'Anything else we should know? (optional)', 338, 9, False);
     Note := TNewEdit.Create(Form);
     Note.Parent := Form;
-    Note.SetBounds(ScaleX(28), ScaleY(282), ScaleX(424), ScaleY(24));
+    Place(Note, 28, 360, 424, 24);
     Share := TNewCheckBox.Create(Form);
     Share.Parent := Form;
-    Share.SetBounds(ScaleX(28), ScaleY(320), ScaleX(424), ScaleY(22));
-    Share.Caption := 'Open a page with my answer, for me to send';
+    Place(Share, 28, 394, 424, 22);
+    Share.Caption := 'Open a public GitHub page with my answer, for me to send';
     Share.Checked := True;
-    Line(Form, 'It is a public GitHub page. Your settings are kept on this computer.', 346, 8, False);
 
+    // a quiet strip along the bottom for the buttons, as Windows' own windows have
+    Foot := TPanel.Create(Form);
+    Foot.Parent := Form;
+    Place(Foot, 0, 434, 480, 68);
+    Foot.BevelOuter := bvNone;
+    Foot.ParentBackground := False;
+    Foot.Color := clBtnFace;
     Keep := TNewButton.Create(Form);
-    Keep.Parent := Form;
-    Keep.SetBounds(ScaleX(228), ScaleY(392), ScaleX(120), ScaleY(30));
+    Keep.Parent := Foot;
+    Place(Keep, 204, 18, 140, 32);
     Keep.Caption := 'Keep LimitRelay';
     Keep.ModalResult := mrCancel;
     Keep.Default := True;
     Keep.Cancel := True;
     Go := TNewButton.Create(Form);
-    Go.Parent := Form;
-    Go.SetBounds(ScaleX(356), ScaleY(392), ScaleX(96), ScaleY(30));
+    Go.Parent := Foot;
+    Place(Go, 354, 18, 100, 32);
     Go.Caption := 'Uninstall';
     Go.ModalResult := mrOk;
 
+    Form.ActiveControl := Keep;
     Result := Form.ShowModal = mrOk;
     Feedback := '';
     if Result and Share.Checked then begin
