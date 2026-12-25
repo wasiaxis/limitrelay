@@ -3,6 +3,8 @@
 ## 0.15.0
 
 - **Check for updates** in the widget's Settings (on Linux, in the panel and the tray menu): see your version and when it was last checked, ask now, and update from the same row. An update you missed or put off comes back.
+- Fixed: with several chats open, the same limit notification could come again and again. Each warning now comes once until the limit resets.
+- Fixed: a chat open in two windows made its account's figure jump between two values.
 
 ## 0.14.1
 

@@ -438,6 +438,36 @@ test('a new version is asked for again soon after a failure, and every hour othe
   assert.ok(age() < 5);
 });
 
+test('a limit is warned about once, however many windows look at it and however old their figures are', async () => {
+  const { track } = await import('../src/insights.js');
+  const { now } = await import('../src/core.js');
+  const said = [];
+  const see = (pct, resets) => track([{ provider: 'claude', label: 'once', account: 'once', t: now(), windows: { five_hour: { pct, resets } } }], (text) => said.push(text));
+  const end = now() + 3600;
+  for (let i = 0; i < 5; i++) { see(76, end); see(65, end + 1); }
+  assert.deepEqual(said, ['claude once 5-hour limit at 76%']);
+  for (let i = 0; i < 5; i++) { see(91, end); see(76, end); see(65, end); }
+  assert.deepEqual(said.slice(1), ['claude once 5-hour limit at 91%']);
+  for (let i = 0; i < 3; i++) see(2, end + 18000);
+  assert.deepEqual(said.slice(2), ['claude once 5-hour limit has reset']);
+  see(80, end + 18000); see(80, end + 18000);
+  assert.deepEqual(said.slice(3), ['claude once 5-hour limit at 80%'], 'the next round is told again');
+  for (let i = 0; i < 3; i++) track([{ provider: 'copilot', label: 'once', t: now(), windows: { month: { pct: 75, resets: null } } }], (text) => said.push(text));
+  assert.equal(said.length, 5, 'also when the end is not known');
+});
+
+test('one chat open in two windows does not make its figure jump', async () => {
+  const { record } = await import('../src/providers/claude.js');
+  const { now, readJson, stateDir } = await import('../src/core.js');
+  const resets = now() + 3600;
+  const say = (pct, mark) => record({ five_hour: { pct, resets } }, 'panel', 'twice', { chat: 'both', mark });
+  const shown = () => readJson(path.join(stateDir(), 'claude@twice.json'), {}).windows.five_hour.pct;
+  say(65, '3.6'); say(78, '2.1');
+  for (let i = 0; i < 4; i++) { say(65, '3.6'); assert.equal(shown(), 78); say(78, '2.1'); assert.equal(shown(), 78); }
+  say(80, '2.2'); assert.equal(shown(), 80);
+  say(5, '2.3'); assert.equal(shown(), 5, 'a reply that tells of an early reset still counts');
+});
+
 test('checking by hand brings back a card that was missed, and says when GitHub could not be asked', async () => {
   const u = await import('../src/updates.js');
   const { setConfig, stateDir } = await import('../src/core.js');

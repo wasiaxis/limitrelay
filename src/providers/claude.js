@@ -19,7 +19,9 @@ export function record(given, source, account, { chat, mark } = {}) {
   if (!Object.keys(windows).length) return;
   const saved = readJson(file(account), {});
   const id = chat ? `${source}:${chat}` : null;
-  const told = saved.chats?.[id];
+  const before = saved.chats?.[id];
+  // one chat open in two windows reports from both: a mark it had earlier is that window repeating itself, not a reply
+  const told = (mark !== undefined && before?.mark !== mark && before?.old?.find((o) => o.mark === mark)) || before;
   const next = { ...windows };
   let news = !told || told.mark !== mark;
   // the chat had a reply since it last reported, so its figures are Claude's own of this moment
@@ -45,7 +47,7 @@ export function record(given, source, account, { chat, mark } = {}) {
   }
   // nothing new: leave the file alone, as every open window looks again when it changes
   if (!news && t - (saved.t ?? 0) < (source === 'panel' ? 60 : Infinity)) return;
-  const chats = id ? { ...saved.chats, [id]: { t, mark, windows } } : saved.chats;
+  const chats = id ? { ...saved.chats, [id]: { t, mark, windows, old: [...(before?.old ?? []), ...(before ? [{ mark: before.mark, windows: before.windows }] : [])].filter((o) => o.mark !== mark).slice(-8) } } : saved.chats;
   const kept = chats && Object.fromEntries(Object.entries(chats).sort((a, b) => b[1].t - a[1].t).slice(0, 40));
   writeJson(file(account), { windows: next, t, source, ...(kept ? { chats: kept } : {}) });
 }
