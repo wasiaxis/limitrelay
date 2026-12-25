@@ -28,7 +28,11 @@ export function record(given, source, account, { chat, mark } = {}) {
     const [v, w, last] = [saved.windows?.[k], windows[k], told?.windows[k]];
     const repeated = w && last && last.pct === w.pct && near(last, w);
     if (w && !repeated) news = true;
-    if (!(v?.resets > t)) continue;
+    if (!(v?.resets > t)) {
+      // Claude does not mention a limit between its reset and its next use: it is empty, not gone
+      if (!w && v) next[k] = { pct: 0, resets: null };
+      continue;
+    }
     if (!w || (repeated && source !== 'probe' && !(live && v.pct - w.pct > 2))) next[k] = v;
     else if (source !== 'probe') {
       // use grows until the reset, so a lower figure is an idle chat's old one. But Claude also gives limits back early:
