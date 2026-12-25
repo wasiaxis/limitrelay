@@ -427,6 +427,9 @@ export function doctor() {
   return `${rows.join('\n')}\n\n  ${bad ? tint(33, `${bad} thing${bad > 1 ? 's' : ''} to fix, shown with →`) : tint(32, 'Everything is ready.')}`;
 }
 
+/** The Windows setup puts the widget back by itself: starting it here too would be in its way. */
+export const widgetComesBack = (at = root) => /\/AppData\/Local\/Programs\/LimitRelay\/app$/i.test(at.replace(/\\/g, '/'));
+
 /** How this copy was installed decides how it is updated. */
 export function updater() {
   const at = root.replace(/\\/g, '/');
@@ -441,7 +444,7 @@ export function updater() {
   const assets = 'https://github.com/wasiaxis/limitrelay/releases/latest/download';
   // the installers with Node.js inside: get the new one, check it, run it
   if (/\/AppData\/Local\/Programs\/LimitRelay\/app$/i.test(at)) {
-    return ['powershell', ['-NoProfile', '-Command', `$ErrorActionPreference='Stop'; $n='LimitRelay-Setup-x64.exe'; $f="$env:TEMP\\$n"; Invoke-WebRequest "${assets}/$n" -OutFile $f -UseBasicParsing; $s=(New-Object Net.WebClient).DownloadString('${assets}/SHA256SUMS'); $w=(($s -split "\`n" | Where-Object { $_ -like "* $n" }) -split ' ')[0]; if ((Get-FileHash $f -Algorithm SHA256).Hash -ne $w) { throw 'Checksum does not match' }; Start-Process $f '/SILENT','/SUPPRESSMSGBOXES'`]];
+    return ['powershell', ['-NoProfile', '-Command', `$ErrorActionPreference='Stop'; $n='LimitRelay-Setup-x64.exe'; $f="$env:TEMP\\$n"; Invoke-WebRequest "${assets}/$n" -OutFile $f -UseBasicParsing; $s=(New-Object Net.WebClient).DownloadString('${assets}/SHA256SUMS'); $w=(($s -split "\`n" | Where-Object { $_ -like "* $n" }) -split ' ')[0]; if ((Get-FileHash $f -Algorithm SHA256).Hash -ne $w) { throw 'Checksum does not match' }; $p = Start-Process $f '/SILENT','/SUPPRESSMSGBOXES' -PassThru; $null = $p.Handle; $p.WaitForExit(); if ($p.ExitCode) { throw "Setup stopped (code $($p.ExitCode)); your version was kept" }`]];
   }
   if (at.endsWith('/.local/share/limitrelay/app')) {
     const name = `limitrelay-linux-${process.arch}.run`;

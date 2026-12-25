@@ -40,8 +40,16 @@
     Ok 'checksum verified'
     Expand-Archive "$tmp\$name" -DestinationPath $tmp
     New-Item -ItemType Directory "$dir\bin" -Force | Out-Null
-    if (Test-Path "$dir\current") { Remove-Item "$dir\current" -Recurse -Force }
-    Move-Item "$tmp\limitrelay-$version" "$dir\current"
+    # the old version is moved aside, not deleted first: if anything fails it is put back
+    if (Test-Path "$dir\current.old") { Remove-Item "$dir\current.old" -Recurse -Force }
+    if (Test-Path "$dir\current") { Move-Item "$dir\current" "$dir\current.old" }
+    try { Move-Item "$tmp\limitrelay-$version" "$dir\current" }
+    catch {
+      if (Test-Path "$dir\current") { Remove-Item "$dir\current" -Recurse -Force }
+      if (Test-Path "$dir\current.old") { Move-Item "$dir\current.old" "$dir\current" }
+      throw
+    }
+    Remove-Item "$dir\current.old" -Recurse -Force -ErrorAction SilentlyContinue
     Set-Content "$dir\bin\limitrelay.cmd" '@node "%~dp0..\current\bin\limitrelay.js" %*' -Encoding Ascii
     Set-Content "$dir\bin\lmr.cmd" '@node "%~dp0..\current\bin\limitrelay.js" %*' -Encoding Ascii
   } finally { Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue }

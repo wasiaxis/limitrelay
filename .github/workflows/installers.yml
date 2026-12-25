@@ -125,6 +125,32 @@ jobs:
           $quiet = '/VERYSILENT', '/SUPPRESSMSGBOXES'
           $at = "$env:LOCALAPPDATA\Programs\LimitRelay"
           Run dist\LimitRelay-Setup-x64.exe $quiet
+      - name: updates while LimitRelay is in use, and a setup that stops halfway leaves the old version working
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          $quiet = '/VERYSILENT', '/SUPPRESSMSGBOXES'
+          $at = "$env:LOCALAPPDATA\Programs\LimitRelay"
+          function Setup { $p = Start-Process dist\LimitRelay-Setup-x64.exe $quiet -PassThru; $null = $p.Handle; if (-not $p.WaitForExit(120000)) { $p.Kill(); throw 'setup did not finish' }; $p.ExitCode }
+          function Works($when) { & "$at\bin\lmr.cmd" version; if ($LASTEXITCODE) { throw "lmr does not run $when" } }
+          # an open chat runs on our node.exe
+          $chat = Start-Process "$at\node\node.exe" '-e', '"setTimeout(()=>{},170000)"' -PassThru
+          Set-Content "$at\app\left-over.txt" 'from an older version'
+          if ($code = Setup) { throw "setup ended with $code while LimitRelay was in use" }
+          Works 'after an update while in use'
+          if ($chat.HasExited) { throw 'the open chat was closed' }
+          if (Test-Path "$at\app\left-over.txt") { throw 'files of the old version stayed' }
+          # a file setup cannot write makes it stop
+          $held = [IO.File]::Open("$at\LimitRelay.exe", 'Open', 'Read', 'None')
+          $code = Setup
+          $held.Close()
+          if (-not $code) { throw 'setup should have stopped' }
+          Works 'after a setup that stopped'
+          Stop-Process $chat -Force
+          # a copy already broken by an older update is repaired
+          Remove-Item "$at\app" -Recurse -Force
+          if ($code = Setup) { throw "the repair ended with $code" }
+          Works 'after a repair'
       - name: removing it from Settings asks why, first
         timeout-minutes: 3
         shell: pwsh

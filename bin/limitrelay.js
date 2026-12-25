@@ -432,7 +432,7 @@ async function main(typed) {
     console.log(header('Update'));
     const result = await manage.update(!flags.has('--check'));
     console.log(checklist(result));
-    if (result.startsWith('Updated:') && widget.restart()) console.log('The widget was restarted with the new version.');
+    if (result.startsWith('Updated:') && !manage.widgetComesBack() && widget.restart()) console.log('The widget was restarted with the new version.');
     return;
   }
   if (command === 'completion') return console.log(manage.completion(target));

@@ -1600,6 +1600,14 @@ function New-Window {
 
 # -Again: something was just changed, so an answer already on its way is out of date
 function Request-View([switch]$Again) {
+  # the program behind the figures is gone: say so rather than show old figures for ever (an update takes seconds)
+  if (Test-Path -LiteralPath $Cli) { $script:goneAt = $null }
+  elseif (-not $script:goneAt) { $script:goneAt = [DateTime]::Now; return }
+  elseif (([DateTime]::Now - $script:goneAt).TotalMinutes -lt 3) { return }
+  else {
+    [void][Windows.MessageBox]::Show("LimitRelay's files are missing, so your limits cannot be read.`n`nInstall it again to repair it. Your settings and accounts are kept.`ngithub.com/wasiaxis/limitrelay/releases/latest", 'LimitRelay')
+    [Environment]::Exit(0)
+  }
   if ($script:asked) {
     if (-not $Again) { return }
     try { $script:asked.process.Kill() } catch { }

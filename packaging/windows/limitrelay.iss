@@ -28,7 +28,8 @@ OutputDir={#Out}
 OutputBaseFilename=LimitRelay-Setup-x64
 ArchitecturesAllowed=x64compatible
 ChangesEnvironment=yes
-CloseApplications=force
+; nothing is closed: what is in use is moved aside instead, see PrepareToInstall
+CloseApplications=no
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -46,10 +47,6 @@ Name: "desktop"; Description: "Add a LimitRelay icon to the desktop"
 Name: "login"; Description: "Start LimitRelay when I sign in"
 Name: "connect"; Description: "Show my limits inside Claude Code, Codex, OpenCode, Antigravity and under them in the terminal"
 Name: "counts"; Description: "Share anonymous feature counts to help decide what to build (no names, accounts, chats or files)"; Flags: unchecked
-
-[InstallDelete]
-; a new version has its own files: none of the old ones may stay behind
-Type: filesandordirs; Name: "{app}\app"
 
 [Files]
 Source: "{#Stage}\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
@@ -71,7 +68,7 @@ Filename: "{app}\node\node.exe"; Parameters: """{app}\app\bin\limitrelay.js"" wi
 Filename: "{app}\node\node.exe"; Parameters: """{app}\app\bin\limitrelay.js"" uninstall"; Flags: runhidden; RunOnceId: "limitrelay"
 
 [Code]
-var Updating: Boolean;
+var Updating, Aside, Installed: Boolean;
 
 // the progress page says what is happening, not the name of every file
 procedure CurPageChanged(Page: Integer);
@@ -86,13 +83,41 @@ begin
   Result := Updating and WizardSilent;
 end;
 
-// the running widget holds node.exe open
-function PrepareToInstall(var NeedsRestart: Boolean): String;
-var Code: Integer;
+// what an earlier update moved aside; a program still running keeps its own until the next one
+procedure Sweep;
+var Found: TFindRec;
 begin
-  Updating := FileExists(ExpandConstant('{app}\app\bin\limitrelay.js'));
-  if Updating then
+  if not FindFirst(ExpandConstant('{app}\node\old-*.exe'), Found) then Exit;
+  try
+    repeat DeleteFile(ExpandConstant('{app}\node\') + Found.Name); until not FindNext(Found);
+  finally
+    FindClose(Found);
+  end;
+end;
+
+// The old version is moved aside, never deleted first: if setup stops halfway it is put back.
+// Windows lets a running program be renamed but not replaced, so open chats and the widget may go on.
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var Code, N: Integer; Old, Node: String;
+begin
+  Old := ExpandConstant('{app}\app');
+  Node := ExpandConstant('{app}\node\node.exe');
+  // also when an earlier update lost the program folder: the widget is still to be put back
+  Updating := FileExists(Node);
+  if FileExists(Old + '\bin\limitrelay.js') then
     Exec(ExpandConstant('{app}\node\node.exe'), '"' + ExpandConstant('{app}\app\bin\limitrelay.js') + '" widget stop', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Sweep;
+  if FileExists(Node) then
+    RenameFile(Node, ExpandConstant('{app}\node\old-') + GetDateTimeString('yyyymmddhhnnss', #0, #0) + '.exe');
+  if FileExists(Old + '\bin\limitrelay.js') then begin
+    DelTree(Old + '.old', True, True, True);
+    // a file being read at this moment holds the folder for an instant
+    for N := 1 to 20 do begin
+      Aside := RenameFile(Old, Old + '.old');
+      if Aside then Break;
+      Sleep(500);
+    end;
+  end;
   Result := '';
 end;
 
@@ -298,6 +323,9 @@ begin
     RegWriteStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{7C1B0B2E-5B0E-4E0A-9D2B-5C9B7E3A1F4D}_is1', 'UninstallString',
       '"' + ExpandConstant('{uninstallexe}') + '" /SILENT /FEEDBACK');
   if Step <> ssPostInstall then Exit;
+  Installed := True;
+  DelTree(ExpandConstant('{app}\app.old'), True, True, True);
+  Sweep;
   SetPath(ExpandConstant('{app}\bin'), True);
   // hooks and panels call `node`: offer ours only when there is none
   if not (Exec(ExpandConstant('{cmd}'), '/c where node', '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0)) then
@@ -305,6 +333,22 @@ begin
   MoveOver;
   Connect;
   Counts;
+end;
+
+// stopped before the new version was in place: the one that worked comes back
+procedure DeinitializeSetup;
+var Found: TFindRec; Node: String;
+begin
+  if Installed or not Updating then Exit;
+  if Aside then begin
+    DelTree(ExpandConstant('{app}\app'), True, True, True);
+    RenameFile(ExpandConstant('{app}\app.old'), ExpandConstant('{app}\app'));
+  end;
+  Node := ExpandConstant('{app}\node\');
+  if not FileExists(Node + 'node.exe') and FindFirst(Node + 'old-*.exe', Found) then begin
+    RenameFile(Node + Found.Name, Node + 'node.exe');
+    FindClose(Found);
+  end;
 end;
 
 procedure CurInstallProgressChanged(Progress, Max: Integer);
@@ -473,4 +517,5 @@ begin
   if Step <> usPostUninstall then Exit;
   SetPath(ExpandConstant('{app}\bin'), False);
   SetPath(ExpandConstant('{app}\node'), False);
+  DelTree(ExpandConstant('{app}\node'), True, True, True);
 end;
