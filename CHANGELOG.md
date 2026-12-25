@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.14.1
+
+- Windows: an update could leave LimitRelay without its files, so that `lmr` said "Cannot find module" and the widget stopped updating. The old version is now moved aside and comes back if setup cannot finish, open chats are not closed, and `lmr update` waits until setup is done. Already affected? Run the setup file once; your settings and accounts are kept.
+- Windows: a widget whose program is gone says so, instead of showing old figures.
+
 ## 0.14.0
 
 - **Switch account from anywhere.** One account at its limit? Press Ctrl+] then `a` in the terminal panel, press **continue as** in Claude Code, or choose **Switch account** in the widget. Each account shows how much of it is used.
