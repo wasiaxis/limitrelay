@@ -27,13 +27,38 @@ export async function check(ask = latest, { card = false } = {}) {
   const { told } = saved;
   // an open widget shows its own card: one announcement is enough
   if (newer(found) && found !== told && config().notify && !card) notify(`LimitRelay ${found} is out. Run: limitrelay update`);
-  writeJson(file(), { ...saved, t: found ? now() : now() - EVERY + RETRY, latest: found ?? saved.latest ?? null, told: newer(found) ? found : told });
+  writeJson(file(), { ...saved, t: found ? now() : now() - EVERY + RETRY, latest: found ?? saved.latest ?? null, told: newer(found) ? found : told, ...(found ? { seen: now(), failed: false } : {}) });
+}
+
+/** Asked for by a person: also when `updates` is off, and a card that was put off or missed comes back. */
+export async function askNow(ask = latest) {
+  const found = await ask();
+  const { later: putOff, ...saved } = readJson(file(), {});
+  writeJson(file(), found
+    ? { ...saved, t: now(), latest: found, told: newer(found) ? found : saved.told, seen: now(), asked: now(), failed: false }
+    : { ...saved, ...(putOff ? { later: putOff } : {}), asked: now(), failed: true });
+  return found;
+}
+
+/** The "Check for updates" row of every widget: what it says, and whether pressing it installs or asks. */
+export function standing() {
+  const v = available();
+  const { seen, asked, failed, latest: known } = readJson(file(), {});
+  if (v) return { title: `Update to ${v}`, sub: `You have ${VERSION}. Your settings are kept.`, ready: true, asked };
+  const at = seen && new Date(seen * 1000);
+  const when = at && (at.toDateString() === new Date().toDateString()
+    ? at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+    : at.toLocaleDateString([], { day: 'numeric', month: 'short' }));
+  const sub = failed ? 'Could not reach GitHub. Check your connection and try again.'
+    : when ? `You have ${VERSION}${newer(known) ? '' : ', the newest'}  ·  checked ${when}` : `You have ${VERSION}`;
+  return { title: 'Check for updates', sub, ready: false, asked };
 }
 
 /** The newer version, if the last check found one. */
 export function available() {
-  if (config().updates === 'off') return null;
-  const { latest: v, preview: until } = readJson(file(), {});
+  const { latest: v, preview: until, asked } = readJson(file(), {});
+  // turned off: only what a person has just asked for
+  if (config().updates === 'off' && !(now() - asked < EVERY)) return null;
   // a rehearsal: the next number up, for ten minutes
   if (until > now()) return VERSION.replace(/\d+$/, (n) => Number(n) + 1);
   return newer(v) ? v : null;

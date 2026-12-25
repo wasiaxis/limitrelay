@@ -506,6 +506,9 @@ class View:
         for words, action in buttons:
             row.pack_start(button(words, action), True, True, 0)
         page.pack_start(row, False, False, 0)
+        version = v.get('version')
+        if version and not version['ready']: # a version that is ready has its line at the top
+            self.action(page, f"⟳  {version['title']}", version['sub'], lambda _: self.run(['update', '--check']))
 
         if v.get('look', {}).get('links') == 'shown' and layout != 'mini':
             links = box(False, 4)

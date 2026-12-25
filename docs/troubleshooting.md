@@ -19,7 +19,7 @@
 | A timer ends without a sound | Check the volume, and that `"sound"` is not `false` in the configuration. On Linux one of `paplay`, `pw-play` or `canberra-gtk-play` is needed. |
 | No desktop note on macOS | System Settings, Notifications: allow **Script Editor**. |
 | Two widgets, or an old version keeps opening | LimitRelay may be installed twice. `lmr copies` lists them, and `lmr copies remove` keeps this one. |
-| No card for a new version | It shows while the widget runs, and not for a day after **Later**. Check now with `lmr update --check`. |
+| No card for a new version | It shows while the widget runs, and not for a day after **Later**. Check now with **Settings, Check for updates** in the widget, or `lmr up --check`. |
 | Windows warns about the setup file | It is not code signed yet: **More info**, then **Run anyway**. You can check it against `SHA256SUMS`. |
 
 ## Removing LimitRelay

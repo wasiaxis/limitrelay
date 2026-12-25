@@ -432,6 +432,8 @@ async function main(typed) {
     console.log(header('Update'));
     const result = await manage.update(!flags.has('--check'));
     console.log(checklist(result));
+    // from a menu that has closed, there is nowhere else to answer; a new version has its card
+    if (flags.has('--check') && flags.has('--notify') && !available()) notify(result);
     if (result.startsWith('Updated:') && !manage.widgetComesBack() && widget.restart()) console.log('The widget was restarted with the new version.');
     return;
   }

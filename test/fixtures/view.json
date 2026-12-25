@@ -226,7 +226,7 @@
   }
  ],
  "problems": [],
- "update": null,
+ "version": {"title": "Check for updates", "sub": "You have 0.14.1, the newest  ·  checked 14:05", "ready": false}, "update": null,
  "atLogin": false,
  "best": "Copilot",
  "owner": "WasiAxis",

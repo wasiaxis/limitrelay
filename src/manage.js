@@ -11,7 +11,7 @@ import { profileBlocked, profiles } from './setup.js';
 import { TOOLS } from './run.js';
 import { VERSION, header } from './ui.js';
 import { powershellExe } from './winbridge.js';
-import { latest } from './updates.js';
+import { askNow, latest } from './updates.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url)).replace(/[\\/]$/, '');
 
@@ -466,7 +466,8 @@ export function toMain(at, git = 'git') {
 }
 
 export async function update(run = true) {
-  const found = await latest();
+  // only looking also tells the widget, so that its card shows
+  const found = await (run ? latest() : askNow());
   if (!found) return `You have ${VERSION}. Could not ask GitHub for the newest version.`;
   const newer = found.localeCompare(VERSION, undefined, { numeric: true }) > 0;
   if (!newer) return `Version: LimitRelay ${VERSION} is up to date.`;

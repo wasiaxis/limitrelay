@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.15.0
+
+- **Check for updates** in the widget's Settings (on Linux, in the panel and the tray menu): see your version and when it was last checked, ask now, and update from the same row. An update you missed or put off comes back.
+
 ## 0.14.1
 
 - Windows: an update could leave LimitRelay without its files, so that `lmr` said "Cannot find module" and the widget stopped updating. The old version is now moved aside and comes back if setup cannot finish, open chats are not closed, and `lmr update` waits until setup is done. Already affected? Run the setup file once; your settings and accounts are kept.

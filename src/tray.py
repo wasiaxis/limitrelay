@@ -73,8 +73,12 @@ offered = [None, None]  # the version the card was shown for, and the card
 
 def announce(data):
     version = data.get('update') if data.get('nudge') else None
-    if version and offered[0] != version:
-        offered[0], offered[1] = version, Notice(data, NODE, CLI)
+    # once for each version, and again when someone asks
+    key = version and (version, (data.get('version') or {}).get('asked'))
+    if version and offered[0] != key:
+        if offered[1]:
+            offered[1].destroy()
+        offered[0], offered[1] = key, Notice(data, NODE, CLI)
     elif not version and offered[1]:
         offered[1].destroy()
         offered[1] = None
@@ -149,6 +153,8 @@ def show(data):
     at.set_submenu(levels)
     menu.append(at)
     add(menu, 'Refresh', refresh)
+    if not data.get('update'):
+        add(menu, 'Check for updates', lambda *_: subprocess.Popen([NODE, CLI, 'update', '--check', '--notify']))
     add(menu, ('✓  ' if data.get('atLogin') else '') + 'Start at login', lambda *_, on=data.get('atLogin'): (subprocess.run([NODE, CLI, 'widget', 'logout' if on else 'login'], timeout=60), refresh()))
     for text, key in (('♥  Support LimitRelay', 'support'), ('★  Star on GitHub', 'star'), ('☺  Send feedback', 'feedback'), ('More from WasiAxis', 'site'), ('WhatsApp us', 'whatsapp')):
         url = data.get('links', {}).get(key) if data.get('look', {}).get('links') != 'hidden' else None

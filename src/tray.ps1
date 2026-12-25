@@ -347,6 +347,7 @@ function Update-View {
   if ($view -and $view.desktop) { (Add-Row 'Desktop apps...' $null 10).add_Click({ Start-Process -FilePath $Node -ArgumentList "`"$Cli`" widget apps" -WindowStyle Hidden }) }
   (Add-Row 'Customize...' $null 10).add_Click({ Start-Process -FilePath $Node -ArgumentList "`"$Cli`" widget customize" -WindowStyle Hidden })
   (Add-Row 'Refresh' $null 10).add_Click({ Update-View })
+  if ($view -and -not $view.update) { (Add-Row 'Check for updates' $null 10).add_Click({ Start-Process -FilePath $Node -ArgumentList "`"$Cli`" update --check --notify" -WindowStyle Hidden }) }
   [void]$menu.Items.Add('-')
   if ($view -and $view.look.links -eq 'shown' -and $view.look.layout -ne 'mini') {
     $script:links = $view.links
