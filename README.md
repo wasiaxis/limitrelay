@@ -25,7 +25,7 @@ LimitRelay shows the usage limits and reset times of Claude Code, Codex, Antigra
 - **Automatic switching** at the level you choose, if you turn it on
 
 **Right where you work**
-- One panel under Claude Code, Codex, Antigravity, OpenCode, Copilot CLI, Cursor CLI and Qwen Code
+- One panel under Claude Code, Codex, Antigravity, OpenCode, Copilot CLI, Cursor CLI, Qwen Code and Pi
 - A widget in the menu bar, taskbar or tray: six layouts, light and dark, your own colour
 - Claude, ChatGPT and Antigravity desktop apps, each account in its own window
 - A clock and calendar, a focus timer, a short task list, and a note when a limit is back
@@ -33,7 +33,7 @@ LimitRelay shows the usage limits and reset times of Claude Code, Codex, Antigra
 **Yours**
 - No server, no account with us and no npm dependencies
 - No usage data unless you choose to share [anonymous feature counts](SECURITY.md#anonymous-feature-counts)
-- `limitrelay uninstall` undoes every change it made
+- `lmr uninstall` undoes every change it made
 
 ## In your terminal
 
@@ -58,7 +58,7 @@ LimitRelay runs on [Node.js](https://nodejs.org) 18 or newer. Homebrew, Scoop, a
 ```bash
 npm install -g limitrelay
 ```
-Then run `limitrelay setup`.
+Then run `lmr setup`.
 
 ### macOS
 
@@ -130,39 +130,45 @@ sudo dnf install ./limitrelay-*.noarch.rpm
 
 ### Then, on every system
 
+From here on you can type `lmr` instead of `limitrelay`. Both are the same command.
+
 ```bash
-limitrelay guide       # sets everything up, one question at a time
-limitrelay doctor      # checks everything is in order
+lmr guide    # sets everything up, one question at a time
+lmr doctor   # checks everything is in order
 ```
 
 The Windows and Linux setup files connect your AI tools themselves, so you can skip `guide`. Sessions that were already open show LimitRelay once you reopen them.
 
-Open a new terminal tab and start `claude`, `codex`, `agy`, `opencode`, `copilot`, `cursor-agent` or `qwen` as usual. `limitrelay update` keeps LimitRelay current and `limitrelay uninstall` undoes the setup. In any of those windows, `Ctrl+]` then `d` shows the full details. The panel needs `python3` on macOS and Linux, and Windows 10 (1809) or newer on Windows.
+Open a new terminal tab and start `claude`, `codex`, `agy`, `opencode`, `copilot`, `cursor-agent` or `qwen` as usual. `lmr update` keeps LimitRelay current and `lmr uninstall` undoes the setup. In any of those windows, `Ctrl+]` then `d` shows the full details. The panel needs `python3` on macOS and Linux, and Windows 10 (1809) or newer on Windows.
 
 The [getting started guide](docs/getting-started.md) walks through it step by step.
 
 ## Everyday commands
 
-`lmr` is short for `limitrelay`; both work.
+Type the short one, the long one, or mix them: every command works each way.
 
-| Type | To |
-|------|----|
-| `lmr guide` | set it up, one question at a time |
-| `lmr` | see your limits and reset times |
-| `lmr claude`, `lmr codex` … | open your AI CLI with the panel under it |
-| `lmr go "fix the tests"` | start the AI with the most room |
-| `lmr relay` | move your work to another AI |
-| `lmr accounts` | add and manage accounts from a menu |
-| `lmr use work` | open new windows with that account |
-| `lmr switch` | continue this chat on another account |
-| `lmr widget` | put your limits in the menu bar, taskbar or tray, with a clock and calendar |
-| `lmr focus` · `lmr task` | a focus timer and a short task list |
-| `lmr remind` | get a note when a high limit starts again |
-| `lmr usage` | see tokens per project and cost per account |
-| `lmr settings` | change limits, colours and alerts |
-| `lmr doctor` | check that everything works |
-| `lmr update` | get the newest version |
-| `lmr feedback` | tell us what you love or what is wrong |
+| Short | Long | Does |
+|-------|------|------|
+| `lmr` | `limitrelay` | see your limits and reset times |
+| `lmr gd` | `limitrelay guide` | set it up, one question at a time |
+| `lmr claude`, `lmr codex` … | `limitrelay claude` … | open your AI CLI with the panel under it |
+| `lmr sw` | `limitrelay switch` | see every account and change to another |
+| `lmr sw work` | `limitrelay switch work` | inside a chat, continue it on that account |
+| `lmr r` | `limitrelay relay` | move your work to another AI |
+| `lmr go "fix the tests"` | `limitrelay go "fix the tests"` | start the AI with the most room |
+| `lmr acc` | `limitrelay accounts` | add and manage accounts from a menu |
+| `lmr use work` | `limitrelay use work` | open new windows with that account |
+| `lmr wg` | `limitrelay widget` | put your limits in the menu bar, taskbar or tray, with a clock and calendar |
+| `lmr focus` | `limitrelay focus` | start a focus timer |
+| `lmr task` | `limitrelay task` | keep a short task list |
+| `lmr remind` | `limitrelay remind` | get a note when a high limit starts again |
+| `lmr usage` | `limitrelay usage` | see tokens per project and cost per account |
+| `lmr set` | `limitrelay settings` | change limits, colours and alerts |
+| `lmr dr` | `limitrelay doctor` | check that everything works |
+| `lmr up` | `limitrelay update` | get the newest version |
+| `lmr feedback` | `limitrelay feedback` | tell us what you love or what is wrong |
+
+**`lmr` is short for `limitrelay`.** They are the same command, so use whichever you like. Everyday commands have an even shorter word, such as `lmr sw` for `lmr switch`: see [short forms](docs/commands.md#short-forms).
 
 In the terminal, `lmr help` shows these, `lmr help all` shows everything and `lmr help <command>` explains one. The [command reference](docs/commands.md) has them all.
 
@@ -172,14 +178,15 @@ In the terminal, `lmr help` shows these, `lmr help all` shows everything and `lm
 |------|:-----:|:------------:|:--------------:|:----------:|:--------:|
 | Claude Code | yes | 5-hour, weekly | yes | yes | yes |
 | Codex | yes | 5-hour, weekly | yes | yes | yes |
-| Antigravity (`agy`) | yes | 5-hour, weekly | desktop app | yes | yes |
+| Antigravity (`agy`) | yes | 5-hour, weekly | desktop app; in the terminal, sign in again | yes | yes |
 | OpenCode | yes | not reported by the tool | yes | yes (Node 22.5+) | yes |
-| Copilot CLI | yes | monthly, through `gh` | yes | folder state only | yes |
-| Cursor CLI | yes | not read yet | no | folder state only | yes |
-| Qwen Code | yes | not read yet | no | folder state only | yes |
+| Copilot CLI | yes | monthly, through `gh` | yes | yes | yes |
+| Cursor CLI | yes | not read yet | sign in again | folder state only | yes |
+| Qwen Code | yes | not read yet | yes | yes | yes |
+| Pi | yes | not read yet | yes | yes | yes |
 | DeepSeek API | shown in the panel | balance, with `DEEPSEEK_API_KEY` | no | no | no |
 
-Any other CLI gets the panel too: `limitrelay run <cli>`.
+Any other CLI gets the panel too: `lmr run <cli>`.
 
 ## Documentation
 
@@ -219,13 +226,13 @@ Using more than one account to work around usage limits may conflict with a prov
 
 Which coding agents, MCP servers and developer tools are people using? See the [leaderboard](LEADERBOARD.md).
 
-Gemini CLI is no longer listed: Google moved individual accounts to Antigravity in June 2026. With a paid Gemini key it still works through `limitrelay run gemini`.
+Gemini CLI is no longer listed: Google moved individual accounts to Antigravity in June 2026. With a paid Gemini key it still works through `lmr run gemini`.
 
 ## Code signing and privacy
 
 Release files are not code signed yet: see the [code signing policy](CODE_SIGNING.md). LimitRelay has no server and sends no usage data unless you turn on [anonymous feature counts](SECURITY.md#anonymous-feature-counts); [what leaves your computer](SECURITY.md#what-leaves-your-computer) is listed in full.
 
-**Remove it:** `limitrelay uninstall`, then remove it the way you installed it (Windows setup: Settings, Apps; Linux `.run`: run it with `--uninstall`).
+**Remove it:** `lmr uninstall`, then remove it the way you installed it (Windows setup: Settings, Apps; Linux `.run`: run it with `--uninstall`).
 
 ## Licence
 

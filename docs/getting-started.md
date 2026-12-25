@@ -8,15 +8,15 @@ About five minutes from install to your first switch.
 |------|-------|
 | Node.js 18 or newer (the Windows setup file and the Linux `.run` bring their own) | `node --version` |
 | Python 3 (terminal panel, macOS and Linux) | `python3 --version` |
-| At least one AI CLI, signed in (`limitrelay setup` can install them) | `claude`, `codex`, `agy`, `opencode`, `copilot`, `cursor-agent` or `qwen` |
+| At least one AI CLI, signed in (`lmr setup` can install them) | `claude`, `codex`, `agy`, `opencode`, `copilot`, `cursor-agent` or `qwen` |
 
 ## 2. Install
 
-Pick your package manager from the [install table](../README.md#install), then check it worked:
+Pick your package manager from the [install table](../README.md#install), then check it worked. **`lmr` is short for `limitrelay`.** They are the same command, so use whichever you like. Everyday commands have an even shorter word, such as `lmr sw` for `lmr switch`: see [short forms](commands.md#short-forms).
 
 ```bash
-limitrelay version
-limitrelay doctor
+lmr version
+lmr doctor
 ```
 
 ## 3. Set up
@@ -24,11 +24,11 @@ limitrelay doctor
 The Windows and Linux setup files offer to do this for you. If you said yes there, go to step 4.
 
 ```bash
-limitrelay guide     # asks a few questions, then sets up what you say yes to
-limitrelay setup     # or turn everything on at once
+lmr guide   # asks a few questions, then sets up what you say yes to
+lmr setup   # or turn everything on at once
 ```
 
-Setup turns on the integrations below, each reversible with `limitrelay uninstall`:
+Setup turns on the integrations below, each reversible with `lmr uninstall`:
 
 | Step | Changes | Backup |
 |------|---------|--------|
@@ -38,28 +38,28 @@ Setup turns on the integrations below, each reversible with `limitrelay uninstal
 | OpenCode sidebar plugin | `~/.config/opencode/plugins/limitrelay/` (or under `$XDG_CONFIG_HOME`) | `uninstall` removes it |
 | Terminal panel | a marked block in `~/.zshrc` or `~/.bashrc` | `.before-limitrelay` copy |
 
-An existing status line keeps working. To set up one part only, use `limitrelay setup claude`, `setup codex`, `setup agy`, `setup opencode` or `setup shell`.
+An existing status line keeps working. To set up one part only, use `lmr setup claude`, `setup codex`, `setup agy`, `setup opencode` or `setup shell`.
 
 After setup, open `/statusline` in Codex and choose **LimitRelay limits** once. AI sessions and terminals that were already open show LimitRelay once you reopen them. Restart OpenCode to see LimitRelay in its sidebar footer and on the home screen.
 
 ## 4. See your limits
 
 ```bash
-limitrelay
+lmr
 ```
 
-Claude Code reports its limits after its first reply. To read them straight away, `limitrelay --probe` sends one very small request.
+Claude Code reports its limits after its first reply. To read them straight away, `lmr --probe` sends one very small request.
 
 ## The widget
 
 ```bash
-limitrelay widget          # show it
-limitrelay widget login    # and at every sign-in
+lmr widget         # show it
+lmr widget login   # and at every sign-in
 ```
 
 Click it for your limits, the clock and calendar, **Focus**, **Tasks** and **Alerts**. **History and usage** shows the last 24 hours and 7 days. Choose the look under **Style**.
 
-When a new version is out, a card offers to install it. See what it looks like with `limitrelay update --preview`; that installs nothing.
+When a new version is out, a card offers to install it. See what it looks like with `lmr update --preview`; that installs nothing.
 
 ## 5. Work with the panel
 
@@ -71,7 +71,7 @@ codex
 
 ![The LimitRelay panel under a Codex session](images/terminal-panel.png)
 
-The LimitRelay panel appears at the bottom: a box in a tall window, two lines in a short one. Without `setup`, run `limitrelay run codex`.
+The LimitRelay panel appears at the bottom: a box in a tall window, two lines in a short one. Without `setup`, run `lmr run codex`.
 
 Scripts, pipes and one-off commands such as `codex exec`, `claude -p` or `agy usage` run untouched.
 

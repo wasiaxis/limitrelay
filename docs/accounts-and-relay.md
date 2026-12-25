@@ -1,28 +1,30 @@
 # Accounts and relay
 
+*`lmr` is short for `limitrelay`; both work.*
+
 ## Choosing between them
 
 | Situation | Use |
 |-----------|-----|
 | You have a second login for the same AI | [Account switch](#switch-in-one-step) |
 | You want a different AI to carry on | Relay |
-| You would rather wait for the limit | `limitrelay wait codex`, or `limitrelay queue` for tasks |
+| You would rather wait for the limit | `lmr wait codex`, or `lmr queue` for tasks |
 
 ## Accounts
 
 > Read your provider's terms first. Using several accounts to get past usage limits may not be allowed.
 
 ```bash
-limitrelay account add claude work    # opens the browser sign-in
-limitrelay account list
-limitrelay use claude work            # new windows open on "work"
+lmr account add claude work   # opens the browser sign-in
+lmr account list
+lmr use claude work           # new windows open on "work"
 ```
 
 In the sign-in page, choose the *other* account. Sign out there first if it opens the one you already use.
 
 **How it works.** An extra account is a folder under `~/.limitrelay/accounts/` that holds only its login. Chats, settings and skills are links to your main folder, so the other account can resume the same conversation. It uses the official `CLAUDE_CONFIG_DIR` and `CODEX_HOME` variables.
 
-`limitrelay account remove` deletes that folder and its links. What they point to is not touched.
+`lmr account remove` deletes that folder and its links. What they point to is not touched.
 
 ## Switch in one step
 
@@ -31,7 +33,7 @@ In the sign-in page, choose the *other* account. Sign out there first if it open
 | Terminal panel | **Ctrl+]**, then `a`. `n` adds an account |
 | Claude Code panel | **switch** beside the account, **continue as …** when this one runs high, or `/switch work` |
 | Widget | **Switch account**, then the account |
-| Any terminal | `limitrelay switch` |
+| Any terminal | `lmr switch`, or just `lmr sw` |
 | VS Code | **LimitRelay: switch account** in the command palette |
 
 ![The widget offering to switch, and the page with every AI and account](images/switch-account.png)
@@ -52,17 +54,17 @@ Limits are read per account for Claude and Codex. Copilot's figure is that of yo
 
 | Command | Does |
 |---------|------|
-| `limitrelay open claude work` | Opens this one window on that account; other windows stay as they are |
-| `limitrelay account here claude work` | This project folder always uses that account |
-| `limitrelay profile add opencode work` | A second OpenCode, Copilot, Qwen Code or Pi login |
-| `limitrelay app claude work` | The Claude, ChatGPT or Antigravity desktop app on that account, in its own window |
+| `lmr open claude work` | Opens this one window on that account; other windows stay as they are |
+| `lmr account here claude work` | This project folder always uses that account |
+| `lmr profile add opencode work` | A second OpenCode, Copilot, Qwen Code or Pi login |
+| `lmr app claude work` | The Claude, ChatGPT or Antigravity desktop app on that account, in its own window |
 
 The widget does the same with a click, under **Accounts**.
 
 ## Relay
 
 ```bash
-limitrelay relay codex
+lmr relay codex
 ```
 
 LimitRelay writes a handoff file and starts the next AI with an instruction to read it. The file contains:
@@ -81,8 +83,8 @@ A relay is a new conversation with a briefing, not a copy of the old one. Long, 
 ## Automatic switching
 
 ```bash
-limitrelay auto on
-limitrelay cap week 98    # 5-hour default 97, weekly 98
+lmr auto on
+lmr cap week 98   # 5-hour default 97, weekly 98
 ```
 
 In windows opened through LimitRelay, when the current account reaches the cap and the CLI has been quiet for 20 seconds, LimitRelay:
