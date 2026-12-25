@@ -7,6 +7,7 @@ import path from 'node:path';
 import { save as checkpoint } from './checkpoint.js';
 import { config, home, mainDir, readJson, stateDir, which } from './core.js';
 import { appServer } from './providers/codex.js';
+import { folder as profileFolder } from './profiles.js';
 
 export const slug = (cwd) => cwd.replace(/[^A-Za-z0-9]/g, '-');
 
@@ -88,8 +89,37 @@ const readers = {
       .map((e) => [e.role, clean(textOf(e.message?.content)).replace(/<\/?user_query>/g, '').trim()]).filter(([, t]) => t);
     return { id: path.basename(hit[0], '.jsonl'), mtime: hit[1], turns };
   },
-  async opencode(cwd) {
-    const db = path.join(process.env.XDG_DATA_HOME || path.join(home(), '.local', 'share'), 'opencode', 'opencode.db');
+  copilot(cwd, since, account) {
+    // <COPILOT_HOME>/session-state/<id>/workspace.yaml names the folder, events.jsonl holds the chat
+    const at = path.join(account && account !== 'main' ? profileFolder('copilot', account) : process.env.COPILOT_HOME || path.join(home(), '.copilot'), 'session-state');
+    if (!existsSync(at)) return null;
+    const mine = readdirSync(at).filter((id) => {
+      try { return /^cwd: (.*)$/m.exec(readFileSync(path.join(at, id, 'workspace.yaml'), 'utf8'))?.[1].replace(/^(["'])(.*)\1$/, '$2') === cwd; } catch { return false; }
+    }).map((id) => path.join(at, id, 'events.jsonl')).filter(existsSync);
+    const [hit] = newest(mine);
+    if (!hit) return null;
+    const turns = events(hit[0]).map((e) => ({ 'user.message': 'user', 'assistant.message': 'assistant' }[e.type] ? [e.type.split('.')[0], clean(textOf(e.data?.content))] : null)).filter(Boolean);
+    return { id: path.basename(path.dirname(hit[0])), mtime: hit[1], turns };
+  },
+  qwen(cwd, since, account) {
+    // <QWEN_HOME>/projects/<folder path with dashes>/chats/<id>.jsonl
+    const at = account && account !== 'main' ? profileFolder('qwen', account) : process.env.QWEN_HOME || path.join(home(), '.qwen');
+    const [hit] = newest(walk(path.join(at, 'projects', slug(process.platform === 'win32' ? cwd.toLowerCase() : cwd), 'chats')).filter(([f]) => !f.endsWith('.ledger.jsonl')));
+    if (!hit) return null;
+    const turns = events(hit[0]).filter((e) => e.type === 'user' || e.type === 'assistant')
+      .map((e) => [e.type, clean((e.message?.parts ?? []).filter((p) => typeof p.text === 'string' && !p.thought).map((p) => p.text).join('\n'))]);
+    return { id: path.basename(hit[0], '.jsonl'), mtime: hit[1], turns };
+  },
+  pi(cwd, since, account) {
+    // <PI_CODING_AGENT_DIR>/sessions/--<folder path with dashes>--/<time>_<id>.jsonl
+    const at = account && account !== 'main' ? profileFolder('pi', account) : process.env.PI_CODING_AGENT_DIR || path.join(home(), '.pi', 'agent');
+    const [hit] = newest(walk(path.join(at, 'sessions', `--${cwd.replace(/^[/\\]/, '').replace(/[/\\:]/g, '-')}--`)));
+    if (!hit) return null;
+    const turns = events(hit[0]).filter((e) => e.type === 'message' && ['user', 'assistant'].includes(e.message?.role)).map((e) => [e.message.role, clean(textOf(e.message.content))]);
+    return { id: null, mtime: hit[1], turns };
+  },
+  async opencode(cwd, since, account) {
+    const db = path.join(account && account !== 'main' ? profileFolder('opencode', account) : process.env.XDG_DATA_HOME || path.join(home(), '.local', 'share'), 'opencode', 'opencode.db');
     const sqlite = existsSync(db) ? await import('node:sqlite').catch(() => null) : null; // needs Node 22.5+
     if (!sqlite) return null;
     const c = new sqlite.DatabaseSync(db, { readOnly: true });
@@ -103,9 +133,9 @@ const readers = {
   },
 };
 
-export async function transcript(tool, cwd, since) {
+export async function transcript(tool, cwd, since, account) {
   try {
-    const t = await readers[tool]?.(cwd, since);
+    const t = await readers[tool]?.(cwd, since, account);
     return t ? { ...t, turns: t.turns.filter(([, text]) => text) } : null;
   } catch { return null; }
 }
@@ -121,9 +151,9 @@ const git = (cwd, args) => {
 };
 const cut = (t, n) => (t.length > n ? `${t.slice(0, n)}…` : t);
 
-export async function writeHandoff(from, to, cwd, { note, why = 'you asked', since } = {}) {
+export async function writeHandoff(from, to, cwd, { note, why = 'you asked', since, account } = {}) {
   used('relay');
-  const t = await transcript(from, cwd, since);
+  const t = await transcript(from, cwd, since, account);
   const users = t?.turns.filter(([r]) => r === 'user').slice(-14) ?? [];
   const replies = t?.turns.filter(([r]) => r === 'assistant').slice(-4) ?? [];
   const body = [`# Handoff: ${from} → ${to}`, `_${new Date().toLocaleString()} · why: ${why} · folder: ${cwd}_`, '',

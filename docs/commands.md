@@ -13,6 +13,26 @@
 | `lmr widget` | Put your limits in the menu bar, taskbar or tray |
 | `lmr doctor` | Check that everything works |
 
+## Short forms
+
+These work anywhere the full word does, also with more after them: `lmr sw codex work`.
+
+| Short | Full |
+|-------|------|
+| `lmr w` | `lmr watch` |
+| `lmr b` | `lmr best` |
+| `lmr r` | `lmr relay` |
+| `lmr q` | `lmr queue` |
+| `lmr acc` | `lmr accounts` |
+| `lmr sw` | `lmr switch` |
+| `lmr wg` | `lmr widget` |
+| `lmr gd` | `lmr guide` |
+| `lmr su` | `lmr setup` |
+| `lmr set` | `lmr settings` |
+| `lmr dr` | `lmr doctor` |
+| `lmr up` | `lmr update` |
+| `lmr cp` | `lmr checkpoint` |
+
 ## See your limits
 
 | Command | Does |
@@ -35,7 +55,7 @@
 | Command | Does |
 |---------|------|
 | `lmr run <cli> [args]` | Open any CLI with the panel under it. Arguments after the CLI name are passed through unchanged |
-| `lmr claude` · `lmr codex` · `lmr agy` · `lmr opencode` · `lmr copilot` · `lmr cursor` · `lmr qwen` | Short form of `run` |
+| `lmr claude` · `lmr codex` · `lmr agy` · `lmr opencode` · `lmr copilot` · `lmr cursor` · `lmr qwen` · `lmr pi` | Short form of `run` |
 | `lmr go ["task"]` | Start the AI with the most room, with your task as its first message |
 | `lmr relay [tool]` | Move the work to another AI |
 | `lmr relay codex --note="finish the tests"` | The same, with a note added to the handoff |
@@ -54,21 +74,25 @@ Press **Ctrl+]**, then:
 |-----|------|
 | `r` | Move to the next AI with room |
 | `1`–`9` | Move to the listed AI |
-| `a` `b` `c` | Switch to the listed account |
+| `a` `b` `c` | Switch to the listed account (Antigravity and Cursor: sign in with another) |
+| `n` | Add another account, in a window of its own |
 | `?` | Open the repository, to star or get help (your CLI keeps running) |
 | `!` | Suggest a feature |
 | Ctrl+] again | Send Ctrl+] to the CLI itself |
 
 ## Accounts
 
-Four commands choose an account: `use` for new windows, `switch` for the chat you are in, `open` for one window, `account here` for one folder.
+Four commands choose an account: `use` for new windows, `switch` for the chat you are in (or any AI from elsewhere), `open` for one window, `account here` for one folder.
 
 | Command | Does |
 |---------|------|
 | `lmr accounts` | Room left on each account; pick, add or remove from a menu |
 | `lmr use [claude\|codex] <name>` | The account new windows open with (name the tool if both have it) |
-| `lmr switch [name]` | Inside a LimitRelay window: same conversation, other account |
-| `lmr open claude\|codex <name>` | One window on that account; new windows elsewhere are not changed |
+| `lmr switch` | Every AI and account with what each has used; type a number to change |
+| `lmr switch [tool] <name>` | Inside a chat: that chat moves to the account. Elsewhere: new windows use it |
+| `lmr switch <tool> <name> --all` | Also moves the chats open in LimitRelay windows |
+| `lmr switch add <tool>` | Add another account |
+| `lmr open <tool> <name>` | One window on that account; new windows elsewhere are not changed |
 | `lmr account add claude\|codex <name>` | Create an account and sign in |
 | `lmr account list` | Accounts and who is signed in |
 | `lmr account rename claude work office` | Rename an added account; it stays signed in |
@@ -152,9 +176,11 @@ A colour of your own: `lmr widget accent '#ff8800'`.
 | `lmr team join <folder> <name>` · `lmr team` · `lmr team leave` | Percentages shared through a folder your team already syncs |
 | `lmr demo` | A tour with made-up figures |
 
-## OpenCode and Copilot accounts
+## OpenCode, Copilot, Qwen Code and Pi accounts
 
-`lmr profile add opencode work`, then `lmr profile opencode work login` and `lmr profile opencode work`. Each account has a folder of its own, so its history is separate too. A new Copilot account may use your GitHub sign-in until you sign in inside it.
+`lmr profile add opencode work`, then `lmr profile opencode work login` and `lmr profile opencode work`. Each account has a folder of its own, so its history is separate too. A new Copilot account may use your GitHub sign-in until you sign in inside it. Qwen Code and Pi ask you to sign in when they open.
+
+Antigravity and Cursor keep one login at a time: `lmr switch agy` or `lmr switch cursor` signs in with another.
 
 ## Desktop apps
 

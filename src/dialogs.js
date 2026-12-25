@@ -81,7 +81,7 @@ export async function folder(text) {
   return call(which('zenity'), ['--file-selection', '--directory', `--title=${text}`]);
 }
 
-/** A new terminal window in `cwd` running this program with `words`. */
+/** A new terminal window in `cwd` running this program with `words`. Null when none could be opened. */
 export function terminal(cli, words, cwd) {
   const all = [process.execPath, cli, ...words];
   if (process.platform === 'darwin') {
@@ -93,6 +93,7 @@ export function terminal(cli, words, cwd) {
     return call(which('powershell') ?? 'powershell', ['-NoProfile', '-Command', `Start-Process powershell -WorkingDirectory ${ps(cwd)} -ArgumentList '-NoExit', '-Command', ${ps(`& ${all.map(ps).join(' ')}`)}`]);
   }
   const found = [['x-terminal-emulator', '-e'], ['gnome-terminal', '--'], ['konsole', '-e'], ['xterm', '-e']].find(([e]) => which(e));
-  if (found) execFile(which(found[0]), [found[1], ...all], { cwd }, () => {});
-  return Promise.resolve(null);
+  if (!found || !(process.env.DISPLAY || process.env.WAYLAND_DISPLAY)) return Promise.resolve(null);
+  execFile(which(found[0]), [found[1], ...all], { cwd }, () => {});
+  return Promise.resolve('');
 }

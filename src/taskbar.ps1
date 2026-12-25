@@ -762,6 +762,15 @@ function Get-Page($where) {
       if (@($v.desktop | Where-Object { $_.extra }).Count) { $rows += @{ head = ' ' }; $rows += @{ title = "Add an account$([char]0x2026)"; icon = 'add'; run = @('behind', 'apps') } }
       @{ title = 'Desktop apps'; rows = $rows }
     }
+    'switch' {
+      $rows = @(foreach ($g in @($v.switcher | Where-Object { $_ })) {
+          @{ head = $g.title }
+          foreach ($r in @($g.rows)) {
+            @{ title = $r.title; sub = $r.sub; icon = $(if ($r.add) { 'add' } elseif ($r.on) { 'done' } else { 'circle' }); tint = $(if ($r.on) { @(46, 184, 98) }); run = $(if ($r.on) { @('back') } else { @('behind', $r.run) }) }
+          }
+        })
+      @{ title = 'Switch account'; rows = $rows }
+    }
     'terminal' {
       $rows = @(foreach ($a in @($v.accounts | Where-Object { $_ })) {
           @{ head = (App-Name $a) }
@@ -821,7 +830,7 @@ function Get-Page($where) {
       $id = "$($where[1]) $($where[2])" # tool and account names hold only letters, digits, - and _
       @{ title = "$(App-Name $a) $DOT $(@($a.labels)[[Array]::IndexOf(@($a.names), $where[2])])"; rows = @(
           @{ title = "Open a window with it$([char]0x2026)"; icon = 'open'; run = @('behind', "open $id") }
-          @{ title = 'Use for new windows'; icon = 'done'; on = $a.selected -eq $where[2]; run = @('use', $id) }
+          $(if ($a.selected -eq $where[2]) { @{ title = 'In use for new windows'; icon = 'done'; on = $true; run = @('back') } } else { @{ title = 'Switch to it'; icon = 'swap'; run = @('behind', "switch $id") } })
           @{ title = "Always use for a project$([char]0x2026)"; icon = 'pin'; run = @('behind', "pin $id") }
           Get-Changes $where[1] $where[2]) }
     }
@@ -1039,7 +1048,8 @@ function New-Main($tallest, $tight, $cap) {
   [void]$page.Children.Add($row)
 
   $more = @()
-  foreach ($s in @($v.switches | Where-Object { $_ })) { $more += @{ icon = 'swap'; title = $s.title; sub = $s.sub; run = @('use', "$($s.tool) $($s.account)") } }
+  foreach ($s in @($v.switches | Where-Object { $_ })) { $more += @{ icon = 'swap'; title = $s.title; sub = $s.sub; run = @('behind', "switch $($s.tool) $($s.account)") } }
+  if (@($v.switcher | Where-Object { $_ }).Count) { $more += @{ icon = 'people'; title = 'Switch account'; run = @('page', @('switch')) } }
   if ($v.move) { $more += @{ icon = 'move'; title = "Move work to another AI$([char]0x2026)"; run = @('behind', 'move') } }
   if ($v.resume) { $more += @{ icon = 'clock'; title = $v.resume.title; sub = $v.resume.sub; run = @('behind', "continue $($v.resume.tool)") } }
   if ($v) { $more += @{ icon = 'chart'; title = 'History and usage'; run = @('page', @('history')) } }
@@ -1726,7 +1736,7 @@ function Get-Stamp {
 }
 # the files readings are written to: a new reply in a chat shows within a second
 function Get-Figures {
-  -join @(Get-ChildItem $folder -Filter *.json -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^(claude.*|rows|antigravity|copilot|accounts)\.json$' } | ForEach-Object { "$($_.Name)$($_.LastWriteTimeUtc.Ticks)" })
+  -join @(Get-ChildItem $folder -Filter *.json -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^(claude.*|rows|antigravity|copilot|accounts|profiles)\.json$' } | ForEach-Object { "$($_.Name)$($_.LastWriteTimeUtc.Ticks)" })
 }
 
 # a limit started again since the figures were read

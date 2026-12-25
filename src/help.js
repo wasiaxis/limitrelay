@@ -24,7 +24,7 @@ export const GROUPS = [
   ['Work with your AIs', [
     ['*run <cli> [args]', 'open any AI CLI with the panel under it', 'The name of the CLI alone does the same. Inside, press Ctrl+] to switch or move your work.', ['run claude', 'codex', 'run claude --continue']],
     ['*go ["task"]', 'start the AI with the most room', '', ['go "fix the failing tests"']],
-    ['*relay [tool] [--note="..."]', 'move this work to another AI', 'Tools: claude, codex, agy, opencode, copilot, cursor, qwen.', ['relay', 'relay codex --note="finish the tests"']],
+    ['*relay [tool] [--note="..."]', 'move this work to another AI', 'Tools: claude, codex, agy, opencode, copilot, cursor, qwen, pi.', ['relay', 'relay codex --note="finish the tests"']],
     ['wait [claude|codex]', 'continue the chat when the limit starts again', '', ['wait codex --then="carry on"']],
     ['queue [add "task"|run|remove]', 'line up tasks; run them as limits allow', '', ['queue add "update the docs"', 'queue run']],
     ['checkpoint [save|restore <id>]', 'undo what an AI did to your files (git folders)'],
@@ -33,13 +33,13 @@ export const GROUPS = [
   ['Accounts', [
     ['*accounts', 'see every account; add, rename, remove', 'A menu, so there is nothing to remember.'],
     ['*use [claude|codex] <name>', 'the account new windows open with', '', ['use work']],
-    ['*switch [name]', 'inside a chat: same chat, other account'],
-    ['open claude|codex <name>', 'this one window on that account'],
+    ['*switch [tool] [name] [--all]', 'change account: this chat, new windows or every open one', 'Inside a chat, the chat moves. Elsewhere it sets new windows; --all moves the open ones too. Alone, it lists every account.', ['switch', 'switch work', 'switch codex work --all', 'switch add claude']],
+    ['open <tool> <name>', 'this one window on that account'],
     ['account add claude|codex <name>', 'sign in another account', '', ['account add claude work']],
     ['account list|rename|remove', 'see, rename or forget accounts', 'Removing an account keeps its chats and settings.', ['account rename claude work office', 'account remove claude office']],
     ['account here claude|codex <name|none>', 'this folder always uses that account'],
     ['app [claude|chatgpt|antigravity] [name]', 'open a desktop app on that account'],
-    ['profile', 'extra OpenCode, Copilot and Antigravity accounts', '', ['profile add opencode work', 'profile opencode work login', 'profile opencode work']],
+    ['profile', 'extra OpenCode, Copilot, Qwen and Pi accounts; Antigravity and Cursor sign in again', '', ['profile add opencode work', 'profile opencode work login', 'profile opencode work']],
   ]],
   ['Your day', [
     ['focus [minutes|break|pause|resume|add|stop]', 'a focus timer: 25 minutes, then a 5 minute break', '', ['focus', 'focus 50', 'focus pause', 'focus add 5']],
@@ -86,7 +86,14 @@ const rows = () => GROUPS.flatMap(([, list]) => list.map((r) => [r[0].replace(/^
 const word = (usage) => usage.split(' ')[0];
 /** Every command word, for completion and suggestions. */
 export const WORDS = [...new Set([...rows().map((r) => word(r[0])).filter(Boolean), 'crit', 'suggest', 'version', 'help'])];
-const ALIASES = { crit: 'warn', suggest: 'support', version: 'about', menubar: 'widget', tray: 'widget' };
+/** Shorter words for the commands typed most. The first word is replaced before anything else looks at it. */
+export const SHORT = { w: 'watch', b: 'best', r: 'relay', q: 'queue', acc: 'accounts', sw: 'switch', wg: 'widget', gd: 'guide', su: 'setup', set: 'settings', dr: 'doctor', up: 'update', cp: 'checkpoint' };
+const shortOf = (command) => Object.keys(SHORT).find((k) => SHORT[k] === command);
+export function longer(args) {
+  const at = args.findIndex((a) => !a.startsWith('-'));
+  return at >= 0 && Object.hasOwn(SHORT, args[at]) ? args.map((a, i) => (i === at ? SHORT[a] : a)) : args;
+}
+const ALIASES = { ...SHORT,  crit: 'warn', suggest: 'support', version: 'about', menubar: 'widget', tray: 'widget' };
 
 const line = (name, [usage, text], pad) => `  ${`${name} ${usage}`.trimEnd().padEnd(pad)}  ${text}`;
 
@@ -110,6 +117,8 @@ export function helpText(everything, name = cli()) {
       ? `  ${name} --json gives the figures to scripts; ${name} --probe reads Claude now (one tiny Haiku request).`
       : `  ${name} help all          every command`,
     `  ${name} help <command>    one command, with examples`,
+    '',
+    `  Short forms: ${Object.entries(SHORT).map(([k, v]) => `${k} ${v}`).join(' · ')}`,
     ...(tail(name) ? [`  ${tail(name)}`] : []),
   ].join('\n');
 }
@@ -124,6 +133,7 @@ export function commandHelp(command, name = cli()) {
   const own = (e) => (e.includes(':') && /^\w+:/.test(e) ? e : `${name} ${e}`);
   return [
     list([['Usage', found]], name),
+    ...(shortOf(wanted) ? ['', `  Short form: ${name} ${shortOf(wanted)}`] : []),
     ...(notes.length ? ['', ...notes.map((n) => `  ${n}`)] : []),
     ...(examples.length ? ['', 'Examples', ...examples.map((e) => `  ${own(e)}`)] : []),
   ].join('\n');

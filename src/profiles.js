@@ -8,8 +8,12 @@ import { accountsDir, readJson, start, stateDir, which, writeJson } from './core
 export const TOOLS = {
   opencode: { title: 'OpenCode', variable: 'XDG_DATA_HOME', login: ['auth', 'login', '--standalone'], args: ['--standalone'] },
   copilot: { title: 'Copilot', variable: 'COPILOT_HOME', login: ['login'], args: [] },
-  // no variable: agy cannot be pointed at another folder, so there is only the usual login
-  antigravity: { title: 'Antigravity', exe: 'agy', login: ['login'], logout: ['logout'], args: [], status: ['login', '--status'] },
+  // these two ask for the sign-in themselves when they open
+  qwen: { title: 'Qwen Code', variable: 'QWEN_HOME', login: [], args: [] },
+  pi: { title: 'Pi', variable: 'PI_CODING_AGENT_DIR', login: [], args: [] },
+  // no variable: these cannot be pointed at another folder, so there is only the usual login
+  antigravity: { title: 'Antigravity', exe: 'agy', login: ['login'], logout: ['logout'], args: [], status: ['login', '--status'], app: true },
+  cursor: { title: 'Cursor', exe: 'cursor-agent', login: ['login'], logout: ['logout'], args: [], status: ['status'] },
 };
 
 const exeOf = (tool) => which(TOOLS[tool].exe ?? tool);
@@ -17,6 +21,16 @@ const registry = () => path.join(stateDir(), 'profiles.json');
 export const names = (tool) => ['main', ...(readJson(registry(), {})[tool] ?? [])];
 /** The name shown for an account, when it was given one; '' otherwise. */
 export const label = (tool, name) => readJson(registry(), {}).labels?.[tool]?.[name] ?? '';
+/** Which account new windows use. */
+export function selected(tool) {
+  const n = readJson(registry(), {}).current?.[tool] ?? 'main';
+  return names(tool).includes(n) ? n : 'main';
+}
+export function use(tool, name) {
+  if (!TOOLS[tool] || !names(tool).includes(name)) throw new Error(`no ${tool} account called "${name}"`);
+  const all = readJson(registry(), {});
+  writeJson(registry(), { ...all, current: { ...all.current, [tool]: name } });
+}
 export function rename(tool, name, raw) {
   const to = String(raw ?? '').replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, 40);
   if (!TOOLS[tool] || !names(tool).includes(name) || !to) throw new Error('Use a short name.');
@@ -26,10 +40,10 @@ export function rename(tool, name, raw) {
 export const folder = (tool, name) => path.join(accountsDir(), `${tool}-${name}`);
 
 /** The tools on this computer, for the widget. */
-export const installed = () => Object.keys(TOOLS).filter(exeOf).map((t) => ({ tool: t, title: TOOLS[t].title, names: names(t), labels: names(t).map((n) => label(t, n)), more: Boolean(TOOLS[t].variable) }));
+export const installed = () => Object.keys(TOOLS).filter(exeOf).map((t) => ({ tool: t, title: TOOLS[t].title, names: names(t), labels: names(t).map((n) => label(t, n)), selected: selected(t), more: Boolean(TOOLS[t].variable) }));
 
 /** From what a tool answers when asked who is signed in: the email, '' for nobody, null when it does not say. */
-export const whoIn = (status, text) => (status === 0 ? /signed in as (\S+@[^\s()]+)/i.exec(text)?.[1] ?? null : status === 1 ? '' : null);
+export const whoIn = (status, text) => (status === 0 ? /not logged in/i.test(text) ? '' : /(?:signed|logged) in as (\S+@[^\s()]+)/i.exec(text)?.[1] ?? null : status === 1 ? '' : null);
 
 /** Who the usual login of each tool is, for those that tell. Takes a second. Shown on screen only, never stored. */
 export const who = () => Object.fromEntries(Object.keys(TOOLS).filter((t) => TOOLS[t].status && exeOf(t)).map((t) => {
@@ -39,7 +53,7 @@ export const who = () => Object.fromEntries(Object.keys(TOOLS).filter((t) => TOO
 
 export function add(tool, raw) {
   const name = String(raw ?? '').toLowerCase().replace(/[^a-z0-9_-]/g, '');
-  if (!TOOLS[tool] || !name || name === 'main') throw new Error('use: limitrelay profile opencode|copilot <short name, not "main">');
+  if (!TOOLS[tool] || !name || name === 'main') throw new Error('use: limitrelay profile opencode|copilot|qwen|pi <short name, not "main">');
   if (!TOOLS[tool].variable) throw new Error(`${TOOLS[tool].title} keeps one login in the terminal: a second one cannot be kept apart`);
   const all = readJson(registry(), {});
   if (!names(tool).includes(name)) writeJson(registry(), { ...all, [tool]: [...(all[tool] ?? []), name] });

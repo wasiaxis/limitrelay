@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import * as logins from './accounts.js';
 import * as desktop from './desktop.js';
 import * as profiles from './profiles.js';
+import * as swap from './switch.js';
 import { turn } from './live.js';
 import * as usage from './usage.js';
 import * as focus from './focus.js';
@@ -58,7 +59,7 @@ export function switches(rows, { warn = config().warn, figures = look().figures,
     if (offer !== 'always' && theirs !== null && theirs >= mine) continue; // it would be no better
     const urgent = mine !== null && theirs !== null && mine >= warn && mine - theirs >= 20;
     const figure = theirs === null ? 'no reading yet' : `${say(theirs)}${mine === null ? '' : `, now ${say(mine)}`}`;
-    found.push({ tool, account, urgent, title: `Switch ${tool === 'codex' ? 'ChatGPT' : 'Claude'} to ${logins.label(tool, account)}`, sub: `For new windows: ${figure}` });
+    found.push({ tool, account, urgent, title: `Switch ${tool === 'codex' ? 'ChatGPT' : 'Claude'} to ${logins.label(tool, account)}`, sub: figure });
   }
   return found.sort((a, b) => b.urgent - a.urgent);
 }
@@ -164,7 +165,7 @@ export function view(rows) {
       for (const w of barred.windows) w.left = 100 - w.left;
     }
   }
-  return { warn, crit, turn: turn(rows), focus: focus.status(), reminders: (remind.due(), remind.choices(rows).map((c) => ({ key: c.key, on: c.on, title: c.name, sub: `${c.used}% used · back ${when(c.resets, c.resets - now() > 86400)}` }))), tasks: tasks.load().slice(0, 12).map(({ id, text, done }) => ({ id, text, done: Boolean(done) })), switches: switches(rows), move: offerMove(rows), offer: config().offer, resume: dialogs.available() ? paused(rows) : null, usage: usage.summary(undefined, undefined, (a) => logins.label('claude', a)), choices: CHOICES, accents: ACCENTS, look: { ...mine, rgb: rgbOf(mine.accent) }, cards: all.map(({ id, name: text }) => ({ id, name: text.replace('  ✓', ''), shown: !mine.hidden.includes(id) })), credit: credit(), accounts: accounts(), profiles: profiles.installed(), desktop: desktop.installed(), problems: problems(rows), update: available(), nudge: nudge(), current: VERSION, atLogin: isLogin(), best: TOOLS[pick(rows, installed(), preferred())]?.name ?? null, owner: BRAND.owner, links: { support: SUPPORT.sponsor, star: SUPPORT.repo, feedback: SUPPORT.feedback, site: SUPPORT.site, whatsapp: SUPPORT.whatsapp }, summary, left: barred?.left ?? null, level: barred?.level ?? 'ok', title: barred ? `${barred.name} ${barred.left}% ${mine.figures}` : 'no reading yet', bar: barred ? { provider: barred.provider, name: barred.name.replace('  ✓', ''), limits: barred.windows.map(({ short, left, level }) => ({ short, left, level })) } : null, items };
+  return { warn, crit, turn: turn(rows), focus: focus.status(), reminders: (remind.due(), remind.choices(rows).map((c) => ({ key: c.key, on: c.on, title: c.name, sub: `${c.used}% used · back ${when(c.resets, c.resets - now() > 86400)}` }))), tasks: tasks.load().slice(0, 12).map(({ id, text, done }) => ({ id, text, done: Boolean(done) })), switches: switches(rows), switcher: swap.groups(rows, mine.figures), move: offerMove(rows), offer: config().offer, resume: dialogs.available() ? paused(rows) : null, usage: usage.summary(undefined, undefined, (a) => logins.label('claude', a)), choices: CHOICES, accents: ACCENTS, look: { ...mine, rgb: rgbOf(mine.accent) }, cards: all.map(({ id, name: text }) => ({ id, name: text.replace('  ✓', ''), shown: !mine.hidden.includes(id) })), credit: credit(), accounts: accounts(), profiles: profiles.installed(), desktop: desktop.installed(), problems: problems(rows), update: available(), nudge: nudge(), current: VERSION, atLogin: isLogin(), best: TOOLS[pick(rows, installed(), preferred())]?.name ?? null, owner: BRAND.owner, links: { support: SUPPORT.sponsor, star: SUPPORT.repo, feedback: SUPPORT.feedback, site: SUPPORT.site, whatsapp: SUPPORT.whatsapp }, summary, left: barred?.left ?? null, level: barred?.level ?? 'ok', title: barred ? `${barred.name} ${barred.left}% ${mine.figures}` : 'no reading yet', bar: barred ? { provider: barred.provider, name: barred.name.replace('  ✓', ''), limits: barred.windows.map(({ short, left, level }) => ({ short, left, level })) } : null, items };
 }
 
 /** For SwiftBar, xbar and Argos, for those who already use one. */
@@ -418,6 +419,32 @@ export async function pinAccount(tool, name, ui = dialogs) {
   return true;
 }
 
+/** One click on an account: new windows use it, and the chats open now can come along. */
+export async function switchTo(tool, name, ui = dialogs) {
+  if (!swap.how(tool) || !swap.names(tool).includes(name)) return false;
+  const [what, to] = [swap.title(tool), swap.label(tool, name)];
+  const same = swap.how(tool) === 'same';
+  const open = swap.open(tool).filter((w) => w.account !== name);
+  // without a window to ask in, only new windows change: nobody's chat is moved unasked
+  if (ui.available?.() === false) { swap.use(tool, name); return true; }
+  const list = [...new Set(open.map((w) => path.basename(w.cwd)))].slice(0, 4).join(', ');
+  const [stay, all, one] = ['New windows only', open.length > 1 ? `Move ${open.length} open chats too` : 'Move the open chat too', 'Continue a project…'];
+  const choice = open.length
+    ? await ui.choose(`Switch ${what} to "${to}"\n\nNew windows start on "${to}".\n\n${open.length > 1 ? `${open.length} chats are` : 'One chat is'} open on another account: ${list}.\n${same ? 'Moved chats reopen in place with the same conversation.' : 'Moved chats reopen in place and read a summary of the conversation.'} An answer being written now is stopped.`, ['Cancel', stay, all])
+    : same ? await ui.choose(`Switch ${what} to "${to}"\n\nNew windows start on "${to}".\n\nWere you in the middle of something? Choose its project, and your last chat there continues on "${to}".`, ['Cancel', stay, one]) : stay;
+  if (![stay, all, one].includes(choice)) return false;
+  if (choice === one) {
+    const dir = await ui.folder(`Which project's ${what} chat should continue as "${to}"?`);
+    if (!dir) return false;
+    swap.use(tool, name);
+    await ui.terminal(cli, ['open', tool, name, ...TOOLS[tool].resume()], dir);
+    return true;
+  }
+  swap.use(tool, name);
+  if (choice === all) swap.move(open, name);
+  return true;
+}
+
 export async function removeAccount(tool, name, ui = dialogs) {
   if (name === 'main' || !logins.TOOLS[tool] || !logins.names(tool).includes(name)) return false;
   if (!(await ui.confirm(`Remove the ${APPS[tool]} account "${logins.label(tool, name)}"?\n\nOnly its sign-in is removed. Your chats and settings stay.`, 'Remove'))) return false;
@@ -597,7 +624,7 @@ export async function manageDesktop(ui = dialogs, launch = desktop.open) {
   }
 }
 
-/** OpenCode and Copilot accounts: add one, open a window or sign in with it, or remove it. */
+/** Accounts of the other AIs: add one, open a window or sign in with it, or remove it. */
 export async function profile(tool, name, what, ui = dialogs) {
   if (!profiles.TOOLS[tool]) return false;
   const title = profiles.TOOLS[tool].title;
@@ -616,17 +643,17 @@ export async function profile(tool, name, what, ui = dialogs) {
     return true;
   }
   if (what === 'logout') {
-    if (!profiles.TOOLS[tool].logout || !(await ui.confirm(`Sign out of ${title}?\n\nThe ${title} app shares this sign-in, so it may be signed out too. Your chats and settings stay.`, 'Sign out'))) return false;
+    if (!profiles.TOOLS[tool].logout || !(await ui.confirm(`Sign out of ${title}?\n\n${profiles.TOOLS[tool].app ? `The ${title} app shares this sign-in, so it may be signed out too. ` : ''}Your chats and settings stay.`, 'Sign out'))) return false;
     const out = profiles.signOut(tool);
     await ui.tell(out ? `✓ Signed out of ${title}.` : `${title} is still signed in.`);
     return out;
   }
-  if (what === 'switch' && !(await ui.confirm(`Sign in to ${title} with another account?\n\n${title} keeps one account at a time, so you are signed out of this one first. The ${title} app shares that sign-in. A terminal opens for it.`, 'Continue'))) return false;
+  if (what === 'switch' && !(await ui.confirm(`Sign in to ${title} with another account?\n\n${title} keeps one account at a time, so you are signed out of this one first.${profiles.TOOLS[tool].app ? ` The ${title} app shares that sign-in.` : ''} A terminal opens for it.`, 'Continue'))) return false;
   if (what === 'remove') {
     if (name === 'main' || !(await ui.confirm(`Remove the ${title} account "${name}"?\n\nIts sign-in and its own history are deleted.`, 'Remove'))) return false;
     profiles.remove(tool, name);
     return true;
   }
-  await ui.terminal(cli, ['profile', tool, name, ...(['login', 'switch'].includes(what) ? [what] : [])], home());
+  await ui.terminal(cli, ['login', 'switch'].includes(what) ? ['profile', tool, name, what] : ['open', tool, name], home());
   return true;
 }

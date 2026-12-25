@@ -289,7 +289,7 @@ function Set-Feel($items) {
 $folder = if ($env:LIMITRELAY_HOME) { $env:LIMITRELAY_HOME } else { Join-Path $HOME '.limitrelay' }
 # the files readings are written to: a new reading in any window shows within a second
 function Get-Figures {
-  -join @(Get-ChildItem $folder -Filter *.json -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^(claude.*|rows|antigravity|copilot|accounts)\.json$' } | ForEach-Object { "$($_.Name)$($_.LastWriteTimeUtc.Ticks)" })
+  -join @(Get-ChildItem $folder -Filter *.json -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^(claude.*|rows|antigravity|copilot|accounts|profiles)\.json$' } | ForEach-Object { "$($_.Name)$($_.LastWriteTimeUtc.Ticks)" })
 }
 
 function Update-View {
@@ -325,14 +325,12 @@ function Update-View {
     foreach ($n in @($a.names)) {
       $one = $parent.DropDownItems.Add(@($a.labels)[[array]::IndexOf(@($a.names), $n)])
       $one.Checked = $n -eq $a.selected
-      $words = [ordered]@{ 'Open a window with it...' = 'open'; 'Use for new windows' = 'use'; 'Always use for a project...' = 'pin' }
+      $words = [ordered]@{ 'Open a window with it...' = 'open'; 'Switch to it' = 'switch'; 'Always use for a project...' = 'pin' }
       $words['Rename, sign in or remove...'] = 'change'
       foreach ($label in $words.Keys) {
         $act = $one.DropDownItems.Add($label)
         $act.Tag = @($words[$label], $a.tool, $n)
-        $act.add_Click({ param($item)
-          if ($item.Tag[0] -eq 'use') { & $Node $Cli use $item.Tag[1] $item.Tag[2] | Out-Null; Update-View }
-          else { Start-Process -FilePath $Node -ArgumentList "`"$Cli`" widget $($item.Tag[0]) $($item.Tag[1]) $($item.Tag[2])" -WindowStyle Hidden } })
+        $act.add_Click({ param($item) Start-Process -FilePath $Node -ArgumentList "`"$Cli`" widget $($item.Tag[0]) $($item.Tag[1]) $($item.Tag[2])" -WindowStyle Hidden })
       }
     }
     $new = $parent.DropDownItems.Add('Add another account...')

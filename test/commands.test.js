@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { commandHelp, GROUPS, unknown, WORDS } from '../src/help.js';
+import { commandHelp, GROUPS, longer, SHORT, unknown, WORDS } from '../src/help.js';
 import { hourly } from '../src/insights.js';
 import { bar, box, meter, spark, table, until } from '../src/render.js';
 
@@ -182,4 +182,23 @@ test('every command in help is in the command reference, and a mistyped one is s
   }
   assert.match(unknown('wach', 'lmr'), /lmr watch/);
   assert.equal(commandHelp('nothing', 'lmr'), null);
+});
+
+test('every command the program knows is listed, and everyday ones have a short form', () => {
+  const docs = readFileSync(new URL('../docs/commands.md', import.meta.url), 'utf8');
+  const source = readFileSync(bin, 'utf8');
+  // run by LimitRelay itself, never typed by a person
+  const internal = ['statusline', 'adopt', 'update-check', 'refresh', 'panel-info', 'status-check', 'bar'];
+  const known = [...new Set([...source.matchAll(/(?:command|args\[0\]) === '([a-z][a-z-]*)'/g)].map((m) => m[1]))];
+  assert.ok(known.length > 40);
+  for (const word of known) assert.ok(WORDS.includes(word) || internal.includes(word), `"${word}" is not in src/help.js`);
+  const everyday = GROUPS.flatMap(([, rows]) => rows).filter(([u]) => u.startsWith('*')).map(([u]) => u.slice(1).split(' ')[0]);
+  for (const word of everyday) assert.ok(word.length <= 4 || Object.values(SHORT).includes(word), `"${word}" needs a short form in SHORT`);
+  for (const [short, full] of Object.entries(SHORT)) {
+    assert.ok(WORDS.includes(full) && !WORDS.includes(short), short);
+    assert.match(docs, new RegExp(`\\| \`lmr ${short}\` \\| \`lmr ${full}\` \\|`));
+    assert.equal(commandHelp(short, 'lmr'), commandHelp(full, 'lmr'));
+  }
+  assert.deepEqual(longer(['sw', 'codex', 'w']), ['switch', 'codex', 'w']);
+  assert.deepEqual(longer(['run', 'q']), ['run', 'q']);
 });

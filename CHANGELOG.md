@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.14.0
+
+- **Switch account from anywhere.** One account at its limit? Press Ctrl+] then `a` in the terminal panel, press **continue as** in Claude Code, or choose **Switch account** in the widget. Each account shows how much of it is used.
+- It works for every AI: Claude and Codex keep the same conversation, Copilot, OpenCode, Qwen Code and Pi start by reading a summary, and Antigravity and Cursor sign in with the other account and reopen your last conversation.
+- The widget can bring your open chats along, and asks first. `limitrelay switch <tool> <name> --all` does the same.
+- Adding an account is one key (`n`) in the terminal panel, and a line under each AI in the widget.
+- New: `/switch work` in Claude Code, **LimitRelay: switch account** in VS Code, and `limitrelay switch` with a list to choose from.
+- Short forms for everyday commands, such as `lmr sw` for `lmr switch`; `lmr help` lists them.
+- Copilot, Qwen Code and Pi chats can now be read when you move work from them to another AI.
+- Fixed: with two accounts, the switch button ran over the edge of the panel in Claude Code.
+- The docs now show the terminal panel, the Claude Code panel and the status line.
+
 ## 0.13.2
 
 - Fixed: after a reset, Claude's 5-hour limit disappeared from the panels until its next use. It now stays and shows 0% used.

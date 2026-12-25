@@ -9,5 +9,5 @@
   "engines": { "vscode": "^1.80.0" },
   "main": "./extension.js",
   "activationEvents": ["onStartupFinished"],
-  "contributes": { "commands": [{ "command": "limitrelay.open", "title": "LimitRelay: show limits" }] }
+  "contributes": { "commands": [{ "command": "limitrelay.open", "title": "LimitRelay: show limits" }, { "command": "limitrelay.switch", "title": "LimitRelay: switch account" }] }
 }

@@ -140,7 +140,7 @@ class View:
         page = box(gap=6)
         page.set_size_request(WIDTH, -1)
         page.set_border_width(10)
-        pages = {'history': self.history, 'calendar': self.calendar, 'focus': self.focus, 'tasks': self.tasks, 'remind': self.reminders}
+        pages = {'history': self.history, 'switch': self.switch, 'calendar': self.calendar, 'focus': self.focus, 'tasks': self.tasks, 'remind': self.reminders}
         if self.page.startswith('task:'):
             self.task(page, int(self.page[5:]))
         else:
@@ -440,7 +440,7 @@ class View:
             def options(anchor, name, tool=tool):
                 self.menu(anchor, [
                     ('Open a window with it…', lambda: self.run(['widget', 'open', tool, name])),
-                    ('Use for new windows', lambda: self.run(['use', tool, name])),
+                    ('Switch to it', lambda: self.run(['widget', 'switch', tool, name])),
                     ('Always use for a project…', lambda: self.run(['widget', 'pin', tool, name])),
                     ('Rename, sign in or remove…', lambda: self.run(['widget', 'change', tool, name] if zenity else ['accounts'], not zenity)),
                 ])
@@ -485,7 +485,9 @@ class View:
         if not v.get('items'):
             page.pack_start(label('No AI has reported a limit yet. Chat once, then look again.', 'soft', wrap=True), False, False, 8)
         for s in v.get('switches', []):
-            self.action(page, f"⇄  {s['title']}", s['sub'], lambda _, s=s: self.run(['use', s['tool'], s['account']]))
+            self.action(page, f"⇄  {s['title']}", s['sub'], lambda _, s=s: self.run(['widget', 'switch', s['tool'], s['account']]))
+        if v.get('switcher'):
+            self.action(page, '⇄  Switch account', None, lambda _: self.show('switch'))
         if v.get('move') and shutil.which('zenity'):
             self.action(page, '➜  Move work to another AI…', None, lambda _: self.run(['widget', 'move']))
         if v.get('resume') and shutil.which('zenity'):
@@ -543,6 +545,24 @@ class View:
         words.pack_end(label('last 7 days', 'faint', end=True), False, False, 0)
         card.pack_start(words, False, False, 0)
         return card
+
+    def switch(self, page):
+        page.pack_start(label('Switch account', 'title'), False, False, 0)
+        self.action(page, '‹  Back', None, lambda _: self.show('main'))
+        for group in self.v.get('switcher') or []:
+            page.pack_start(label(group['title'], 'head'), False, False, 0)
+            for r in group['rows']:
+                mark = '+' if r['add'] else '✓' if r['on'] else '○'
+                words = ['widget', *r['run'].split(' ')]
+                self.action(page, f"{mark}  {r['title']}", r['sub'] or None, (lambda _: self.show('main')) if r['on'] else (lambda _, w=words, add=r['add'], t=group['tool']: self.start(w, add, t)))
+
+    def start(self, words, add, tool):
+        # adding needs a window to type in: without one it is asked in a terminal
+        self.show('main')
+        if add and not shutil.which('zenity'):
+            self.run(['profile', tool, 'main', 'switch'] if words[-1] == 'switch' else ['switch', 'add', tool], True)
+        else:
+            self.run(words)
 
     def history(self, page):
         v = self.v

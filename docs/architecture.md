@@ -23,6 +23,7 @@ flowchart LR
 | `src/run.js` | Runs a CLI, switches and relays |
 | `src/bridge.py` | Shortens the terminal by two lines and draws the panel |
 | `src/accounts.js` | Separate logins, shared history |
+| `src/switch.js` | Changing account from any panel, widget or command |
 | `src/handoff.js` | Reads conversations and writes the briefing |
 | `src/insights.js` | Forecast and notifications |
 | `src/render.js`, `src/card.js` | Terminal output and the usage card |

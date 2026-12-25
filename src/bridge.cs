@@ -222,7 +222,7 @@ namespace LimitRelay
             try
             {
                 if (Folder.Length > 0) foreach (string f in Directory.GetFiles(Folder, "*.json"))
-                    if (Regex.IsMatch(Path.GetFileName(f), @"^(claude.*|rows|antigravity|copilot|accounts)\.json$")) all.Append(f).Append(File.GetLastWriteTimeUtc(f).Ticks);
+                    if (Regex.IsMatch(Path.GetFileName(f), @"^(claude.*|rows|antigravity|copilot|accounts|profiles)\.json$")) all.Append(f).Append(File.GetLastWriteTimeUtc(f).Ticks);
             }
             catch (Exception) { }
             return all.ToString();
