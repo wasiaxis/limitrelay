@@ -1,6 +1,6 @@
 # Configuration
 
-The easiest way is the menu: run `limitrelay settings`. Settings can also be changed with [commands](commands.md), and are stored in `~/.limitrelay/config.json`. Your own settings always win over the defaults, including after updates.
+The easiest way is the menu: run `lmr settings`. Settings can also be changed with [commands](commands.md), and are stored in `~/.limitrelay/config.json`. Your own settings always win over the defaults, including after updates.
 
 | Key | Default | Meaning |
 |-----|---------|---------|

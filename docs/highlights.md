@@ -29,7 +29,7 @@ LimitRelay shows your AI coding limits in one place, in the terminal and beside 
 | 1:00 | Ask for a small change | The panel stays while you work. |
 | 1:45 | Ctrl+], then `r` | Another AI takes over in the same tab. |
 | 2:20 | Open the handoff file | This is exactly what was passed on. |
-| 2:45 | `limitrelay card` | A summary you can share. |
+| 2:45 | `lmr card` | A summary you can share. |
 
 ## Before recording
 

@@ -1,6 +1,6 @@
 # Command reference
 
-`lmr` is short for `limitrelay`. Both names work everywhere. In a terminal, `lmr help` shows the everyday commands, `lmr help all` shows every command, and `lmr help <command>` explains one, with examples.
+`lmr` is short for `limitrelay`. Both names work everywhere, so use whichever you like; everyday commands also have [short forms](#short-forms). In a terminal, `lmr help` shows the everyday commands, `lmr help all` shows every command, and `lmr help <command>` explains one, with examples.
 
 ## Start here
 
