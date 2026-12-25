@@ -88,7 +88,7 @@ $RELOAD = [string][char]0x21BB
 
 # symbols from Windows' own font, by what they are for
 $ICON = @{ play = 0xE768; open = 0xE8A7; people = 0xE716; palette = 0xE790; gear = 0xE713; up = 0xE74A; warning = 0xE7BA; back = 0xE76B; more = 0xE76C; check = 0xE73E
-  power = 0xE7E8; refresh = 0xE72C; quit = 0xE711; eye = 0xE7B3; hidden = 0xED1A; dot = 0xEA3B; circle = 0xEA3A; done = 0xEC61; add = 0xECC8; pin = 0xE718; pencil = 0xE70F
+  power = 0xE7E8; download = 0xE896; refresh = 0xE72C; quit = 0xE711; eye = 0xE7B3; hidden = 0xED1A; dot = 0xEA3B; circle = 0xEA3A; done = 0xEC61; add = 0xECC8; pin = 0xE718; pencil = 0xE70F
   trash = 0xE74D; terminal = 0xE756; desktop = 0xE7F4; figures = 0xE9D2; theme = 0xE793; accent = 0xE790; layout = 0xF0E2; order = 0xE8CB; links = 0xE71B; accounts = 0xE716
   border = 0xE945; taskbar = 0xE75B; picture = 0xE91B; text = 0xE8D2; gauge = 0xEC4A; grid = 0xF0E2; undo = 0xE7A7; dropper = 0xEF3C
   support = 0xEB52; feedback = 0xE76E; star = 0xE735; site = 0xE774; whatsapp = 0xE8BD
@@ -302,6 +302,7 @@ function Invoke-Choice($run) {
     # `widget login` also starts a widget, which answers that one is already running
     'login' { Wait-Node "widget $(if ($script:v.atLogin) { 'logout' } else { 'login' })"; Request-View -Again }
     'refresh' { Request-View -Again }
+    'check' { Wait-Node "update --check $value"; Request-View -Again }
     'offer' { Wait-Node "widget offer $value"; Request-View -Again }
     'doing' { Wait-Node "widget $value"; Request-View -Again }
     'did' { Wait-Node "widget $value"; $script:pages = @($script:pages | Select-Object -SkipLast 1); $script:current = -1; Request-View -Again; Show-Content }
@@ -712,6 +713,7 @@ function Get-Page($where) {
           @{ title = "Offer to switch:  $(Get-Offered $v.offer)"; icon = 'swap'; more = $true; run = @('page', @('offer')) }
           @{ title = 'Start at login'; icon = 'power'; on = [bool]$v.atLogin; run = @('login') }
           @{ title = 'Refresh now'; icon = 'refresh'; run = @('refresh') }
+          @{ title = $v.version.title; sub = $v.version.sub; icon = 'download'; run = $(if ($v.version.ready) { @('terminal', 'update') } else { @('check', '') }) }
           @{ title = 'Quit LimitRelay'; icon = 'quit'; run = @('quit') }) }
     }
     'offer' {
@@ -1344,8 +1346,10 @@ function Invoke-Card($what) {
 
 function Show-UpdateCard {
   if (-not $script:v.update -or -not $script:v.nudge) { Close-UpdateCard; return }
-  if ($script:offered -eq $script:v.update) { return }
-  $script:offered = $script:v.update
+  # once for each version, and again when someone asks
+  $round = "$($script:v.update) $($script:v.version.asked)"
+  if ($script:offered -eq $round) { return }
+  $script:offered = $round
   Close-UpdateCard
   Set-Palette
   $w = New-Object Windows.Window
@@ -1363,6 +1367,7 @@ function Set-Menu {
   $script:menu = New-Object Windows.Controls.ContextMenu
   $rows = @()
   if ($script:v -and $script:v.update) { $rows += , @("Update to $($script:v.update)", @('terminal', 'update')) }
+  else { $rows += , @('Check for updates', @('check', '--notify')) }
   $rows += , @('Refresh', @('refresh'))
   if ($script:v) { $rows += , @($(if ($script:v.atLogin) { 'Stop starting at login' } else { 'Start at login' }), @('login')) }
   $rows += , @('Quit', @('quit'))

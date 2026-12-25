@@ -56,7 +56,7 @@ export const GROUPS = [
     ['*setup', 'turn on the panel and status lines', 'Undo with: uninstall.', ['setup', 'setup codex']],
     ['*settings', 'change limits, colours and alerts from a menu'],
     ['*doctor', 'check that everything works'],
-    ['*update [--check]', 'get the newest version'],
+    ['*update [--check]', 'get the newest version', '--check only looks, and brings back an update card you missed.', ['update', 'update --check']],
     ['auto on|off', 'switch by itself at the cap (off to begin with)'],
     ['cap [5h|week] <percent>', 'where automatic switching happens', '', ['cap 97', 'cap week 98']],
     ['offer <percent|always|never>', 'when the widget offers to switch (50% used to begin with)', '', ['offer 70', 'offer never']],

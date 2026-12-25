@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -438,6 +438,56 @@ test('a new version is asked for again soon after a failure, and every hour othe
   assert.ok(age() < 5);
 });
 
+test('a limit is warned about once, however many windows look at it and however old their figures are', async () => {
+  const { track } = await import('../src/insights.js');
+  const { now } = await import('../src/core.js');
+  const said = [];
+  const see = (pct, resets) => track([{ provider: 'claude', label: 'once', account: 'once', t: now(), windows: { five_hour: { pct, resets } } }], (text) => said.push(text));
+  const end = now() + 3600;
+  for (let i = 0; i < 5; i++) { see(76, end); see(65, end + 1); }
+  assert.deepEqual(said, ['claude once 5-hour limit at 76%']);
+  for (let i = 0; i < 5; i++) { see(91, end); see(76, end); see(65, end); }
+  assert.deepEqual(said.slice(1), ['claude once 5-hour limit at 91%']);
+  for (let i = 0; i < 3; i++) see(2, end + 18000);
+  assert.deepEqual(said.slice(2), ['claude once 5-hour limit has reset']);
+  see(80, end + 18000); see(80, end + 18000);
+  assert.deepEqual(said.slice(3), ['claude once 5-hour limit at 80%'], 'the next round is told again');
+  for (let i = 0; i < 3; i++) track([{ provider: 'copilot', label: 'once', t: now(), windows: { month: { pct: 75, resets: null } } }], (text) => said.push(text));
+  assert.equal(said.length, 5, 'also when the end is not known');
+});
+
+test('one chat open in two windows does not make its figure jump', async () => {
+  const { record } = await import('../src/providers/claude.js');
+  const { now, readJson, stateDir } = await import('../src/core.js');
+  const resets = now() + 3600;
+  const say = (pct, mark) => record({ five_hour: { pct, resets } }, 'panel', 'twice', { chat: 'both', mark });
+  const shown = () => readJson(path.join(stateDir(), 'claude@twice.json'), {}).windows.five_hour.pct;
+  say(65, '3.6'); say(78, '2.1');
+  for (let i = 0; i < 4; i++) { say(65, '3.6'); assert.equal(shown(), 78); say(78, '2.1'); assert.equal(shown(), 78); }
+  say(80, '2.2'); assert.equal(shown(), 80);
+  say(5, '2.3'); assert.equal(shown(), 5, 'a reply that tells of an early reset still counts');
+});
+
+test('checking by hand brings back a card that was missed, and says when GitHub could not be asked', async () => {
+  const u = await import('../src/updates.js');
+  const { setConfig, stateDir } = await import('../src/core.js');
+  await u.askNow(async () => u.VERSION);
+  assert.match(u.standing().sub, /the newest .* checked/);
+  assert.equal(u.standing().ready, false);
+  await u.askNow(async () => null);
+  assert.match(u.standing().sub, /Could not reach GitHub/);
+  await u.check(async () => '99.0.0');
+  u.later();
+  assert.equal(u.nudge(), false, 'put off');
+  await u.askNow(async () => '99.0.0');
+  assert.equal(u.nudge(), true, 'asked for, so it shows again');
+  assert.deepEqual([u.standing().title, u.standing().ready], ['Update to 99.0.0', true]);
+  setConfig({ updates: 'off' });
+  assert.equal(u.available(), '99.0.0', 'asked just now');
+  rmSync(path.join(stateDir(), 'update.json'));
+  setConfig({ updates: 'notify' });
+});
+
 test('a widget started before an update is replaced, once', async () => {
   const { renew } = await import('../src/widget.js');
   const { readJson, stateDir, writeJson } = await import('../src/core.js');
@@ -474,6 +524,9 @@ test('the Windows taskbar widget draws its panel and its strip', { skip: process
   const accounts = png.replace(/\.png$/, '-switch.png');
   const said = execFileSync('powershell', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', script, '-Node', process.execPath, '-Cli', bin, '-Once', '-View', view, '-Show', 'switch', '-Png', accounts], { encoding: 'utf8', timeout: 90000 });
   assert.match(said, /choices=5/); // Back, two accounts, a way to add one, and Antigravity signing in again
+  const settings = png.replace(/\.png$/, '-settings.png');
+  const set = execFileSync('powershell', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', script, '-Node', process.execPath, '-Cli', bin, '-Once', '-View', view, '-Show', 'settings', '-Png', settings], { encoding: 'utf8', timeout: 90000 });
+  assert.match(set, /choices=6/); // Back, and five settings with "Check for updates" among them
   // with a newer version out: the line under the name, and the card in the corner
   const told = path.join(temp(), 'update.json');
   writeFileSync(told, JSON.stringify({ ...JSON.parse(readFileSync(view, 'utf8')), update: '9.9.9', current: '9.9.8', nudge: true }));

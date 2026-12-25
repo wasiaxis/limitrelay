@@ -1,6 +1,7 @@
 // What the numbers mean: when a window will fill at the current pace, and a desktop note when it nearly has.
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { config, current, now, readJson, stateDir, writeJson } from './core.js';
 
@@ -105,8 +106,45 @@ export function roomElsewhere(rows, row, pct) {
   return other && pct - used(other) >= 20 ? `. ${other.label || other.account} has room: limitrelay use ${row.provider} ${other.account}` : '';
 }
 
+// Every open chat and the widget look at the same limits, each with a reading of its own age. So what was told is
+// not kept in the shared history, where one writes over another: each warning is a small file that only one can make.
+const LENGTH = { five_hour: 5 * 3600, seven_day: 7 * 86400, month: 31 * 86400 };
+const marker = (key, level) => path.join(stateDir(), 'told', `${key.replace(/[^\w.-]+/g, '_')}.${level}`);
+const toldUntil = (file) => { try { return Number(readFileSync(file, 'utf8')) || Infinity; } catch { return null; } };
+/** Whether that warning was about an earlier round of the limit; it may have started again early. */
+const over = (told, until) => told <= now() || (until ?? 0) > told + 1800;
+
+/** Takes a marker away; true for the one process that did. */
+function take(file, told) {
+  const mine = `${file}.${process.pid}`;
+  try { renameSync(file, mine); } catch { return false; }
+  // someone else may have renewed it a moment ago: then it goes back
+  if (toldUntil(mine) !== told) { try { renameSync(mine, file); } catch { /* theirs is newer */ } return false; }
+  rmSync(mine, { force: true });
+  return true;
+}
+
+/** True once for each level in each round of a limit, whichever window asks first. */
+function claim(key, level, until, length) {
+  // an older, lower reading after the stronger warning is not news
+  const stronger = level === 1 ? toldUntil(marker(key, 2)) : null;
+  if (stronger !== null && !over(stronger, until)) return false;
+  const file = marker(key, level);
+  const told = toldUntil(file);
+  if (told !== null && (!over(told, until) || !take(file, told))) return false;
+  mkdirSync(path.dirname(file), { recursive: true });
+  try { writeFileSync(file, String(until ?? now() + length), { flag: 'wx' }); return true; } catch { return false; }
+}
+
+/** True once when a limit that was nearly used up has started again. */
+function release(key, until) {
+  const file = marker(key, 2);
+  const told = toldUntil(file);
+  return told !== null && (!until || over(told, until)) && take(file, told);
+}
+
 /** Adds `full` (forecast) to each window, and tells the user once when one crosses warn/crit or empties again. */
-export function track(rows) {
+export function track(rows, tell = notify) {
   const file = path.join(stateDir(), 'history.json');
   const history = readJson(file, {});
   const { warn, crit, notify: on, webhook } = config();
@@ -118,7 +156,7 @@ export function track(rows) {
     for (const [k, w] of Object.entries(r.windows ?? {})) {
       const c = current(w);
       const key = `${r.provider}|${r.account ?? r.label}|${k}`;
-      const h = (history[key] ??= { samples: [], level: 0 });
+      const h = (history[key] ??= { samples: [] });
       const last = h.samples[h.samples.length - 1];
       if (r.t && (!last || r.t - last[0] >= 60)) {
         if (last && c.pct < last[1]) h.samples = []; // the window reset
@@ -128,14 +166,13 @@ export function track(rows) {
         changed = true;
       }
       const level = c.pct >= crit ? 2 : c.pct >= warn ? 1 : 0;
-      if (level !== h.level) {
-        const who = `${r.provider}${r.label ? ` ${r.label}` : ''} ${TAGS[k]}`;
-        if (on && level > h.level) notify(`${who} limit at ${Math.round(c.pct)}%${roomElsewhere(rows, r, c.pct)}`);
-        else if (on && h.level === 2 && level === 0) notify(`${who} limit has reset`);
-        if (level === 2) h.hits = [...(h.hits ?? []), now()].slice(-50);
-        if (h.level === 2 && level === 0) hook(webhook, { text: `${who} limit has reset`, content: `${who} limit has reset` }); // Slack reads text, Discord content
-        h.level = level;
-        changed = true;
+      const who = `${r.provider}${r.label ? ` ${r.label}` : ''} ${TAGS[k]}`;
+      if (level && claim(key, level, c.resets, LENGTH[k])) {
+        if (on) tell(`${who} limit at ${Math.round(c.pct)}%${roomElsewhere(rows, r, c.pct)}`);
+        if (level === 2) { h.hits = [...(h.hits ?? []), now()].slice(-50); changed = true; }
+      } else if (!level && release(key, c.resets)) {
+        if (on) tell(`${who} limit has reset`);
+        hook(webhook, { text: `${who} limit has reset`, content: `${who} limit has reset` }); // Slack reads text, Discord content
       }
       windows[k] = { ...w, full: forecast(h.samples, c.resets) ?? pace(k, c.pct, c.resets) };
       // the shortest limit a tool has is the one its chart follows

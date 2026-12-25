@@ -49,6 +49,7 @@ All figures in these pictures are samples.
 - Offers to switch account or move work when the one in use runs high
 - A clock and calendar, a focus timer that rings, a short task list you can hand to an AI, and reset alerts
 - A card when a new version is out: update now, later, or read what is new
+- Missed the card? **Settings, Check for updates** asks at once (Linux: at the foot of the panel, or in the tray menu)
 - A **Feedback** button to tell us what you love or what is wrong
 
 ## Accounts

@@ -240,6 +240,7 @@ const settingsPage = { title: 'Settings', rows: (v) => [
   { title: `Offer to switch:  ${offered(v.offer)}`, icon: 'arrow.left.arrow.right', more: true, run: ['page', offerPage] },
   { title: 'Start at login', icon: 'power', on: v.atLogin, run: ['login'] },
   { title: 'Refresh now', icon: 'arrow.clockwise', run: ['refresh'] },
+  { title: v.version.title, sub: v.version.sub, icon: 'arrow.down.circle', run: v.version.ready ? ['terminal', ' update'] : ['check'] },
   { title: 'Quit LimitRelay', icon: 'xmark.circle', run: ['quit'] },
 ] };
 const LAYOUTS = { tall: 'rectangle.portrait', wide: 'rectangle', compact: 'list.bullet', tiles: 'square.grid.2x2', rings: 'circle.grid.2x2', mini: 'minus.rectangle' };
@@ -1031,7 +1032,7 @@ function run(argv) {
     }
     themed(null, v.look.theme);
     const main = build(v, 2000);
-    const behindIt = { history: historyPage, calendar: calendarPage, focus: focusPage, tasks: tasksPage, remind: remindPage, switch: switchPage }[argv[3]];
+    const behindIt = { history: historyPage, calendar: calendarPage, focus: focusPage, tasks: tasksPage, remind: remindPage, switch: switchPage, settings: settingsPage }[argv[3]];
     const built = behindIt ? build(v, 1100, behindIt, main.width) : main;
     const content = $.NSBox.alloc.initWithFrame($.NSMakeRect(0, 0, built.width, built.height));
     content.boxType = 4;
@@ -1132,6 +1133,7 @@ function run(argv) {
     // `widget login` also starts a widget, which answers that one is already running
     login: () => { cli_(`widget ${v.atLogin ? 'logout' : 'login'}`); refresh(); },
     refresh: () => refresh(),
+    check: () => { cli_('update --check'); refresh(); },
     offer: (value) => { cli_(`widget offer ${value}`); refresh(); },
     month: (step) => { CAL = step ? CAL + step : 0; draw(); },
     doing: (words) => { cli_(`widget ${words}`); refresh(); },
@@ -1249,8 +1251,10 @@ function run(argv) {
   /** The card, in the top corner, without taking the keyboard from what is being typed. */
   const announce = () => {
     if (!v.update || !v.nudge) return dismiss();
-    if (offered === v.update) return null;
-    offered = v.update;
+    // once for each version, and again when someone asks
+    const round = `${v.update} ${v.version.asked}`;
+    if (offered === round) return null;
+    offered = round;
     dismiss();
     themed(null, v.look.theme);
     const area = $.NSScreen.screens.objectAtIndex(0).visibleFrame;

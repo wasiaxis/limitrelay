@@ -142,7 +142,8 @@ A colour of your own: `lmr widget accent '#ff8800'`.
 | `lmr uninstall` | Turn them all off |
 | `lmr settings` | A menu for every setting |
 | `lmr doctor` | Check the installation |
-| `lmr update [--check]` | Get the newest version |
+| `lmr update` | Get the newest version |
+| `lmr update --check` | Only look; if there is one, the widget shows its card again. Add `--notify` to be told by a desktop notification |
 | `lmr auto on\|off` | Automatic switching (off by default) |
 | `lmr offer 70` | The widget offers to switch once the account in use is 70% used (default 50; also `always` or `never`) |
 | `lmr cap 97` | Set the cap for both windows |
