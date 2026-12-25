@@ -4,6 +4,8 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as accounts from './accounts.js';
+import * as profiles from './profiles.js';
+import * as swap from './switch.js';
 import { config, current as window, mainDir, now, openUrl, readJson, start, stateDir, SUPPORT, which, writeJson } from './core.js';
 import { prompt, transcript, writeHandoff } from './handoff.js';
 import { readAll, readNow } from './index.js';
@@ -24,16 +26,16 @@ export const TOOLS = {
     subs: ['mcp', 'plugin', 'auth', 'config', 'update', 'doctor', 'install', 'setup-token', 'agents'] },
   codex: { exe: 'codex', name: 'Codex', prompt: (p) => [p], resume: (id) => ['resume', id || '--last'], print: [],
     subs: ['exec', 'e', 'review', 'login', 'logout', 'mcp', 'plugin', 'app-server', 'remote-control', 'app', 'completion', 'update', 'doctor', 'sandbox', 'debug', 'archive', 'delete', 'unarchive', 'exec-server', 'features', 'help'] },
-  antigravity: { exe: 'agy', name: 'Antigravity', prompt: (p) => ['-i', p], print: PRINT,
+  antigravity: { exe: 'agy', name: 'Antigravity', prompt: (p) => ['-i', p], resume: () => ['--continue'], print: PRINT,
     subs: ['usage', 'models', 'login', 'logout', 'mcp', 'plugin', 'plugins', 'update', 'help', 'changelog', 'install', 'agent', 'agents', 'acp', 'server', 'conversations', 'mic-serve', 'remote-control'] },
   opencode: { exe: 'opencode', name: 'OpenCode', prompt: (p) => ['--prompt', p], print: [],
     subs: ['upgrade', 'update', 'uninstall', 'acp', 'api', 'debug', 'auth', 'mcp', 'plugin', 'migrate', 'models', 'stats', 'run', 'session', 'service', 'reload', 'pair', 'serve'] },
-  copilot: { exe: 'copilot', name: 'Copilot CLI', prompt: (p) => ['-i', p], print: PRINT,
+  copilot: { exe: 'copilot', name: 'Copilot CLI', prompt: (p) => ['-i', p], resume: (id) => (id ? [`--resume=${id}`] : ['--continue']), print: PRINT,
     // AWS also ships a `copilot`: its commands pass through untouched
     subs: ['login', 'logout', 'mcp', 'help', 'init', 'update', 'version', 'plugin', 'completion', 'app', 'env', 'svc', 'job', 'deploy', 'pipeline', 'task', 'secret', 'storage'] },
-  cursor: { exe: 'cursor-agent', name: 'Cursor CLI', prompt: (p) => [p], print: PRINT, subs: ['login', 'logout', 'status', 'mcp', 'update', 'ls', 'resume', 'models', 'whoami', 'help', 'install-shell-integration'] },
-  qwen: { exe: 'qwen', name: 'Qwen Code', prompt: (p) => ['-i', p], print: PRINT, subs: ['mcp', 'extensions', 'auth', 'hooks', 'skills'] },
-  pi: { exe: 'pi', name: 'Pi', prompt: (p) => [p], print: PRINT, subs: ['install', 'remove', 'uninstall', 'update', 'list', 'config', 'auth', 'mcp'] },
+  cursor: { exe: 'cursor-agent', name: 'Cursor CLI', prompt: (p) => [p], resume: () => ['--continue'], print: PRINT, subs: ['login', 'logout', 'status', 'mcp', 'update', 'ls', 'resume', 'models', 'whoami', 'help', 'install-shell-integration'] },
+  qwen: { exe: 'qwen', name: 'Qwen Code', prompt: (p) => ['-i', p], resume: (id) => (id ? ['--resume', id] : ['--continue']), print: PRINT, subs: ['mcp', 'extensions', 'auth', 'hooks', 'skills'] },
+  pi: { exe: 'pi', name: 'Pi', prompt: (p) => [p], resume: () => ['--continue'], print: PRINT, subs: ['install', 'remove', 'uninstall', 'update', 'list', 'config', 'auth', 'mcp'] },
   deepseek: { exe: 'deepseek', name: 'DeepSeek', prompt: (p) => [p], print: PRINT, subs: ['login', 'logout', 'doctor', 'update'] },
 };
 
@@ -147,15 +149,17 @@ export async function supervise(word, args = [], first = null, chosen = null) {
   for (const sig of ['SIGTERM', 'SIGHUP']) process.on(sig, () => { closing = true; child?.kill(sig); });
   let exe = cmd;
   let runArgs = first ? [...args, ...TOOLS[tool].prompt(first)] : args;
-  let account = tool && accounts.TOOLS[tool] ? (chosen ?? accounts.current(tool)) : 'main';
+  let account = tool && swap.how(tool) ? (chosen ?? swap.now(tool)) : 'main';
   for (;;) {
     rmSync(requestFile, { force: true });
     rmSync(`${requestFile}.stop`, { force: true });
     const started = now();
-    if (account !== 'main') accounts.share(tool, account);
-    const env = { ...(tool ? accounts.env(tool, account) : process.env), LIMITRELAY_SUPERVISOR: requestFile, LIMITRELAY_TOOL: tool ?? '', LIMITRELAY_ACCOUNT: account, LIMITRELAY_BAR: process.platform === 'win32' ? '' : '1' };
-    if (tool && accounts.TOOLS[tool] && accounts.names(tool).length > 1 && process.stdout.isTTY) console.log(`LimitRelay: ${TOOLS[tool].name} · account "${accounts.label(tool, account)}"${accounts.pinned(tool) === account ? ' (tied to this project)' : ''}`);
-    child = launch(exe, runArgs, tool, env, requestFile);
+    if (account !== 'main' && accounts.TOOLS[tool]) accounts.share(tool, account);
+    const own = tool ? swap.start(tool, account) : { env: process.env, args: [] };
+    const env = { ...own.env, LIMITRELAY_SUPERVISOR: requestFile, LIMITRELAY_TOOL: tool ?? '', LIMITRELAY_ACCOUNT: account, LIMITRELAY_BAR: process.platform === 'win32' ? '' : '1' };
+    if (tool && swap.names(tool).length > 1 && process.stdout.isTTY) console.log(`LimitRelay: ${TOOLS[tool].name} · account "${swap.label(tool, account)}"${accounts.TOOLS[tool] && accounts.pinned(tool) === account ? ' (tied to this project)' : ''}`);
+    swap.here({ tool, account, cwd: process.cwd(), request: requestFile });
+    child = launch(exe, [...own.args, ...runArgs], tool, env, requestFile);
     let asked = null;
     let checking = false;
     let told = false;
@@ -171,6 +175,8 @@ export async function supervise(word, args = [], first = null, chosen = null) {
       if (!r || asked) return;
       rmSync(requestFile, { force: true });
       if (r.action === 'support' || r.action === 'suggest') return openUrl(r.action === 'support' ? SUPPORT.repo : SUPPORT.ideas); // the AI keeps running
+      if (r.action === 'add') return swap.add(tool); // in a window of its own; the AI keeps running
+      if (r.action === 'switch' && r.account && (r.account === account || !swap.names(tool).includes(r.account))) return;
       asked = r;
       stop();
     }, 500);
@@ -200,6 +206,7 @@ export async function supervise(word, args = [], first = null, chosen = null) {
     clearInterval(auto);
     rmSync(requestFile, { force: true });
     if (closing || !asked || !tool) {
+      swap.here(null);
       if (!closing && process.stdout.isTTY && config().goodbye) console.log(farewell(readNow()));
       // updating waits until the session is over, so nothing changes under a running AI
       const v = available();
@@ -207,6 +214,25 @@ export async function supervise(word, args = [], first = null, chosen = null) {
       return code;
     }
 
+    if (asked.action === 'switch' && swap.how(tool) === 'signin') {
+      const t = await transcript(tool, process.cwd(), started);
+      console.log(`\nLimitRelay: sign in to ${TOOLS[tool].name} with the other account. Your conversation reopens afterwards.`);
+      if (await profiles.change(tool)) console.log(`LimitRelay: the sign-in did not finish; ${TOOLS[tool].name} may ask you to sign in.`);
+      runArgs = t ? TOOLS[tool].resume() : [];
+      continue;
+    }
+    if (asked.action === 'switch' && swap.how(tool) === 'handoff') {
+      // these keep each account's chats apart, so the other account reads a handoff instead
+      const name = asked.account ?? swap.others([], tool, account)[0]?.name;
+      if (!name) { console.log(`LimitRelay: no other ${TOOLS[tool].name} account yet. Add one: limitrelay switch add ${tool}`); runArgs = TOOLS[tool].resume?.() ?? []; continue; }
+      const t = await transcript(tool, process.cwd(), started, account);
+      const file = t && t.mtime >= started ? await writeHandoff(tool, tool, process.cwd(), { why: 'you changed account', since: started, account }) : null;
+      swap.use(tool, name);
+      console.log(`\nLimitRelay: ${TOOLS[tool].name} account ${swap.label(tool, account)} → ${swap.label(tool, name)}${file ? `\nHandoff: ${file}` : ''}`);
+      account = name;
+      runArgs = file ? TOOLS[tool].prompt(prompt(file, `my other ${TOOLS[tool].name} account`)) : [];
+      continue;
+    }
     if (asked.action === 'switch') {
       const rows = await readAll(undefined, 60);
       const name = asked.account ?? spare(rows, tool, account);
@@ -225,11 +251,11 @@ export async function supervise(word, args = [], first = null, chosen = null) {
     let to = asked.target ?? next(rows, tool);
     if (!to || !which(TOOLS[to]?.exe)) to = await waitForRoom(tool);
     const from = TOOLS[tool].name;
-    const file = await writeHandoff(tool, to, process.cwd(), { note: asked.note, why: asked.why, since: started });
+    const file = await writeHandoff(tool, to, process.cwd(), { note: asked.note, why: asked.why, since: started, account });
     console.log(`\nLimitRelay: ${TOOLS[tool].name} → ${TOOLS[to].name}\nHandoff: ${file}\n`);
     tool = to;
     exe = which(TOOLS[tool].exe);
-    account = !accounts.TOOLS[tool] ? 'main' : hasRoom(rows, tool, accounts.chosen(tool)) ? accounts.chosen(tool) : (spare(rows, tool, null) ?? accounts.chosen(tool));
+    account = !accounts.TOOLS[tool] ? swap.selected(tool) : hasRoom(rows, tool, accounts.chosen(tool)) ? accounts.chosen(tool) : (spare(rows, tool, null) ?? accounts.chosen(tool));
     runArgs = TOOLS[tool].prompt(prompt(file, from));
   }
 }

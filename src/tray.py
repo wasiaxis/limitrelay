@@ -118,7 +118,7 @@ def show(data):
             one = Gtk.MenuItem(label=('✓  ' if n == a['selected'] else '     ') + a['labels'][a['names'].index(n)])
             own = Gtk.Menu()
             add(own, 'Open a window with it…', lambda _, t=a['tool'], n=n: run('widget', 'open', t, n))
-            add(own, 'Use for new windows', lambda _, t=a['tool'], n=n: (subprocess.run([NODE, CLI, 'use', t, n], timeout=60), refresh()))
+            add(own, 'Switch to it', lambda _, t=a['tool'], n=n: run('widget', 'switch', t, n))
             add(own, 'Always use for a project…', lambda _, t=a['tool'], n=n: run('widget', 'pin', t, n))
             add(own, 'Rename, sign in or remove…', lambda _, t=a['tool'], n=n: run('widget', 'change', t, n) if shutil.which('zenity') else terminal('accounts'))
             one.set_submenu(own)
@@ -129,7 +129,7 @@ def show(data):
     if data.get('accounts'):
         add(menu, 'Manage accounts…', lambda *_: subprocess.Popen([NODE, CLI, 'widget', 'manage']) if shutil.which('zenity') else terminal('accounts'))
     for s in data.get('switches', []):
-        add(menu, f"⇄  {s['title']}", lambda *_, s=s: (subprocess.run([NODE, CLI, 'use', s['tool'], s['account']], timeout=60), refresh()))
+        add(menu, f"⇄  {s['title']}", lambda *_, s=s: subprocess.Popen([NODE, CLI, 'widget', 'switch', s['tool'], s['account']]))
     if data.get('move') and shutil.which('zenity'):
         add(menu, '➜  Move work to another AI…', lambda *_: subprocess.Popen([NODE, CLI, 'widget', 'move']))
     if data.get('resume') and shutil.which('zenity'):

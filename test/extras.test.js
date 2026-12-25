@@ -13,6 +13,8 @@ const bin = fileURLToPath(new URL('../bin/limitrelay.js', import.meta.url));
 
 // whatever is installed on the machine running the tests must not change what they see
 process.env.LIMITRELAY_APPS = '/nonexistent';
+// nor may the chat or account of the window the tests are started from
+for (const k of ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'CLAUDECODE', 'LIMITRELAY_SUPERVISOR', 'LIMITRELAY_TOOL', 'LIMITRELAY_ACCOUNT', 'LIMITRELAY_BAR']) delete process.env[k];
 
 test('a checkpoint puts files back without touching the branch or staging', async () => {
   const { list, restore, save } = await import('../src/checkpoint.js');
@@ -393,6 +395,7 @@ test('Antigravity is a terminal tool with one login: it opens and signs in, and 
   assert.equal(p.whoIn(0, 'Signed in as someone@example.com (Google OAuth).\n'), 'someone@example.com');
   assert.equal(p.whoIn(0, 'Signed in.'), null); // it does not say as whom
   assert.equal(p.whoIn(1, 'Not signed in.'), '');
+  assert.equal(p.whoIn(0, 'Not logged in'), ''); // Cursor says so without an error
   assert.equal(p.whoIn(null, ''), null); // no answer is not the same as nobody
 });
 
@@ -412,7 +415,7 @@ test('usage is counted per project, cost kept per chat, and a switch is offered 
   // offered only once the one in use reaches the level chosen, and only when the other has more room
   const at = (pct, other, offer = 50) => switches([row('main', pct, true), row('work', other)], { warn: 70, figures: 'left', offer });
   assert.deepEqual(at(40, 10), []);
-  assert.deepEqual([at(50, 10)[0].account, at(50, 10)[0].urgent, at(50, 10)[0].sub], ['work', false, 'For new windows: 90% left, now 50% left']);
+  assert.deepEqual([at(50, 10)[0].account, at(50, 10)[0].urgent, at(50, 10)[0].sub], ['work', false, '90% left, now 50% left']);
   assert.equal(at(85, 10)[0].urgent, true);
   assert.deepEqual(at(60, 75), []);
   assert.equal(at(5, 75, 'always').length, 1);
@@ -468,6 +471,9 @@ test('the Windows taskbar widget draws its panel and its strip', { skip: process
   // a page inside the panel: Back and each line can be chosen
   const page = execFileSync('powershell', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', script, '-Node', process.execPath, '-Cli', bin, '-Once', '-View', view, '-Show', 'customize'], { encoding: 'utf8', timeout: 90000 });
   assert.match(page, /choices=14/);
+  const accounts = png.replace(/\.png$/, '-switch.png');
+  const said = execFileSync('powershell', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', script, '-Node', process.execPath, '-Cli', bin, '-Once', '-View', view, '-Show', 'switch', '-Png', accounts], { encoding: 'utf8', timeout: 90000 });
+  assert.match(said, /choices=5/); // Back, two accounts, a way to add one, and Antigravity signing in again
   // with a newer version out: the line under the name, and the card in the corner
   const told = path.join(temp(), 'update.json');
   writeFileSync(told, JSON.stringify({ ...JSON.parse(readFileSync(view, 'utf8')), update: '9.9.9', current: '9.9.8', nudge: true }));

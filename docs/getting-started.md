@@ -69,6 +69,8 @@ Open a **new** terminal tab and start a CLI as you always do:
 codex
 ```
 
+![The LimitRelay panel under a Codex session](images/terminal-panel.png)
+
 The LimitRelay panel appears at the bottom: a box in a tall window, two lines in a short one. Without `setup`, run `limitrelay run codex`.
 
 Scripts, pipes and one-off commands such as `codex exec`, `claude -p` or `agy usage` run untouched.
@@ -79,7 +81,8 @@ Press **Ctrl+]**. A menu appears:
 
 - `r` moves to the next AI that has room
 - `1` to `4` moves to the AI you pick
-- `a` to `c` switches account
+- `a` to `c` switches account, and shows how much each has used
+- `n` adds another account
 - any other key cancels
 
 ## Optional: the panel inside Claude Code
@@ -91,7 +94,13 @@ claude plugin marketplace add wasiaxis/limitrelay
 claude plugin install limitrelay@limitrelay
 ```
 
-Restart Claude Code. `/limits` hides or shows the panel and `/relay codex` moves your work.
+Restart Claude Code. `/limits` hides or shows the panel, `/switch work` continues the chat on another account and `/relay codex` moves your work.
+
+![The LimitRelay panel inside Claude Code](images/claude-panel.png)
+
+The status line works with or without the panel:
+
+![The LimitRelay status line in Claude Code](images/status-line.png)
 
 ## Next
 

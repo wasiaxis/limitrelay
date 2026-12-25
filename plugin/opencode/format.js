@@ -26,7 +26,7 @@ export function activeRows(rows, t = Date.now() / 1000) {
 export const turn = (rows, t = Date.now() / 1000) => (Array.isArray(rows) ? rows : [])
   .flatMap((r) => Object.values(r?.windows ?? {}).map((w) => w?.resets)).filter((at) => at >= t).sort((a, b) => a - b)[0] ?? null;
 
-export const FIGURES = /^(claude.*|rows|antigravity|copilot|accounts)\.json$/;
+export const FIGURES = /^(claude.*|rows|antigravity|copilot|accounts|profiles)\.json$/;
 
 /** The AI with the most room in its fullest window. */
 export function best(rows, t = Date.now() / 1000) {

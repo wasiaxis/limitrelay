@@ -6,7 +6,7 @@ const { homedir } = require('node:os');
 const path = require('node:path');
 
 const folder = process.env.LIMITRELAY_HOME || path.join(homedir(), '.limitrelay');
-const files = () => { try { return readdirSync(folder).filter((n) => /^(claude.*|rows|antigravity|copilot|accounts)\.json$/.test(n)); } catch { return []; } };
+const files = () => { try { return readdirSync(folder).filter((n) => /^(claude.*|rows|antigravity|copilot|accounts|profiles)\.json$/.test(n)); } catch { return []; } };
 // changes whenever any window, project or terminal stores a new reading
 const figures = () => files().map((n) => n + (statSync(path.join(folder, n), { throwIfNoEntry: false })?.mtimeMs ?? '')).join();
 // the moment the next limit starts again
@@ -34,9 +34,9 @@ exports.activate = (context) => {
     if (figures() !== seen || (turn && Date.now() / 1000 > turn) || Date.now() - at >= 30000) refresh();
   }, 1000);
   refresh();
-  context.subscriptions.push(item, { dispose: () => clearInterval(timer) }, vscode.commands.registerCommand('limitrelay.open', () => {
+  context.subscriptions.push(item, { dispose: () => clearInterval(timer) }, ...[['open', 'limitrelay'], ['switch', 'limitrelay switch']].map(([id, words]) => vscode.commands.registerCommand(`limitrelay.${id}`, () => {
     const terminal = vscode.window.createTerminal('LimitRelay');
     terminal.show();
-    terminal.sendText('limitrelay');
-  }));
+    terminal.sendText(words);
+  })));
 };

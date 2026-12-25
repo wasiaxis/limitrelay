@@ -17,7 +17,7 @@ import tty
 
 PREFIXES = (b"\x1d", b"\x1b[93;5u", b"\x1b[27;5;93~")  # Ctrl+], plain and in the two extended keyboard modes
 REGION_RESET = re.compile(rb"\x1b\[(?:0?;0?)?r")
-FIGURES = re.compile(r"(claude.*|rows|antigravity|copilot|accounts)\.json$")
+FIGURES = re.compile(r"(claude.*|rows|antigravity|copilot|accounts|profiles)\.json$")
 UNFINISHED = re.compile(rb"\x1b(?:\[[0-9;?<>=:]*)?$")
 TTY_RESET = (b"\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1004l\x1b[?1006l\x1b[?1015l\x1b[?2004l\x1b[?1049l"
              b"\x1b[>4;0m\x1b[<u\x1b[?25h\x1b[0m")

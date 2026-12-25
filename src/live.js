@@ -3,7 +3,7 @@ import { readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { now, stateDir } from './core.js';
 
-const FIGURES = /^(claude.*|rows|antigravity|copilot|accounts)\.json$/;
+const FIGURES = /^(claude.*|rows|antigravity|copilot|accounts|profiles)\.json$/;
 const resets = (rows) => (rows ?? []).flatMap((r) => Object.values(r?.windows ?? {})).map((w) => w?.resets).filter(Boolean);
 
 /** The moment the next limit starts again, in seconds. */

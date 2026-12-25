@@ -20,7 +20,7 @@ LimitRelay shows the usage limits and reset times of Claude Code, Codex, Antigra
 
 **Keep working when one runs out**
 - **Relay:** press `Ctrl+]` then `r`, and another AI starts by reading your recent messages, replies and git status
-- **Switch account:** carry on the same Claude or Codex chat on a second login
+- **Switch account:** carry on the same Claude or Codex chat on a second login, from the terminal, the Claude panel or the widget; Copilot, OpenCode, Qwen Code, Pi, Antigravity and Cursor change account too
 - **Or wait:** `lmr wait codex` reopens the chat when the limit starts again, and `lmr queue` runs tasks as limits allow
 - **Automatic switching** at the level you choose, if you turn it on
 
@@ -35,14 +35,17 @@ LimitRelay shows the usage limits and reset times of Claude Code, Codex, Antigra
 - No usage data unless you choose to share [anonymous feature counts](SECURITY.md#anonymous-feature-counts)
 - `limitrelay uninstall` undoes every change it made
 
-In the terminal it looks like this:
+## In your terminal
 
-```
-  … your AI CLI runs here, unchanged …
+**Under Codex, Antigravity, Copilot, OpenCode and others**, the panel sits below the AI. Press `Ctrl+]`, then a key, to switch account or move your work.
 
-  LimitRelay │ Codex 5h ░░░░░░░░ 0% ↻2:07pm wk █░░░░░░░ 12% ↻Sun 5:01pm │ Claude 5h 15% wk 92%
-  Ctrl+] then a key: switch account or move your work to another AI
-```
+![The LimitRelay panel under a Codex session, with every account and the keys to switch](docs/images/terminal-panel.png)
+
+**Inside Claude Code**, the panel is clickable, and a status line shows the account you are on.
+
+![The LimitRelay panel and status line in Claude Code, offering to continue on the account with more room](docs/images/claude-panel.png)
+
+*Sample figures. [More pictures](docs/features.md#in-your-terminal).*
 
 ## Install
 

@@ -3,8 +3,10 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import * as desktop from '../src/desktop.js';
 import * as profiles from '../src/profiles.js';
+import * as swap from '../src/switch.js';
 import * as accounts from '../src/accounts.js';
 import { best, blockedUntil, check as checkLimit, line, paces, pick, report } from '../src/advice.js';
 import { serve as serveMcp } from '../src/mcp.js';
@@ -18,6 +20,7 @@ import * as widget from '../src/widget.js';
 import * as counts from '../src/counts.js';
 import * as copies from '../src/copies.js';
 import { card } from '../src/card.js';
+import * as dialogs from '../src/dialogs.js';
 import { notify } from '../src/insights.js';
 import { config, openUrl, readJson, stateDir, SUPPORT, writeJson } from '../src/core.js';
 import { prompt, transcript, writeHandoff } from '../src/handoff.js';
@@ -31,11 +34,13 @@ import * as usage from '../src/usage.js';
 import * as focus from '../src/focus.js';
 import * as tasks from '../src/tasks.js';
 import * as remind from '../src/remind.js';
-import { cli, commandHelp, helpText, unknown, WORDS } from '../src/help.js';
+import { cli, commandHelp, helpText, unknown, WORDS, longer } from '../src/help.js';
 import { about, checklist, goodbye, header, help, nextSteps, support, VERSION, welcome } from '../src/ui.js';
-import { installed, next, preferred, request, spare, supervise, TOOLS, toolFor } from '../src/run.js';
+import { installed, next, preferred, request, supervise, TOOLS, toolFor } from '../src/run.js';
 import { adopt, previous, previousAgy, profileBlocked, setup, uninstall } from '../src/setup.js';
 import { serveCodex } from '../src/statusline.js';
+
+const realCli = fileURLToPath(import.meta.url);
 
 async function stdinJson() {
   let text = '';
@@ -71,9 +76,14 @@ async function statusline(kind) {
 function menu(rows, tool) {
   const keys = [];
   const have = installed();
-  const other = accounts.TOOLS[tool] ? accounts.names(tool).filter((n) => n !== accounts.current(tool)) : [];
   if (tool && next(rows, tool)) keys.push({ key: 'r', label: `move to ${TOOLS[next(rows, tool)].name}`, request: { action: 'relay', target: next(rows, tool) } });
-  other.slice(0, 3).forEach((account, i) => keys.push({ key: 'abc'[i], label: `account ${accounts.label(tool, account)}`, request: { action: 'switch', account } }));
+  const kind = tool && swap.how(tool);
+  if (kind === 'signin') keys.push({ key: 'a', label: 'other account', request: { action: 'switch' } });
+  else if (kind) {
+    const others = swap.others(rows, tool, swap.now(tool)).slice(0, 3);
+    others.forEach((o, i) => keys.push({ key: 'abc'[i], label: `account ${o.label}${o.used === null ? '' : ` (${o.used}%)`}`, request: { action: 'switch', account: o.name } }));
+    keys.push({ key: 'n', label: others.length ? 'add account' : 'add a second account', request: { action: 'add' } });
+  }
   if (tool) preferred().filter((t) => t !== tool && have.includes(t)).forEach((target, i) => keys.push({ key: String(i + 1), label: TOOLS[target].name, request: { action: 'relay', target } }));
   keys.push({ key: 'd', label: 'details', request: { action: 'details' } });
   keys.push({ key: 'm', label: 'more AIs', request: { action: 'more' } });
@@ -95,6 +105,76 @@ async function relay(target, note) {
   const file = await writeHandoff(from, pick, process.cwd(), { note });
   if (process.stdin.isTTY && process.stdout.isTTY) process.exitCode = await supervise(pick, [], prompt(file, TOOLS[from].name));
   else console.log(`Handoff written: ${file}\nRun in a terminal here: limitrelay run ${TOOLS[pick].exe}   then tell it to read that file.`);
+}
+
+/** `switch`, `switch work`, `switch codex work`, `switch add codex`: inside a chat it is the chat that moves. */
+async function switchAccount(first, second, { chat, all }) {
+  if (first === 'add') {
+    const tool = toolFor(second ?? '') ?? (process.env.LIMITRELAY_TOOL || 'claude');
+    if (!swap.how(tool)) throw new Error(`use: ${cli()} switch add claude|codex|copilot|opencode|qwen|pi|agy|cursor`);
+    if (dialogs.available()) { swap.add(tool); return console.log(`A window opens to add a ${swap.title(tool)} account.`); }
+    return console.log(`Run in a terminal: ${cli()} ${accounts.TOOLS[tool] ? 'account' : 'profile'} add ${tool} <short name>`);
+  }
+  const mine = process.env.LIMITRELAY_SUPERVISOR ? process.env.LIMITRELAY_TOOL : process.env.CLAUDECODE || chat ? 'claude' : null;
+  // a plain Claude window is on the login its own folder says, whatever new windows use
+  const at = process.env.LIMITRELAY_SUPERVISOR || mine !== 'claude' ? (t) => swap.now(t) : (t) => (t === 'claude' ? accounts.inside(t) : swap.now(t));
+  const named = first ? toolFor(first) : null;
+  const name = named ? second : first;
+  const rows = await readAll(undefined, 30);
+  // with nothing named it only lists: looking must never move the chat it is run from
+  let tool = named ?? (name || chat ? mine : null);
+  if (!tool && name) {
+    const owners = Object.keys(TOOLS).filter((t) => swap.how(t) && swap.idOf(t, name));
+    if (owners.length !== 1) throw new Error(owners.length ? `say which: ${cli()} switch ${owners.join('|')} ${name}` : `no account called "${name}"; see: ${cli()} accounts`);
+    [tool] = owners;
+  }
+  if (!tool) {
+    const list = swap.groups(rows).flatMap((g) => g.rows.map((r) => ({ ...r, tool: g.tool, group: g.title })));
+    if (!process.stdin.isTTY) return console.log(list.filter((r) => !r.add || swap.how(r.tool) === 'signin').map((r) => (r.add ? `+ ${r.group}   Keeps one account; sign in with another: ${cli()} switch ${r.tool}` : `${r.on ? '●' : '○'} ${r.group} · ${r.title}   ${r.sub}`)).join('\n'));
+    let last = '';
+    console.log(`${header('Switch account')}\n`);
+    list.forEach((r, i) => {
+      if (r.group !== last) console.log(`  ${last = r.group}`);
+      console.log(`   ${String(i + 1).padStart(2)}  ${r.on ? '●' : r.add ? '+' : '○'} ${r.title}${r.sub ? `   ${r.sub}` : ''}`);
+    });
+    const rl = createInterface({ input: process.stdin, output: process.stdout });
+    rl.on('SIGINT', () => process.exit(0));
+    const pick = list[Number(await rl.question('\nNumber to switch to (Enter to close): ')) - 1];
+    rl.close();
+    if (!pick) return;
+    if (pick.add) return swap.how(pick.tool) === 'signin' ? void (process.exitCode = await profiles.change(pick.tool)) : switchAccount('add', pick.tool, {});
+    return switchAccount(pick.tool, pick.run.split(' ')[2], { all });
+  }
+  const kind = swap.how(tool);
+  if (!kind) throw new Error(`${TOOLS[tool]?.name ?? tool} keeps one account; move the work instead: ${cli()} relay`);
+  const account = name ? swap.idOf(tool, name) : tool === mine || kind === 'signin' ? undefined : swap.others(rows, tool, at(tool))[0]?.name;
+  if (name && !account) throw new Error(`no ${tool} account called "${name}" (have: ${swap.names(tool).map((n) => swap.label(tool, n)).join(', ')})`);
+  // from inside its own chat, that chat reopens on the other account
+  if (tool === mine) {
+    const to = account ?? (kind === 'signin' ? undefined : swap.others(rows, tool, at(tool))[0]?.name);
+    if (!to && kind !== 'signin') throw new Error(`no other ${swap.title(tool)} account yet; add one: ${cli()} switch add ${tool}`);
+    if (to === at(tool)) return console.log(`This chat already uses "${swap.label(tool, to)}".`);
+    if (request({ action: 'switch', account: to, why: 'you asked' })) return console.log(kind === 'same' ? 'Switching account; the same conversation reopens…' : 'Switching account…');
+    // a plain window cannot be reopened from here: the same conversation opens in a new one
+    const cwd = process.cwd();
+    const words = ['open', tool, to, ...(/^[\w-]{8,}$/.test(chat ?? '') ? ['--resume', chat] : ['--continue'])];
+    swap.use(tool, to);
+    accounts.outside();
+    if (await dialogs.terminal(realCli, words, cwd) !== null) return console.log(`This conversation opens as "${swap.label(tool, to)}" in a new window. Close this one, so that only one of them writes to it.`);
+    return console.log(`New windows use "${swap.label(tool, to)}". Close this chat, then continue it with: ${cli()} ${words.join(' ')}`);
+  }
+  if (kind === 'signin') {
+    if (process.stdin.isTTY) return void (process.exitCode = await profiles.change(tool));
+    // from the Claude panel there is nowhere to type: it is asked in a window
+    if (!dialogs.available()) return console.log(`${swap.title(tool)} keeps one account. Change it in a terminal: ${cli()} switch ${tool}`);
+    swap.add(tool);
+    return console.log(`A window opens to sign in to ${swap.title(tool)} with another account.`);
+  }
+  if (!account) throw new Error(`no other ${swap.title(tool)} account yet; add one: ${cli()} switch add ${tool}`);
+  swap.use(tool, account);
+  const open = swap.open(tool).filter((w) => w.account !== account);
+  if (open.length && all) swap.move(open, account);
+  console.log(`${swap.title(tool)} → ${swap.label(tool, account)} for new windows.${open.length ? all ? ` ${open.length} open chat${open.length > 1 ? 's' : ''} moving too.` : `\n${open.length} open chat${open.length > 1 ? 's stay' : ' stays'} as before. Move ${open.length > 1 ? 'them' : 'it'} too: ${cli()} switch ${tool} ${swap.label(tool, account)} --all` : ''}`);
 }
 
 /** A few questions, so that nobody has to learn a command to begin. */
@@ -149,7 +229,8 @@ async function keepOne(what) {
   console.log(checklist([...moved, ...done].join('\n')));
 }
 
-async function main(args) {
+async function main(typed) {
+  const args = longer(typed);
   // `help watch` and `watch --help`; after `run <cli>` or `queue run --`, --help is the CLI's own
   const cut = args.indexOf('--');
   const own = cut < 0 ? args : args.slice(0, cut);
@@ -299,14 +380,7 @@ async function main(args) {
     accounts.use(tool, accounts.idOf(tool, account));
     return console.log(`${tool} → ${account}: the next window opens with it.`);
   }
-  if (command === 'switch') {
-    if (request({ action: 'switch', account: target, why: 'you asked' })) return console.log('Switching account; the same conversation reopens…');
-    const tool = 'claude';
-    const account = target ?? spare(await readAll(undefined, 30), tool, accounts.current(tool));
-    if (!account) throw new Error('no other account with room; add one: limitrelay account add claude <name>');
-    accounts.use(tool, account);
-    return console.log(`claude → ${account}. Close this chat, then continue it with: limitrelay run claude --continue`);
-  }
+  if (command === 'switch') return switchAccount(target, extra, { chat: value('chat'), all: flags.has('--all') });
   if (command === 'relay') return relay(target, value('note'));
   if (command === 'feedback') {
     console.log(`Tell us what you love or what is wrong (a public page; nothing is sent until you submit it):\n  ${SUPPORT.feedback}\nPrivately: ${SUPPORT.email}`);
@@ -330,9 +404,9 @@ async function main(args) {
   if (command === 'refresh' && target === 'codex') return refreshOne('codex');
   if (command === 'refresh') return void team.publish(await readAll());
   if (command === 'panel-info') {
-    const { warn, crit } = config();
+    const { warn, crit, offer } = config();
     checkBehind();
-    return console.log(JSON.stringify({ warn, crit, thin: thin(), update: available(), version: VERSION, targets: installed().map((t) => ({ id: t, name: TOOLS[t].name })) }));
+    return console.log(JSON.stringify({ warn, crit, offer: offer === 'always' ? 0 : offer === 'never' ? 101 : Number(offer), thin: thin(), update: available(), version: VERSION, elsewhere: swap.elsewhere(), targets: installed().map((t) => ({ id: t, name: TOOLS[t].name })) }));
   }
 
   if (command === 'settings') {
@@ -444,6 +518,7 @@ async function main(args) {
     if (target === 'add') return void (await widget.addAccount(tool));
     if (target === 'pin') return void (await widget.pinAccount(tool, account));
     if (target === 'open') return void (await widget.openAccount(tool, account));
+    if (target === 'switch') return void (await widget.switchTo(tool, account));
     if (target === 'remove') return void (await widget.removeAccount(tool, account));
     if (target === 'who') return console.log(JSON.stringify(profiles.who()));
     if (!target || target === 'restart') checkBehind(true); // a widget just opened should not wait to hear of a new version
@@ -470,7 +545,7 @@ async function main(args) {
     const [, tool, name, what] = args.filter((a) => !a.startsWith('--'));
     if (tool === 'add') return console.log(`Added "${profiles.add(name, what)}". Sign it in: limitrelay profile ${name} ${what} login`);
     if (tool === 'remove') return void profiles.remove(name, what);
-    if (!tool) return console.log(profiles.installed().map((p) => `${p.title}: ${p.names.join(', ')}`).join('\n') || 'Needs OpenCode, Copilot or Antigravity.');
+    if (!tool) return console.log(profiles.installed().map((p) => `${p.title}: ${p.names.join(', ')}`).join('\n') || 'Needs OpenCode, Copilot, Qwen, Pi, Antigravity or Cursor.');
     process.exitCode = what === 'switch' ? await profiles.change(tool) : await profiles.run(tool, name ?? 'main', what === 'login');
     return;
   }
@@ -496,10 +571,11 @@ async function main(args) {
     return console.log(`Opening ${desktop.APPS[wanted].title} as "${desktop.label(wanted, account)}".`);
   }
   if (command === 'open') {
-    if (accounts.TOOLS[target]) extra = accounts.idOf(target, extra);
-    if (!accounts.TOOLS[target] || !accounts.names(target).includes(extra)) throw new Error('use: limitrelay open claude|codex <account>; see: limitrelay accounts');
-    console.log(`This window uses the ${target} account "${extra}".`);
-    return supervise(target, [], null, extra);
+    const account = swap.how(target) && swap.idOf(target, extra);
+    if (!account) throw new Error('use: limitrelay open claude|codex|copilot|opencode|qwen|pi <account>; see: limitrelay accounts');
+    console.log(`This window uses the ${target} account "${swap.label(target, account)}".`);
+    process.exitCode = await supervise(target, args.slice(args.indexOf(extra) + 1), null, account);
+    return;
   }
   if (command === 'status-check') return status.check();
   if (command === 'line') return console.log(line(readNow(60)));

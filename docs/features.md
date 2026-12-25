@@ -13,7 +13,7 @@
 
 ## Keep working
 - **Relay** a conversation to another AI, with your recent messages, replies and git status
-- **Switch account** and continue the same Claude or Codex conversation
+- **Switch account** from the terminal panel, the Claude panel or the widget, and continue the same Claude or Codex conversation. [How each AI switches](accounts-and-relay.md#switch-in-one-step)
 - **Start with the most room:** `limitrelay go "fix the tests"`
 - **Wait:** `limitrelay wait codex` reopens the chat when the limit starts again; the widget offers "Continue when free"
 - **Queue** tasks and run them as limits allow: `limitrelay queue`
@@ -21,6 +21,18 @@
 - **Automatic switching** at the cap, if you turn it on
 
 ## In your terminal
+
+![The LimitRelay panel under a Codex session](images/terminal-panel.png)
+*The panel under a CLI, with the keys to switch account or move your work.*
+
+![The LimitRelay panel inside Claude Code](images/claude-panel.png)
+*The clickable panel and the status line in Claude Code.*
+
+![The limits of every account, printed by the limitrelay command](images/limits.png)
+*`limitrelay` prints every limit.*
+
+All figures in these pictures are samples.
+
 - A boxed panel under Claude Code, Codex, Antigravity, OpenCode, Copilot CLI, Cursor CLI, Qwen Code, or any CLI you start with `limitrelay run`
 - A clickable panel inside Claude Code
 - Native status lines: a LimitRelay footer in Codex, and an OpenCode sidebar and home-screen plugin
@@ -31,13 +43,14 @@
 - Every limit by the clock, in the macOS menu bar, the Windows taskbar or the Linux tray
 - Six layouts, light and dark, ready-made colours or your own, and a choice of what shows beside the clock
 - Accounts for the terminal and for desktop apps: add, rename, sign in, open or remove with a click
+- **Switch account** lists every AI and login with what each has used; a click changes over, and offers to bring open chats along
 - Offers to switch account or move work when the one in use runs high
 - A clock and calendar, a focus timer that rings, a short task list you can hand to an AI, and reset alerts
 - A card when a new version is out: update now, later, or read what is new
 - A **Feedback** button to tell us what you love or what is wrong
 
 ## Accounts
-- Second logins for Claude, Codex, OpenCode and Copilot
+- Second logins for Claude, Codex, OpenCode, Copilot, Qwen Code and Pi; Antigravity and Cursor change account by signing in again
 - Claude, ChatGPT and Antigravity desktop apps, each account in a window of its own
 - A project folder that always uses the same account: `limitrelay account here`
 

@@ -1,4 +1,5 @@
 {
+  "switcher": [{"tool":"claude","title":"Claude","rows":[{"title":"home","sub":"In use  ·  72% used","on":true,"add":false,"run":"switch claude main"},{"title":"work","sub":"Click to switch  ·  9% used","on":false,"add":false,"run":"switch claude work"},{"title":"Add another account…","sub":"","on":false,"add":true,"run":"add claude"}]},{"tool":"antigravity","title":"Antigravity","rows":[{"title":"Sign in with another account…","sub":"It keeps one account at a time","on":false,"add":true,"run":"profile antigravity main switch"}]}],
  "look": {
   "theme": "dark",
   "rgb": [

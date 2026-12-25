@@ -53,7 +53,7 @@ async function figures($: any): Promise<string> {
   try {
     const home = (await $.env.get('HOME')) ?? (await $.env.get('USERPROFILE'))
     const files = await $.fs.list((await $.env.get('LIMITRELAY_HOME')) ?? `${home}/.limitrelay`)
-    return files.filter((f: any) => /^(claude.*|rows|antigravity|copilot|accounts)\.json$/.test(f.name)).map((f: any) => f.name + f.mtimeMs).join()
+    return files.filter((f: any) => /^(claude.*|rows|antigravity|copilot|accounts|profiles)\.json$/.test(f.name)).map((f: any) => f.name + f.mtimeMs).join()
   } catch {
     return ''
   }
@@ -93,6 +93,9 @@ async function refresh($: any) {
   }
 }
 
+// this chat reopens on the other account; in a window LimitRelay did not start, it opens in a new one
+const change = async ($: any, account: string) => act($, ['switch', 'claude', account, ...(await chat($))])
+
 // switching and moving are done by the command line tool; what it answers is shown under the panel
 async function act($: any, args: string[]) {
   const out = await cli($, args)
@@ -128,6 +131,7 @@ async function tick($: any) {
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({ name: 'limits', description: 'Show or hide the AI limits panel' })
+    await $.command.register({ name: 'switch', description: 'Continue this chat on another Claude account: /switch work' })
     await $.command.register({ name: 'relay', description: 'Move this work to another AI: /relay codex' })
     void tick($)
     $.clock.every(15000, () => void tick($))
@@ -143,6 +147,12 @@ export const register: Register = on => {
   on('command.run', { command: 'limits' }, async $ => {
     await update($, folded, f => !f)
     return { text: 'Limits panel toggled.' }
+  })
+
+  on('command.run', { command: 'switch' }, async ($, e) => {
+    const to = String((e as any).args ?? '').trim().split(/\s+/)[0]
+    const out = await act($, to ? ['switch', 'claude', to, ...(await chat($))] : ['switch', 'claude', ...(await chat($))])
+    return { text: out?.trim() || 'No other Claude account to switch to. Add one: limitrelay switch add claude' }
   })
 
   on('command.run', { command: 'relay' }, async ($, e) => {
@@ -167,6 +177,12 @@ export const register: Register = on => {
     const colour = shade(about)
     const many = (r: Row) => !!r.account && list.some(o => o.provider === r.provider && o.account !== r.account)
     const mine = list.find(r => r.provider === 'claude' && r.active && many(r))
+    // once this chat's account runs high, the way out is spelled out: the account with most room, or adding one
+    const fullest = (r?: Row) => (r && Object.values(r.windows).length ? Math.round(Math.max(...Object.values(r.windows).map(w => current(w!).pct))) : null)
+    const self = list.find(r => r.provider === 'claude' && r.active)
+    const high = (fullest(self) ?? 0) >= (about.offer ?? 50)
+    const spare = list.filter(r => r.provider === 'claude' && r.account && !r.active).sort((a, b) => (fullest(a) ?? 101) - (fullest(b) ?? 101))[0]
+    const better = spare && (fullest(spare) ?? 0) < (fullest(self) ?? 0) ? spare : undefined
     const dot = PULSE[await read($, beat)]!
 
     if (await read($, folded)) {
@@ -185,7 +201,9 @@ export const register: Register = on => {
     }
 
     const cell = (tag: string, w: Win | undefined, withDate: boolean) => {
-      if (!w) return <Text dimColor>{`${tag} –`.padEnd(38)}</Text>
+      // a time needs less room than a date: what is left goes to the switch button
+      const wide = withDate ? 21 : 13
+      if (!w) return <Text dimColor>{`${tag} –`.padEnd(tag.length + 16 + wide)}</Text>
       const c = current(w)
       const full = Math.min(10, Math.round(c.pct / 10))
       return (
@@ -194,7 +212,7 @@ export const register: Register = on => {
           <Text color={colour(c.pct)}>{(about.thin ? '━' : '█').repeat(full)}</Text>
           <Text dimColor>{(about.thin ? '─' : '░').repeat(10 - full)}</Text>
           <Text color={colour(c.pct)} bold>{` ${String(Math.round(c.pct)).padStart(3)}%`}</Text>
-          <Text dimColor>{`  ${c.resets ? '↻ ' + when(c.resets, withDate) : 'not started'}`.padEnd(21)}</Text>
+          <Text dimColor>{`  ${c.resets ? '↻ ' + when(c.resets, withDate) : 'not started'}`.padEnd(wide)}</Text>
         </Text>
       )
     }
@@ -225,8 +243,8 @@ export const register: Register = on => {
                   {r.note || r.windows.month ? <Text> </Text> : cell('week', r.windows.seven_day, true)}
                 </Button>
                 {r.account && many(r) && !r.active && (
-                  <Button key={`use:${id}`} onPress={() => act($, r.provider === 'claude' ? ['switch', r.account!] : ['use', r.provider, r.account!])}>
-                    <Text>{r.provider === 'claude' ? 'switch' : 'use'}</Text>
+                  <Button key={`use:${id}`} onPress={() => (r.provider === 'claude' ? change($, r.account!) : act($, ['switch', r.provider, r.account!]))}>
+                    <Text>switch</Text>
                   </Button>
                 )}
               </Box>
@@ -246,6 +264,28 @@ export const register: Register = on => {
               <Text color="warning">{`${about.thin ? '▲' : '⚠'} ${title(r)} ${k === 'five_hour' ? '5-hour' : k === 'month' ? 'monthly' : 'weekly'} limit full around ${when(w!.full!, w!.full! * 1000 - Date.now() > 86400000)} at this pace`}</Text>
             )),
         )}
+        {high && (better || !spare) && (
+          <Box flexDirection="row" gap={1}>
+            <Text color="warning">{`${mine ? mine.label : 'this account'} is ${fullest(self)}% used`}</Text>
+            {better
+              ? <Button key="better" onPress={() => change($, better.account!)}><Text>{`continue as ${better.label}${fullest(better) === null ? '' : ` (${fullest(better)}% used)`}`}</Text></Button>
+              : <Button key="another" onPress={() => act($, ['switch', 'add', 'claude'])}><Text>add a second Claude account</Text></Button>}
+          </Box>
+        )}
+        {(about.elsewhere ?? []).filter(o => o.list.length).map(o => (
+          <Box flexDirection="row" gap={1}>
+            <Text dimColor>{`${o.title} uses ${o.now} · switch to`}</Text>
+            {o.list.slice(0, 4).map(a => (
+              <Button key={`other:${o.tool}:${a.name}`} onPress={() => act($, ['switch', o.tool, a.name])}><Text>{a.label}</Text></Button>
+            ))}
+          </Box>
+        ))}
+        {(about.elsewhere ?? []).filter(o => !o.list.length && list.some(r => r.provider === o.tool && (fullest(r) ?? 0) >= (about.offer ?? 50))).map(o => (
+          <Box flexDirection="row" gap={1}>
+            <Text dimColor>{`${o.title} is running high`}</Text>
+            <Button key={`other:${o.tool}`} onPress={() => act($, ['switch', o.tool])}><Text>sign in with another account</Text></Button>
+          </Box>
+        ))}
         {about.targets.some(t => t.id !== 'claude') && (
           <Box flexDirection="row" gap={1}>
             <Text dimColor>move this work to</Text>

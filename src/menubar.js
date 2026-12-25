@@ -465,6 +465,12 @@ const profilePage = (p, name) => {
       .concat(name === 'main' ? [] : [{ title: 'Remove…', icon: 'trash', run: ['behind', `profile ${id} remove`] }]),
   };
 };
+/** Every AI and its accounts: a click changes over. */
+const switchPage = {
+  title: 'Switch account', rows: (v) => (v.switcher || []).flatMap((g) => [{ head: g.title }].concat(g.rows.map((r) => ({
+    title: r.title, sub: r.sub, icon: r.add ? 'plus.circle' : r.on ? 'checkmark.circle.fill' : 'circle', tint: r.on ? green : null, run: r.on ? ['back'] : ['behind', r.run],
+  })))),
+};
 const everyAccountPage = {
   title: 'Accounts', rows: (v) => ((v.accounts || []).length ? [{ title: 'Terminal', icon: 'terminal', more: true, sub: 'Claude, ChatGPT and others on the command line', run: ['page', terminalPage] }] : [])
     .concat((v.desktop || []).length ? [{ title: 'Desktop apps', icon: 'desktopcomputer', more: true, sub: 'The Claude, ChatGPT and Antigravity windows', run: ['page', desktopPage] }] : []),
@@ -484,7 +490,7 @@ const accountPage = (tool, name) => ({
     const id = `${tool} ${name}`; // tool and account names hold only letters, digits, - and _
     return [
       { title: 'Open a window with it…', icon: 'macwindow', run: ['behind', `open ${id}`] },
-      { title: 'Use for new windows', icon: 'checkmark.circle', on: a.selected === name, run: ['use', id] },
+      a.selected === name ? { title: 'In use for new windows', icon: 'checkmark.circle', on: true, run: ['back'] } : { title: 'Switch to it', icon: 'arrow.left.arrow.right', run: ['behind', `switch ${id}`] },
       { title: 'Always use for a project…', icon: 'pin', run: ['behind', `pin ${id}`] },
     ].concat(changes(tool, name));
   },
@@ -753,7 +759,8 @@ function build(v, tallest, page, wideAs, tight = 0) {
       top += tall;
       separator();
     }
-    (v.switches || []).forEach((s) => rows.push({ title: s.title, sub: s.sub, icon: 'arrow.left.arrow.right', run: ['use', `${s.tool} ${s.account}`] }));
+    (v.switches || []).forEach((s) => rows.push({ title: s.title, sub: s.sub, icon: 'arrow.left.arrow.right', run: ['behind', `switch ${s.tool} ${s.account}`] }));
+    if ((v.switcher || []).length) rows.push({ title: 'Switch account', icon: 'person.crop.circle', run: ['page', switchPage], more: true });
     if (v.move) rows.push({ title: 'Move work to another AI…', icon: 'arrowshape.turn.up.right', run: ['behind', 'move'] });
     if (v.resume) rows.push({ title: v.resume.title, sub: v.resume.sub, icon: 'clock.arrow.circlepath', run: ['behind', `continue ${v.resume.tool}`] });
     rows.push({ title: 'History and usage', icon: 'chart.bar', run: ['page', historyPage], more: true });
@@ -783,7 +790,7 @@ function build(v, tallest, page, wideAs, tight = 0) {
       targets.push({ box, x, at: top, w: wide - 4, h: 44, fill: P.tile, hover: rgb(...ACCENT, 0.24), run: r.run, key: r.key });
     });
     top += 48;
-    rows = rows.filter((r) => ['exclamationmark.triangle.fill', 'arrow.left.arrow.right', 'clock.arrow.circlepath', 'arrowshape.turn.up.right', 'chart.bar'].includes(r.icon));
+    rows = rows.filter((r) => ['exclamationmark.triangle.fill', 'arrow.left.arrow.right', 'clock.arrow.circlepath', 'arrowshape.turn.up.right', 'person.crop.circle', 'chart.bar'].includes(r.icon));
   }
   const per = !page && width > WIDTH ? 2 : 1;
   const single = page && page.single;
@@ -1024,7 +1031,7 @@ function run(argv) {
     }
     themed(null, v.look.theme);
     const main = build(v, 2000);
-    const behindIt = { history: historyPage, calendar: calendarPage, focus: focusPage, tasks: tasksPage, remind: remindPage }[argv[3]];
+    const behindIt = { history: historyPage, calendar: calendarPage, focus: focusPage, tasks: tasksPage, remind: remindPage, switch: switchPage }[argv[3]];
     const built = behindIt ? build(v, 1100, behindIt, main.width) : main;
     const content = $.NSBox.alloc.initWithFrame($.NSMakeRect(0, 0, built.width, built.height));
     content.boxType = 4;
@@ -1061,7 +1068,7 @@ function run(argv) {
   const figures = () => {
     const dir = lookFile().replace(/look\.json$/, '');
     const names = ObjC.deepUnwrap($.NSFileManager.defaultManager.contentsOfDirectoryAtPathError(dir, $())) || [];
-    return names.filter((n) => /^(claude.*|rows|antigravity|copilot|accounts)\.json$/.test(n)).sort().map((n) => `${n}${when(dir + n)}`).join();
+    return names.filter((n) => /^(claude.*|rows|antigravity|copilot|accounts|profiles)\.json$/.test(n)).sort().map((n) => `${n}${when(dir + n)}`).join();
   };
   let seen = '';
   const when = (file) => {

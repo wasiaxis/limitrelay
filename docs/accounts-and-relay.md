@@ -4,7 +4,7 @@
 
 | Situation | Use |
 |-----------|-----|
-| You have a second Claude or Codex login and want the same conversation | Account switch |
+| You have a second login for the same AI | [Account switch](#switch-in-one-step) |
 | You want a different AI to carry on | Relay |
 | You would rather wait for the limit | `limitrelay wait codex`, or `limitrelay queue` for tasks |
 
@@ -24,13 +24,37 @@ In the sign-in page, choose the *other* account. Sign out there first if it open
 
 `limitrelay account remove` deletes that folder and its links. What they point to is not touched.
 
+## Switch in one step
+
+| Where | How |
+|-------|-----|
+| Terminal panel | **Ctrl+]**, then `a`. `n` adds an account |
+| Claude Code panel | **switch** beside the account, **continue as …** when this one runs high, or `/switch work` |
+| Widget | **Switch account**, then the account |
+| Any terminal | `limitrelay switch` |
+| VS Code | **LimitRelay: switch account** in the command palette |
+
+![The widget offering to switch, and the page with every AI and account](images/switch-account.png)
+
+What happens to the chat depends on the AI:
+
+| AI | After switching |
+|----|-----------------|
+| Claude, Codex | The same conversation goes on |
+| Copilot, OpenCode, Qwen Code, Pi | A new chat that starts by reading a summary of the last one, since these keep each account's chats apart |
+| Antigravity, Cursor | You sign in with the other account, then your last conversation reopens. They keep one login at a time |
+
+The widget changes new windows, and asks before it moves a chat that is open. Only chats opened through LimitRelay can be moved in place. From a Claude Code window opened another way, the conversation opens in a new window; close the old one.
+
+Limits are read per account for Claude and Codex. Copilot's figure is that of your GitHub CLI login.
+
 ### More ways to use an account
 
 | Command | Does |
 |---------|------|
 | `limitrelay open claude work` | Opens this one window on that account; other windows stay as they are |
 | `limitrelay account here claude work` | This project folder always uses that account |
-| `limitrelay profile add opencode work` | A second OpenCode or Copilot login |
+| `limitrelay profile add opencode work` | A second OpenCode, Copilot, Qwen Code or Pi login |
 | `limitrelay app claude work` | The Claude, ChatGPT or Antigravity desktop app on that account, in its own window |
 
 The widget does the same with a click, under **Accounts**.
