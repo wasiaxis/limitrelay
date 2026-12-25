@@ -40,6 +40,20 @@ test('a chat that was idle over a reset cannot replace the new window', () => {
   assert.equal(kept([['busy', 1, 4, 18000], ['idle', 1, 95, -60], ['idle', 1, 95, 600]]), '4,4,4');
 });
 
+test('after a reset the limit shows as empty until it is used again', () => {
+  const code = `const c = await import(${url('../src/providers/claude.js')});
+    const { readFileSync, writeFileSync } = await import('node:fs');
+    const file = process.env.LIMITRELAY_HOME + '/claude.json';
+    const t = Math.floor(Date.now() / 1000);
+    writeFileSync(file, JSON.stringify({ t: t - 60, windows: { five_hour: { pct: 97, resets: t - 5 }, seven_day: { pct: 8, resets: t + 9000 } } }));
+    const five = () => JSON.stringify(JSON.parse(readFileSync(file, 'utf8')).windows.five_hour);
+    const got = [];
+    for (const mark of [1, 2]) { c.record({ seven_day: { pct: 8, resets: t + 9000 } }, 'status line', 'main', { chat: 'a', mark }); got.push(five()); }
+    c.record({ five_hour: { pct: 1, resets: t + 18000 } }, 'status line', 'main', { chat: 'a', mark: 3 }); got.push(JSON.parse(five()).pct);
+    console.log(got.join(' '));`;
+  assert.equal(node(code, temp()), '{"pct":0,"resets":null} {"pct":0,"resets":null} 1');
+});
+
 test('two busy chats that differ by a point keep the higher figure', () => {
   assert.equal(kept([['a', 1, 40, 3600], ['b', 1, 39, 3600], ['b', 2, 39, 3600], ['a', 2, 41, 3600], ['b', 3, 42, 3600]]), '40,40,40,41,42');
 });

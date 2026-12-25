@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.13.2
+
+- Fixed: after a reset, Claude's 5-hour limit disappeared from the panels until its next use. It now stays and shows 0% used.
+
 ## 0.13.1
 
 - Limits are now shown at once everywhere. When a limit resets, or any window uses some of it, every panel, widget and status line showing that account follows within about a second; before, it took up to a minute.
