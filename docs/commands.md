@@ -83,6 +83,7 @@ Type `/lmr` and any command from this page in the chat box, and press Enter:
 | `/lmr` | Ask for a command |
 | `/lmr switch` · `/lmr switch work` | See your accounts, or change to one and keep this chat |
 | `/lmr relay` · `/lmr relay codex` | Move this work to another AI |
+| `/lmr switch claude work` | In the chat of another AI: move this work to Claude, on that account |
 | `/lmr remote` | Your chats on your phone |
 | `/lmr best` · `/lmr usage` | Where there is room, and every limit |
 
@@ -213,6 +214,7 @@ A colour of your own: `lmr widget accent '#ff8800'`.
 | `lmr cap 97` | Set the cap for both windows |
 | `lmr cap 5h 97` · `lmr cap week 98` | Set one of them |
 | `lmr warn 70` · `lmr crit 90` | Warning and critical colours and alerts |
+| `lmr supporter pay` | ♥ How to pay: choose a line of the bank details to copy it, then send us the receipt on WhatsApp or by email |
 | `lmr supporter ask` · `lmr supporter ask pc` | ♥ Ask us for the supporter features, or for one: `phone`, `pc`, `screen`, `computers` or `alerts`. A WhatsApp message opens, ready to send |
 | `lmr supporter` · `lmr supporter <key>` · `lmr supporter <file>` · `lmr supporter off` | See your support, put in your key and then the phone app we sent, or take the key out. Checked on your computer only. ♥ marks what is [for supporters](../SPONSORS.md#for-supporters) |
 | `lmr notify on\|off` | Desktop notifications |

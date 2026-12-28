@@ -39,20 +39,60 @@ A gift can be any amount, once or regularly. The [supporter features](#for-suppo
 - Several computers in one app
 - Notifications when an AI needs you
 
-Email [info@wasiaxis.com](mailto:info@wasiaxis.com?subject=LimitRelay%20supporter) or message us on [WhatsApp](https://wa.me/923156877105?text=I%20would%20like%20the%20LimitRelay%20supporter%20app). We tell you how to support, and once it has arrived we send your key and the app: `lmr supporter <key>`, then `lmr supporter <file>`. The key is checked on your computer only; nothing is sent to us.
+Email [info@wasiaxis.com](mailto:info@wasiaxis.com?subject=LimitRelay%20supporter) or message us on [WhatsApp](https://wa.me/923156877105?text=I%20would%20like%20the%20LimitRelay%20supporter%20app). [Pay](#bank-transfer), send us the receipt, and once the money has arrived we send your key and the app: `lmr supporter <key>`, then `lmr supporter <file>`. The key is checked on your computer only; nothing is sent to us.
 
 ## Bank transfer
 
-| | |
-|---|---|
-| **Bank** | Faysal Bank Limited |
-| **Account name** | WASIAXIS |
-| **Account number** | 3398499000008797 |
-| **IBAN** | PK09FAYS3398499000008797 |
-| **SWIFT code** | FAYSPKKA |
-| **Branch** | IBB Commercial Area Satellite (code 3398) |
+Every box has a copy button at its right.
 
-After sending, email [info@wasiaxis.com](mailto:info@wasiaxis.com?subject=Sponsoring%20LimitRelay) with your name and the link you want shown, so we can thank you here. These details are only for sending money to us: we will never ask you for yours, or send a different account by message. If you receive other details, check them here.
+**Bank**
+
+```text
+Faysal Bank Limited
+```
+
+**Account name**
+
+```text
+WASIAXIS
+```
+
+**Account number**
+
+```text
+3398499000008797
+```
+
+**IBAN**
+
+```text
+PK09FAYS3398499000008797
+```
+
+**SWIFT code**
+
+```text
+FAYSPKKA
+```
+
+**Branch**
+
+```text
+IBB Commercial Area Satellite (code 3398)
+```
+
+### After you have paid
+
+Send us these, and we send your key or add you to the sponsors:
+
+- Your name and email
+- Your company, if you have one
+- The amount you paid
+- A picture of the receipt
+
+[**Send it on WhatsApp**](https://wa.me/923156877105?text=Hello%21%20I%20have%20paid%20to%20support%20LimitRelay.%0A%0AName%3A%20%0AEmail%3A%20%0ACompany%20%28if%20any%29%3A%20%0AAmount%20paid%3A%20%0ADate%3A%20%0A%0AThe%20picture%20of%20my%20receipt%20is%20attached.) · [**Send it by email**](mailto:info@wasiaxis.com?subject=LimitRelay%20supporter%3A%20I%20have%20paid&body=Hello%21%20I%20have%20paid%20to%20support%20LimitRelay.%0D%0A%0D%0AName%3A%20%0D%0AEmail%3A%20%0D%0ACompany%20%28if%20any%29%3A%20%0D%0AAmount%20paid%3A%20%0D%0ADate%3A%20%0D%0A%0D%0AThe%20picture%20of%20my%20receipt%20is%20attached.)
+
+These details are only for sending money to us: we will never ask you for yours, or send a different account by message. If you receive other details, check them here.
 
 ## Another way, or with an invoice
 

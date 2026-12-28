@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { generateKeyPairSync, sign } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -36,6 +36,12 @@ test('the supporters’ part is taken only from us, for this version, and never 
     assert.throws(() => putIn(file), /not from LimitRelay/, 'signed by someone else');
     assert.equal(putIn(file, pub), VERSION);
     assert.equal(readFileSync(path.join(home, 'plus', 'app', 'remote.js'), 'utf8'), 'export const a = 1;');
+    // found by itself where downloads land: the newest one that is for this version and from us
+    const { bring, fileName, where } = await import('../src/plus.js'), at = path.join(path.dirname(home), 'Downloads');
+    mkdirSync(at); copyFileSync(file, path.join(at, fileName())); writeFileSync(path.join(at, 'limitrelay-plus-9.lrp'), 'x'); writeFileSync(path.join(at, 'holiday.lrp'), 'x');
+    assert.equal(bring([path.join(at, 'not-there'), at], pub), VERSION);
+    assert.equal(bring([at]), null, 'signed by someone else');
+    assert.ok(where());
     pack({ version: '9.9.9', files: {} }); assert.throws(() => putIn(file, pub), /Update first/);
     pack({ version: VERSION, files: { '../out.js': '' } }); assert.throws(() => putIn(file, pub)); assert.ok(!existsSync(path.join(home, 'plus', 'out.js')));
   } finally { if (was === undefined) delete process.env.LIMITRELAY_HOME; else process.env.LIMITRELAY_HOME = was; }
@@ -67,10 +73,18 @@ test('what is for supporters is shown with a lock, and can be asked for', async 
     const v = view([]).supporters;
     assert.equal(v.on, false); assert.ok(v.items.every((o) => o.locked));
     const went = [], told = [], ui = (at, key) => ({ pick: async () => at, ask: async () => key, tell: async (t) => { told.push(t); } });
-    for (const at of [0, 1, 2]) await unlock('pc', ui(at), (u) => went.push(u));
-    assert.match(went[0], /wa\.me/); assert.match(went[1], /^mailto:/); assert.match(went[2], /SPONSORS\.md#for-supporters/);
+    for (const at of [1, 2]) await unlock('pc', ui(at), (u) => went.push(u));
+    assert.match(went[0], /wa\.me/); assert.match(went[1], /^mailto:/);
+    // how to pay: a line copies itself, the page stays, and the receipt names what is wanted
+    const copied = [], picks = [0, 3, 6, 7], shown = [];
+    await unlock('pc', { ...ui(0), pick: async (text) => { shown.push(text); return picks.shift(); }, copy: async (t) => { copied.push(t); return true; } }, (u) => went.push(u));
+    assert.equal(copied[0], features.PAY[0].details[3][1]); assert.ok(features.PAY[0].details.every(([, v]) => copied[1].includes(v)));
+    assert.match(shown[2], /IBAN copied/);
+    const message = new URL(went[2]).searchParams.get('text');
+    for (const word of ['Name:', 'Email:', 'Company', 'Amount paid:', 'receipt', 'Your other PCs from this one']) assert.ok(message.includes(word), word);
     assert.equal(await unlock('key', ui(null, 'LR-made.up')), false); assert.match(told[0], /not a LimitRelay supporter key/);
     assert.equal(await unlock('pc', ui(null)), false, 'closed');
+    assert.equal(await unlock('pay', ui(null)), false);
     assert.match(words('pc'), /people who support LimitRelay[^]*wa\.me[^]*lmr supporter <key>/);
     assert.equal(dropped("/Users/a/My\\ File.lrp ", 'darwin'), '/Users/a/My File.lrp');
     assert.equal(dropped('"C:\\Users\\a b\\x.lrp"', 'win32'), 'C:\\Users\\a b\\x.lrp');
@@ -79,4 +93,13 @@ test('what is for supporters is shown with a lock, and can be asked for', async 
     const { PassThrough } = await import('node:stream');
     for (const [typed, n] of [['\x1b[B\x1b[B\r', 2], ['4', 3], ['9q', -1]]) { const i = new PassThrough(), o = new PassThrough(), done = menu(['a', 'b', 'c', 'd'], i, o); i.write(typed); assert.equal(await done, n); }
   } finally { for (const [i, k] of ['LIMITRELAY_HOME', 'LIMITRELAY_KEY'].entries()) if (was[i] === undefined) delete process.env[k]; else process.env[k] = was[i]; }
+});
+
+test('the bank details are the same wherever they are shown', () => {
+  const page = readFileSync(new URL('../SPONSORS.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  for (const way of features.PAY) for (const [k, v] of way.details) { assert.ok(page.includes(`**${k}**\n\n\`\`\`text\n${v}\n\`\`\``), k); assert.ok(features.payText().includes(`${k}: ${v}`)); }
+  const get = (k) => features.PAY[0].details.find(([n]) => n === k)[1], iban = get('IBAN');
+  assert.ok(iban.endsWith(get('Account number')));
+  const digits = (iban.slice(4) + iban.slice(0, 4)).replace(/[A-Z]/g, (c) => c.charCodeAt(0) - 55);
+  assert.equal(BigInt(digits) % 97n, 1n, 'the IBAN has no typing mistake');
 });

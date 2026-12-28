@@ -381,7 +381,7 @@ class View:
         page.pack_start(row, False, False, 0)
         # until it is installed, a new version has its own line under the name
         if v.get('update'):
-            page.pack_start(button(f"⬆  LimitRelay {v['update']} is ready  ·  Update now", lambda _: self.run(['update'], True), 'ready'), False, False, 0)
+            page.pack_start(button(f"⬆  LimitRelay {v['update']} is ready  ·  Update now", lambda _: self.run(['update', '--close'], True), 'ready'), False, False, 0)
         elif v.get('version'):
             # always in sight: read the limits again, and ask for a new version
             line = box(False, 6)
@@ -559,7 +559,7 @@ class View:
         self.computers(page)
         extra = v.get('supporters') or {}
         if extra and not extra.get('on'):
-            self.action(page, '🔒  For supporters', extra['sub'], lambda _: self.run(['widget', 'unlock']) if shutil.which('zenity') else self.run(['supporter'], True))
+            self.action(page, f"🔒  {extra.get('title', 'For supporters')}", extra['sub'], lambda _: self.run(['widget', 'unlock', *(['key'] if extra.get('left') else [])]) if shutil.which('zenity') else self.run(['supporter'], True))
 
         row = box(False, 4)
         row.set_homogeneous(True)
@@ -698,7 +698,7 @@ class Notice(Gtk.Window):
 
         def update(*_):
             put_off()
-            terminal(node, cli, 'update')
+            terminal(node, cli, 'update', '--close')
 
         page = f"https://github.com/wasiaxis/limitrelay/releases/tag/v{data['update']}"
         self.add(update_card(data, update, lambda *_: put_off(), lambda *_: webbrowser.open(page)))

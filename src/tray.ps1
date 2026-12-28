@@ -311,7 +311,7 @@ function Update-View {
     $row.add_Click({ param($item) Start-Process $item.Tag })
   }
   if ($view -and $view.update) {
-    (Add-Row "$([char]0x2B06)  Update to $($view.update)" ([System.Drawing.Color]::FromArgb(30, 140, 80)) 11).add_Click({ Start-Process powershell -ArgumentList '-NoExit', '-Command', "& '$Node' '$Cli' update" })
+    (Add-Row "$([char]0x2B06)  Update to $($view.update)" ([System.Drawing.Color]::FromArgb(30, 140, 80)) 11).add_Click({ Start-Process powershell -ArgumentList '-NoExit', '-Command', "& '$Node' '$Cli' update --close; if (`$LASTEXITCODE -eq 0) { exit }" })
   }
   $layout = if ($view) { $view.look.layout } else { 'tall' }
   $script:cards = @($view.items | Where-Object { $_ } | ForEach-Object {

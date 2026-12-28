@@ -1,5 +1,5 @@
 // Runs an AI CLI with the panel under it, and moves the work to another account or AI when asked or at the cap.
-import { spawn, spawnSync } from 'node:child_process';
+import { execFile, spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -137,7 +137,18 @@ async function waitForRoom(tool) {
 }
 
 /** `chosen` pins this window to one account, whatever new windows use. */
-const READS = { claude: '--add-dir', copilot: '--add-dir', kimi: '--add-dir' };
+const READS = { claude: '--add-dir', copilot: '--add-dir', kimi: '--add-dir', antigravity: '--add-dir', cursor: '--add-dir', qwen: '--include-directories' };
+const ALWAYS = ['claude', 'copilot', 'kimi']; // the others learned it later: an older version would refuse to start
+/** What starts an AI with a briefing: the first message, and leave to read that folder without stopping to ask. */
+async function briefed(tool, file, from) {
+  const said = prompt(file, from), flag = READS[tool];
+  const knows = flag && (ALWAYS.includes(tool) || await new Promise((resolve) => {
+    execFile(which(TOOLS[tool].exe), ['--help'], { timeout: 5000, encoding: 'utf8', windowsHide: true, shell: process.platform === 'win32' }, (_, out, err) => resolve(`${out}${err}`.includes(flag)));
+  }).catch(() => false));
+  return [said, [...TOOLS[tool].prompt(said), ...(knows ? [flag, path.dirname(file)] : [])]];
+}
+/** The chat an AI was opened with, when its arguments say so. */
+const named = (args) => { const at = args.findIndex((a) => /^(--session|--resume|-s|-r|resume)$/.test(a)); return at >= 0 && /^[\w-]{8,}$/.test(args[at + 1] ?? '') ? args[at + 1] : /^--resume=([\w-]{8,})$/.exec(args.find((a) => a.startsWith('--resume=')) ?? '')?.[1]; };
 /** What the panel types for an AI that takes no first message. */
 const saying = (tool, text) => (TOOLS[tool]?.types && text ? { LIMITRELAY_SAY: text, LIMITRELAY_READY: TOOLS[tool].types } : {});
 
@@ -160,7 +171,7 @@ export async function supervise(word, args = [], first = null, chosen = null) {
   const requestFile = path.join(stateDir(), 'requests', `${process.pid}.json`);
   mkdirSync(path.dirname(requestFile), { recursive: true });
   // which chat is open here, as Claude's status line says; other windows in this folder have their own
-  const chat = () => { try { return readFileSync(`${requestFile}.chat`, 'utf8').trim(); } catch { return undefined; } };
+  const chat = () => { try { return readFileSync(`${requestFile}.chat`, 'utf8').trim(); } catch { return named(runArgs); } };
   process.on('SIGINT', () => {}); // Ctrl+C belongs to the AI
   let child = null;
   let closing = false; // the tab was closed or we were told to quit: stop the AI cleanly and do not reopen it
@@ -170,6 +181,7 @@ export async function supervise(word, args = [], first = null, chosen = null) {
   const ours = process.env.LIMITRELAY_OWN === '1'; // its terminal window was opened for this chat alone
   delete process.env.LIMITRELAY_OWN;
   let phone = args.some((a) => /^--(remote-control|rc)(=|$)/.test(a)); // in the AI's own phone app; stays so through every change
+  let carried = /Read (.+?\.md) first/.exec(first ?? '')?.[1] ?? null; // the briefing this chat began with, until it is certain that the AI has it on record
   let say = first; // the message this run starts with
   let runArgs = first ? [...args, ...TOOLS[tool].prompt(first)] : args;
   let account = tool && swap.how(tool) ? (chosen ?? swap.now(tool)) : 'main';
@@ -187,7 +199,8 @@ export async function supervise(word, args = [], first = null, chosen = null) {
     if (tool && swap.names(tool).length > 1 && process.stdout.isTTY) console.log(`LimitRelay: ${TOOLS[tool].name} · account "${swap.label(tool, account)}"${accounts.TOOLS[tool] && accounts.pinned(tool) === account ? ' (tied to this project)' : ''}`);
     // `goesOn`: an earlier chat was opened again, so what is on record belongs to this window from the start
     const goesOn = runArgs.some((a) => /^(--resume(=.*)?|--continue|--session|-c|-r|-s|resume)$/.test(a));
-    swap.here({ tool, account, cwd: process.cwd(), request: requestFile, at: started, goesOn, ours, where, ends: true }); // `ends`: it knows how to close and reopen when asked
+    const me = { tool, account, cwd: process.cwd(), request: requestFile, at: started, goesOn, ours, where, ends: true };
+    swap.here(me); // `ends`: it knows how to close and reopen when asked
     child = launch(exe, [...own.args, ...(phone || config().phoneApps ? withPhone(tool, runArgs) : runArgs)], tool, env, requestFile);
     let asked = null;
     let checking = false;
@@ -207,6 +220,7 @@ export async function supervise(word, args = [], first = null, chosen = null) {
       if (r.action === 'add') return swap.add(tool); // in a window of its own; the AI keeps running
       if (r.action === 'switch' && r.account && (r.account === account || !swap.names(tool).includes(r.account))) return;
       asked = r;
+      if (['relay', 'switch'].includes(r.action)) swap.here({ ...me, moving: r.action === 'relay' ? r.target ?? 'next' : tool }); // so that nobody asks twice
       stop();
     }, 500);
     const auto = setInterval(async () => {
@@ -249,7 +263,7 @@ export async function supervise(word, args = [], first = null, chosen = null) {
     if (tool === 'claude' && !phone) phone = Boolean((await transcript(tool, process.cwd(), started, account, chat()))?.phone);
     if (asked.action === 'reopen') {
       const t = await transcript(tool, process.cwd(), started, account, chat());
-      runArgs = t && (goesOn || t.mtime >= started) ? (TOOLS[tool].resume?.(t.id) ?? []) : goesOn ? (TOOLS[tool].resume?.() ?? []) : [];
+      runArgs = t && (goesOn || t.mtime >= started) ? (TOOLS[tool].resume?.(t.id) ?? []) : goesOn ? (TOOLS[tool].resume?.() ?? []) : carried ? (await briefed(tool, carried, 'another AI'))[1] : [];
       continue;
     }
     if (asked.action === 'switch' && swap.how(tool) === 'signin') {
@@ -264,12 +278,12 @@ export async function supervise(word, args = [], first = null, chosen = null) {
       const name = asked.account ?? swap.others([], tool, account)[0]?.name;
       if (!name) { console.log(`LimitRelay: no other ${TOOLS[tool].name} account yet. Add one: limitrelay switch add ${tool}`); runArgs = TOOLS[tool].resume?.() ?? []; continue; }
       const t = await transcript(tool, process.cwd(), started, account);
-      const file = t && t.mtime >= started ? await writeHandoff(tool, tool, process.cwd(), { why: 'you changed account', since: started, account }) : null;
+      const file = carried || (t && t.mtime >= started) ? await writeHandoff(tool, tool, process.cwd(), { why: 'you changed account', since: started, account, carried: goesOn ? null : carried }) : null;
       swap.use(tool, name);
       console.log(`\nLimitRelay: ${TOOLS[tool].name} account ${swap.label(tool, account)} → ${swap.label(tool, name)}${file ? `\nHandoff: ${file}` : ''}`);
       account = name;
-      say = file ? prompt(file, `my other ${TOOLS[tool].name} account`) : null;
-      runArgs = file ? [...TOOLS[tool].prompt(say), ...(READS[tool] ? [READS[tool], path.dirname(file)] : [])] : [];
+      carried = file;
+      [say, runArgs] = file ? await briefed(tool, file, `my other ${TOOLS[tool].name} account`) : [null, []];
       continue;
     }
     if (asked.action === 'switch') {
@@ -280,24 +294,26 @@ export async function supervise(word, args = [], first = null, chosen = null) {
       accounts.use(tool, name);
       const said = `We are now on the "${name}" account. Same conversation: continue exactly where you stopped.`;
       // carry on only if something was said during this run; otherwise there is nothing to resume
-      runArgs = t && t.mtime >= started ? [...TOOLS[tool].resume(t.id), said] : [];
+      runArgs = t && t.mtime >= started ? [...TOOLS[tool].resume(t.id), said] : carried ? (await briefed(tool, carried, 'another AI'))[1] : [];
       console.log(`\nLimitRelay: ${tool} account ${account} → ${name}`);
       account = name;
       continue;
     }
 
+    const known = asked.target && which(TOOLS[asked.target]?.exe) ? asked.target : null;
+    console.log(`\nLimitRelay: moving your work${known ? ` to ${TOOLS[known].name}` : ''}, in this same window. A few seconds…`);
+    const write = (target) => writeHandoff(tool, target, process.cwd(), { note: asked.note, why: asked.why, since: started, account, chat: chat(), carried: goesOn ? null : carried });
+    const early = known && write(known); // written while the limits are read
+    early?.catch(() => {});
     const rows = await readAll(undefined, 60);
-    let to = asked.target ?? next(rows, tool);
-    if (!to || !which(TOOLS[to]?.exe)) to = await waitForRoom(tool);
+    const to = known ?? ((n) => (n && which(TOOLS[n]?.exe) ? n : null))(next(rows, tool)) ?? await waitForRoom(tool);
     const from = TOOLS[tool].name;
-    const file = await writeHandoff(tool, to, process.cwd(), { note: asked.note, why: asked.why, since: started, account, chat: chat() });
+    const file = await (early || write(to));
     console.log(`\nLimitRelay: ${TOOLS[tool].name} → ${TOOLS[to].name}\nHandoff: ${file}\n`);
     tool = to;
     exe = which(TOOLS[tool].exe);
-    account = !accounts.TOOLS[tool] ? swap.selected(tool) : hasRoom(rows, tool, accounts.chosen(tool)) ? accounts.chosen(tool) : (spare(rows, tool, null) ?? accounts.chosen(tool));
-    say = prompt(file, from);
-    runArgs = TOOLS[tool].prompt(say);
-    // the briefing is outside the project: let the next AI read it without stopping to ask
-    if (READS[tool]) runArgs = [...runArgs, READS[tool], path.dirname(file)];
+    account = asked.account && swap.names(tool).includes(asked.account) ? asked.account : !accounts.TOOLS[tool] ? swap.selected(tool) : hasRoom(rows, tool, accounts.chosen(tool)) ? accounts.chosen(tool) : (spare(rows, tool, null) ?? accounts.chosen(tool));
+    carried = file;
+    [say, runArgs] = await briefed(tool, file, from);
   }
 }

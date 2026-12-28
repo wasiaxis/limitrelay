@@ -20,8 +20,8 @@ import { problems } from './status.js';
 import { config, current, home, now, readJson, start as runTool, stateDir, SUPPORT, which, writeJson, credit, BRAND, openUrl } from './core.js';
 import { halted, meter, name, until, when, worked } from './render.js';
 import { installed, preferred, TOOLS } from './run.js';
-import { AMOUNT, command as useKey, shop, supporter } from './features.js';
-import { missing as noFile, where, withPcs } from './plus.js';
+import { AMOUNT, command as useKey, PAY, payText, receipt, shop, supporter } from './features.js';
+import { bring, fileName, missing as noFile, where, withPcs } from './plus.js';
 import { available, nudge, standing, VERSION } from './updates.js';
 
 // Homebrew keeps each version in a folder of its own and deletes the old one: go through the folder that stays
@@ -35,30 +35,64 @@ const pcs = () => (supporter() && withPcs() ? (readJson(path.join(stateDir(), 'r
 
 /** What supporters get, for the widgets: locked ones are asked for, open ones are used. */
 const forSupporters = () => {
-  const s = supporter(), here = Boolean(where());
-  return { on: Boolean(s), sub: s ? `Thank you, ${s.name}!` : 'Phone app, other PCs · from $5 a month', items: shop().map((o) => ({ id: o.id, title: o.title, does: o.brief, locked: o.locked || !here || Boolean(noFile(o.id)) })) };
+  const s = supporter();
+  // the app file is put in as soon as it is there; macOS would ask about the folder, so there it waits for a click
+  if (s && !where() && process.platform !== 'darwin') bring();
+  const here = Boolean(where()), left = Boolean(s) && !here;
+  return { on: Boolean(s) && here, left, title: left ? 'One step left: the app file' : 'Phone app and your other PCs', sub: left ? 'Your key is in. Click here to finish' : s ? `Thank you, ${s.name}!` : 'For supporters · put your key in here', items: shop().map((o) => ({ id: o.id, title: o.title, does: o.brief, locked: o.locked || !here || Boolean(noFile(o.id)) })) };
 };
+/** How to pay: a click on a line copies it, and the last two send us the receipt. */
+export async function howToPay(want, ui = dialogs, go = openUrl) {
+  const lines = PAY.flatMap((p) => p.details), paid = receipt(want);
+  let at = 0, said = 'Click a line to copy it.';
+  for (;;) {
+    at = await ui.pick(`How to pay\n${AMOUNT[0].toUpperCase()}${AMOUNT.slice(1)}. ${PAY.map((p) => p.name).join(' or ')}.\n\n${said}`,
+      [...lines.map(([k, v]) => `${k}:  ${v}`), 'Copy all of it', 'I have paid: send the receipt on WhatsApp', 'I have paid: send the receipt by email'],
+      { icons: [...lines.map(() => 'doc.on.doc'), 'doc.on.doc', 'message', 'envelope'], at });
+    if (at === null) return false;
+    const n = at - lines.length;
+    if (n > 0) return void go(n === 1 ? paid.ask : paid.mail);
+    const [k, v] = n ? lines[at] : ['Everything', payText()];
+    said = (await ui.copy(v)) ? `✓ ${k} copied` : `It could not be copied here. ${k}: ${v}`;
+  }
+}
 /** A locked feature was clicked: what it is, how to ask for it, and where a key goes in. */
 export async function unlock(id, ui = dialogs, go = openUrl, straight = null) {
   const all = shop(), one = all.find((o) => o.id === id);
+  if (id === 'pay') return howToPay('', ui, go);
   if (id === 'key') return unlock('phone', ui, go, 3);
   if (!one) {
     const at = await ui.pick('For supporters\nChoose one to see what it does.', all.map((o) => `${o.locked ? '🔒' : '✓'}  ${o.title}`));
     return at === null ? false : unlock(all[at].id, ui, go);
   }
-  const file = Boolean(noFile(id)); // the key is in; the app file for this version is not
-  if (!one.locked && !file) return void (await ui.tell(`✓ ${one.title}\n${one.does}\n\nThis is open for you. Thank you for your support!`));
-  const at = straight ?? await ui.pick(`🔒 ${one.title}\n${one.does}\n\n${file ? 'Your key is in. Ask us for the app file of this version, then choose it here.' : `This is for people who support LimitRelay: ${AMOUNT}. Send us a message: we tell you how to pay, then send your key.`}`,
-    ['Ask on WhatsApp', 'Ask by email', 'How to support', file ? 'I have the app file…' : 'I have a key…'], { icons: ['message', 'envelope', 'heart', file ? 'folder' : 'key'] });
-  if (at === 0) return void go(one.ask);
-  if (at === 1) return void go(one.mail);
-  if (at === 2) return void go(SUPPORT.supporters);
+  if (noFile(id)) bring();
+  if (!one.locked && !noFile(id)) return ready(ui);
+  if (noFile(id)) { // the key is in; the app file for this version is not
+    const n = await ui.pick(`✓ Your key is in\nOne step left: the app file. It is called ${fileName()} and comes with your key.\n\nSave it in Downloads or on the Desktop and it is found by itself, or choose it here.`,
+      ['Choose the app file…', 'Look again', 'Ask for it on WhatsApp', 'Ask for it by email'], { icons: ['folder', 'arrow.clockwise', 'message', 'envelope'] });
+    if (n === null) return false;
+    if (n > 1) return void go(n === 2 ? one.ask : one.mail);
+    if (n === 1) return unlock(id, ui, go);
+    const given = await ui.file('The LimitRelay app file we sent you');
+    if (given) { try { await useKey(given); } catch (e) { await ui.tell(e.message.replace('limitrelay supporter', 'lmr supporter')); } }
+    return unlock(id, ui, go);
+  }
+  const at = straight ?? await ui.pick(`🔒 ${one.title}\n${one.does}\n\nThis is for people who support LimitRelay: ${AMOUNT}. Pay, send us the receipt, and we send your key.`,
+    ['How to pay', 'Ask on WhatsApp', 'Ask by email', 'I have a key…'], { icons: ['creditcard', 'message', 'envelope', 'key'] });
+  if (at === 0) return howToPay(one.title, ui, go);
+  if (at === 1) return void go(one.ask);
+  if (at === 2) return void go(one.mail);
   if (at !== 3) return false;
-  const given = file ? await ui.file('The LimitRelay app file we sent you') : await ui.ask('Your supporter key\nCopy the whole of it; it begins with LR-');
+  const given = await ui.ask('Your supporter key\nCopy the whole of it; it begins with LR-');
   if (!given) return false;
   try { await useKey(given); } catch (e) { await ui.tell(e.message.replace('limitrelay supporter', 'lmr supporter')); return false; }
-  if (noFile(id)) return unlock(id, ui, go); // the file comes next
-  await ui.tell('✓ Everything for supporters is open now.\nThank you for your support!\n\nOpen the widget again to see it.');
+  return unlock(id, ui, go); // the file comes next, or what can be done now
+}
+/** Everything is open: what people came for is one click away. */
+async function ready(ui) {
+  const n = await ui.pick(`✓ Everything is open\nThank you for your support${supporter()?.name ? `, ${supporter().name}` : ''}! What would you like to do?`,
+    ['Connect my phone', 'Let another PC use this one', 'Use another PC from here'], { icons: ['iphone', 'terminal', 'desktopcomputer'] });
+  if (n !== null) await ui.terminal(cli, [['remote'], ['pc', 'share'], ['pc']][n], home());
   return true;
 }
 
@@ -126,6 +160,17 @@ export async function moveWork(ui = dialogs) {
   if (!here.length) return ui.tell('No AI tool was found to move your work to.');
   const at = await ui.pick('Move your work to another AI\n\nIt starts by reading your last chat in the project you choose next.', here.map((t) => TOOLS[t].name));
   if (at === null) return false;
+  // a chat that is open moves where it is, in its own window
+  const open = swap.open().filter((w) => w.tool && TOOLS[w.tool] && w.tool !== here[at] && w.request && !w.moving).sort((a, b) => (b.at ?? 0) - (a.at ?? 0)).slice(0, 8);
+  if (open.length) {
+    const one = await ui.pick(`Which chat should go on in ${TOOLS[here[at]].name}?\n\nIt stays in its own window, with the whole conversation.`, [...open.map((w) => `${TOOLS[w.tool].name}:  ${path.basename(w.cwd)}`), 'Another project…']);
+    if (one === null) return false;
+    if (open[one]) {
+      writeJson(open[one].request, { action: 'relay', target: here[at], why: 'you asked' });
+      if (open[one].where) await (await import('./attention.js')).show(open[one]).catch(() => {});
+      return true;
+    }
+  }
   const dir = await ui.folder(`Which project should ${TOOLS[here[at]].name} carry on with?`);
   if (!dir) return false;
   await ui.terminal(cli, ['relay', here[at]], dir);

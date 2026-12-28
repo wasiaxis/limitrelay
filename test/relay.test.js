@@ -76,6 +76,64 @@ test('switching account reopens the same conversation with only the login separa
   assert.match(cli(['use', 'codex', 'main']), /codex → main/);
 });
 
+test('/lmr switch codex work, typed in OpenCode, moves that chat to that account in the same window', { skip }, () => {
+  const { dir, env, run } = sandbox(['opencode', 'codex']);
+  env.PATH += ':/usr/bin:/bin';
+  mkdirSync(path.join(dir, '.codex')); writeFileSync(path.join(dir, '.codex', 'auth.json'), '{}');
+  mkdirSync(path.join(dir, '.limitrelay'));
+  writeFileSync(path.join(dir, '.limitrelay', 'accounts.json'), JSON.stringify({ codex: { list: ['work'] } }));
+  const r = run([['READY-opencode', '/lmr switch codex work\r'], ['READY-codex', 'q']], ['opencode']);
+  assert.match(r.stdout, /in this same window/, r.stdout.slice(-2000));
+  assert.match(r.stdout, /I-AM codex .*home=.*codex-work args=\["I switched to you from OpenCode\. Read /);
+  assert.equal(r.status, 3);
+});
+
+test('an AI whose commands run outside its window still moves the chat that is open here', { skip }, async () => {
+  const { dir, cli } = sandbox(['opencode', 'qwen']);
+  const request = path.join(dir, 'request.json');
+  mkdirSync(path.join(dir, '.limitrelay', 'windows'), { recursive: true });
+  writeFileSync(path.join(dir, '.limitrelay', 'windows', `${process.pid}.json`), JSON.stringify({ tool: 'opencode', cwd: dir, request, pid: process.pid }));
+  assert.match(cli(['relay', 'qwen']), /Moving to Qwen Code, in the same window/);
+  assert.equal(JSON.parse(readFileSync(request, 'utf8')).target, 'qwen');
+});
+
+test('every AI can hand over to every other, one after another in the same window', { skip, timeout: 150000 }, () => {
+  const all = ['claude', 'codex', 'agy', 'opencode', 'copilot', 'cursor-agent', 'qwen', 'pi', 'deepseek'];
+  const { env, dir, run } = sandbox(all);
+  env.PATH += ':/usr/bin:/bin';
+  const steps = all.map((t, i) => [`READY-${t}`, i < all.length - 1 ? `/lmr relay ${all[i + 1]}\r` : 'q']);
+  const r = run(steps, ['claude']);
+  assert.equal(r.status, 3, r.stdout.slice(-2000));
+  for (const t of all.slice(1)) assert.match(r.stdout, new RegExp(`I-AM ${t} .*I switched to you from .*Read .*first`), t);
+  assert.equal(readdirSync(path.join(dir, '.limitrelay', 'handoffs')).filter((f) => f.endsWith('.md')).length, all.length - 1);
+});
+
+test('the whole conversation goes along through several AIs', async () => {
+  const { dir, env } = sandbox([]);
+  const cwd = path.join(dir, 'shop');
+  mkdirSync(cwd);
+  const script = `
+    import { writeHandoff, prompt } from ${JSON.stringify(new URL('../src/handoff.js', import.meta.url).href)};
+    import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'; import path from 'node:path';
+    import { slug } from ${JSON.stringify(new URL('../src/handoff.js', import.meta.url).href)};
+    const cwd = ${JSON.stringify(cwd)}, home = ${JSON.stringify(dir)};
+    const put = (f, l) => { mkdirSync(path.dirname(f), { recursive: true }); writeFileSync(f, l.map((x) => JSON.stringify(x)).join('\\n')); };
+    put(path.join(home, '.claude', 'projects', slug(cwd), 'one.jsonl'), [{ type: 'user', message: { content: 'build the blue checkout, token=abcdefgh12345' } }, { type: 'assistant', message: { content: [{ type: 'text', text: 'The cart is done.' }] } }]);
+    const a = await writeHandoff('claude', 'qwen', cwd);
+    const at = process.platform === 'win32' ? cwd.toLowerCase() : cwd;
+    put(path.join(home, '.qwen', 'projects', slug(at), 'chats', 'two.jsonl'), [{ type: 'user', message: { parts: [{ text: prompt(a, 'Claude') }] } }, { type: 'assistant', message: { parts: [{ text: 'The payment page is done.' }] } }]);
+    const b = await writeHandoff('qwen', 'deepseek', cwd, { carried: a });
+    // DeepSeek's chat cannot be read, and Pi is left before a word is said
+    const c = await writeHandoff('deepseek', 'pi', cwd, { carried: b });
+    const d = await writeHandoff('pi', 'codex', cwd, { carried: c, since: Date.now() / 1000 });
+    console.log(readFileSync(d, 'utf8'));`;
+  const file = path.join(dir, 'chain.mjs');
+  writeFileSync(file, script);
+  const out = execFileSync(process.execPath, ['--no-warnings', file], { env: { ...process.env, ...env, PATH: process.env.PATH, LIMITRELAY_HOME: path.join(dir, 'state'), CLAUDE_CONFIG_DIR: '', CODEX_HOME: '', QWEN_HOME: '' }, encoding: 'utf8' });
+  for (const words of [/build the blue checkout/, /The cart is done/, /it was claude; from here on it is qwen/, /The payment page is done/, /After the last reply above/]) assert.match(out, words);
+  assert.doesNotMatch(out, /abcdefgh12345|I switched to you/);
+});
+
 test('at the cap the work moves by itself', { skip }, () => {
   const { dir, env, cli, run } = sandbox(['codex', 'qwen']);
   // a codex whose limit is nearly used up
@@ -157,4 +215,16 @@ test('a name given to an only account shows in every view, and Antigravity has o
       title({ provider: 'antigravity', label: 'Gemini', called: 'Studio' })].join('|'));`;
   const out = execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, LIMITRELAY_HOME: path.join(dir, 'lr-names') }, encoding: 'utf8' });
   assert.equal(out.trim(), 'Studio|Studio|Codex office|Antigravity Gemini · Studio|Claude work|Antigravity Gemini');
+});
+
+test('on Windows a new terminal starts in the right folder, with every word as it was', { skip: process.platform !== 'win32', timeout: 90000 }, async () => {
+  const { terminal } = await import('../src/dialogs.js');
+  const dir = path.join(realpathSync(mkdtempSync(path.join(tmpdir(), 'lr-'))), "my project; it's");
+  mkdirSync(dir);
+  const out = path.join(dir, 'ran.json'), script = path.join(dir, 'say.mjs');
+  writeFileSync(script, `import { writeFileSync } from 'node:fs'; writeFileSync(${JSON.stringify(out)}, JSON.stringify([process.cwd(), process.env.LIMITRELAY_OWN, process.argv.slice(2)]));`);
+  assert.notEqual(await terminal(script, ['run', "it's; here"], dir, true), null);
+  let got = null;
+  for (let i = 0; i < 120 && !got; i++) { await new Promise((r) => setTimeout(r, 500)); try { got = JSON.parse(readFileSync(out, 'utf8')); } catch { /* not yet */ } }
+  assert.deepEqual(got && [realpathSync.native(got[0]), ...got.slice(1)], [realpathSync.native(dir), '1', ['run', "it's; here"]]);
 });

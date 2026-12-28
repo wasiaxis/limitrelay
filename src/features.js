@@ -2,7 +2,7 @@
 // work), or off (built, not offered yet). A supporter's key is checked here, on this computer; nothing is sent anywhere.
 import { createPublicKey, verify } from 'node:crypto';
 import path from 'node:path';
-import { openUrl, readJson, stateDir, SUPPORT, writeJson } from './core.js';
+import { BRAND, openUrl, readJson, stateDir, SUPPORT, writeJson } from './core.js';
 
 export const FEATURES = {
   phone: { for: 'supporters', name: 'The full phone app' },
@@ -12,6 +12,14 @@ export const FEATURES = {
 };
 /** What support costs; every card says it in these words. */
 export const AMOUNT = 'from $5 a month, and $10 if you can';
+/** Ways to pay, from brand.json: a new one is added there and shows up everywhere. */
+export const PAY = BRAND.pay;
+export const payText = () => PAY.map((p) => [p.name, ...p.details.map(([k, v]) => `${k}: ${v}`)].join('\n')).join('\n\n');
+/** "I have paid": a message to us with what we need to make the key, to be filled in and sent with the receipt. */
+export function receipt(title = '') {
+  const words = ['Hello! I have paid to support LimitRelay.', '', 'Name: ', 'Email: ', 'Company (if any): ', 'Amount paid: ', 'Date: ', ...(title ? [`I would like: ${title}`] : []), '', 'The picture of my receipt is attached.'].join('\n');
+  return { ask: `${SUPPORT.whatsapp}?text=${encodeURIComponent(words)}`, mail: `mailto:${SUPPORT.email}?subject=${encodeURIComponent('LimitRelay supporter: I have paid')}&body=${encodeURIComponent(words.replace(/\n/g, '\r\n'))}` };
+}
 /** What supporters get, in the words people see: in the widget, on the simple phone page and in `limitrelay supporter`. */
 export const OFFER = [
   { id: 'phone', brief: 'Whole chats, pictures, speech, web link', needs: 'phone', title: 'The full phone app', does: 'Whole conversations, pictures, speech, new chats in any folder, and a web link without Tailscale.' },
@@ -70,7 +78,9 @@ export async function command(key, id) {
     if (!s) throw new Error('This is not a LimitRelay supporter key. Copy the whole of it; it begins with LR-');
     if (s.until < Date.now() / 1000) throw new Error(`This key ended on ${day(s.until)}. Thank you for your support! A new one: limitrelay support`);
     writeJson(store(), { key: key.trim() }, 0o600);
+    const p = await import('./plus.js');
+    if (!p.where()) p.bring(); // the app file may be in Downloads already
   }
   const s = supporter(), extra = shop().flatMap((o) => [`  ${o.locked ? '🔒' : '✓ '} ${o.title}  (${o.id})`, `      ${o.does}`]);
-  return [s ? `Thank you, ${s.name}! Your support runs until ${day(s.until)}.` : 'No supporter key here. LimitRelay works without one.', ...(extra.length ? ['', `For supporters: ${AMOUNT}`, ...extra] : ['', 'Every feature is open to everyone now.']), ...(s ? [(await import('./plus.js')).missing()].filter(Boolean).flatMap((t) => ['', t]) : ['', 'Ask us for any of them:  limitrelay supporter ask', 'How to support:          limitrelay support', 'Have a key?              limitrelay supporter <key>'])].join('\n');
+  return [s ? `Thank you, ${s.name}! Your support runs until ${day(s.until)}.` : 'No supporter key here. LimitRelay works without one.', ...(extra.length ? ['', `For supporters: ${AMOUNT}`, ...extra] : ['', 'Every feature is open to everyone now.']), ...(s ? [(await import('./plus.js')).missing()].filter(Boolean).flatMap((t) => ['', t]) : ['', 'Ask us for any of them:  limitrelay supporter ask', 'How to pay:              limitrelay supporter pay', 'Have a key?              limitrelay supporter <key>'])].join('\n');
 }

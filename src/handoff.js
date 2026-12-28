@@ -1,7 +1,7 @@
 // Writes what the next AI needs: the recent conversation from the tool's own session file, and the state of the folder.
 // Nothing is committed, pushed or uploaded; the file stays on this computer.
 import { used } from './counts.js';
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { save as checkpoint } from './checkpoint.js';
@@ -227,13 +227,15 @@ const readers = {
     });
     return { id: null, mtime: hit[1], turns };
   },
-  async opencode(cwd, since, account) {
+  async opencode(cwd, since, account, chat) {
     const db = path.join(account && account !== 'main' ? profileFolder('opencode', account) : process.env.XDG_DATA_HOME || path.join(home(), '.local', 'share'), 'opencode', 'opencode.db');
     const sqlite = existsSync(db) ? await import('node:sqlite').catch(() => null) : null; // needs Node 22.5+
     if (!sqlite) return null;
     const c = new sqlite.DatabaseSync(db, { readOnly: true });
     try {
-      const s = c.prepare('select id, time_updated from session_v2 where directory = ? order by time_updated desc limit 1').get(cwd);
+      // the chat this window was opened with, when it was used since; else the newest one that is not a helper's
+      const cols = c.prepare('pragma table_info(session_v2)').all().map((x) => x.name);
+      const s = c.prepare(`select id, time_updated from session_v2 where directory = ?${cols.includes('parent_id') ? ' and parent_id is null' : ''} order by (id = ? and time_updated >= ?) desc, time_updated desc limit 1`).get(cwd, chat ?? '', (since ?? 0) * 1000);
       if (!s) return null;
       // newer versions keep what a reply is made of in a table of its own
       const parts = new Map();
@@ -278,9 +280,9 @@ export const redact = (t) => t
   .replace(/\b(sk|rk|pk)-[A-Za-z0-9_-]{16,}|\bgh[pousr]_[A-Za-z0-9]{20,}|\bgithub_pat_[A-Za-z0-9_]{20,}|\bAKIA[0-9A-Z]{16}|\bAIza[0-9A-Za-z_-]{30,}|\bxox[abprs]-[A-Za-z0-9-]{10,}|\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]+/g, '[secret removed]')
   .replace(/\b((?:api[_-]?key|token|secret|password|passwd)["']?\s*[:=]\s*)["']?[^\s"']{8,}/gi, '$1[secret removed]');
 
-const git = (cwd, args) => {
-  try { return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 15000 }).trim(); } catch { return ''; }
-};
+// what git says is good to have, but nobody should wait long for it: in a very large folder it is left out
+const git = (cwd, args) => new Promise((resolve) => { execFile('git', args, { cwd, encoding: 'utf8', timeout: 6000, maxBuffer: 1 << 26, windowsHide: true, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } }, (error, out) => resolve(error ? '' : out.trim())); });
+const SAVE_WITHIN = 10000;
 
 const ROOM = 24000; // characters of conversation in the briefing: every AI can read that much in one go
 const RULES = ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md', 'QWEN.md', '.github/copilot-instructions.md', '.cursorrules'];
@@ -295,19 +297,42 @@ function story(log) {
     const [who, text, more] = log[at - 1];
     if (who === 'summary') break; // everything before it is in the summary
     const late = log.length - at < 12;
-    const line = who === 'tool'
+    const line = who === 'moved' ? `_${text}_` : who === 'tool'
       ? `- *did* ${quote(text)}${more.out && (more.bad || late) ? `\n  ${more.bad ? 'failed' : 'result'}: ${quote(ends(more.out, late ? 1200 : 400))}` : ''}`
       : `**${who === 'user' ? 'User' : 'AI'}:** ${quote(ends(text, who === 'user' ? 4000 : late ? 4000 : 1200))}`;
     room -= line.length;
     lines.unshift(line);
   }
-  return { lines, left: log.slice(0, at).filter(([who]) => who !== 'summary').length };
+  return { lines, left: log.slice(0, at).filter(([who]) => who !== 'summary' && who !== 'moved').length };
 }
 
-export async function writeHandoff(from, to, cwd, { note, why = 'you asked', since, account, chat } = {}) {
+// the first message after a move, and what was kept of the chat before it, so that a chat moved many times stays whole
+const HANDED = /^I switched to you from .+?\. Read (.+?\.md) first, then continue my work/;
+const ROLES = ['user', 'assistant', 'summary', 'tool', 'moved'];
+function before(file) {
+  if (path.dirname(path.resolve(file)) !== path.join(stateDir(), 'handoffs')) return null;
+  const old = readJson(file.replace(/\.md$/, '.log.json'), null);
+  return Array.isArray(old) ? old.filter((e) => Array.isArray(e) && ROLES.includes(e[0]) && typeof e[1] === 'string').map(([who, text, more]) => [who, text, more ?? {}]) : null;
+}
+/** `log` with the chat of the AIs before this one in front. `carried`: the handoff this AI was started with. */
+function joined(log, carried) {
+  let found = false;
+  const all = log.flatMap((e) => {
+    if (e[0] === 'tool' && /limitrelay[/\\]+handoffs[/\\]/.test(e[1])) return []; // only reading the briefing
+    const old = e[0] === 'user' && before(HANDED.exec(e[1])?.[1] ?? '');
+    if (!old) return [e];
+    found = true;
+    return old;
+  });
+  const whole = found || !carried ? all : [...(before(carried) ?? []), ...all];
+  return whole.length > 6000 ? [whole.find(([who]) => who === 'user') ?? whole[0], ...whole.slice(-6000)] : whole;
+}
+
+export async function writeHandoff(from, to, cwd, { note, why = 'you asked', since, account, chat, carried } = {}) {
   used('relay');
-  const t = await transcript(from, cwd, since, account, chat);
-  const log = t?.log ?? [];
+  let t = await transcript(from, cwd, since, account, chat);
+  if (carried && t && since && t.mtime < since) t = { log: [] }; // moved on before a word was said: that is an older chat
+  const log = joined(t?.log ?? [], carried);
   const dir = path.join(stateDir(), 'handoffs');
   const file = path.join(dir, `${new Date().toISOString().replace(/[:.]/g, '-')}-${from}-to-${to}.md`);
   const whole = file.replace(/\.md$/, '.full.txt');
@@ -335,19 +360,23 @@ export async function writeHandoff(from, to, cwd, { note, why = 'you asked', sin
     body.push(...lines, '');
   }
   if (!t) body.push(`(${from}'s conversation could not be read; go by the folder state below and ask the user what was in progress.)`, '');
-  for (const [title, args] of [['Uncommitted changes', ['status', '--short']], ['Size of the changes', ['diff', '--stat', 'HEAD']], ['Recent commits', ['log', '-6', '--oneline']]]) {
-    const out = git(cwd, args);
+  for (const [title, asked_] of [['Uncommitted changes', git(cwd, ['status', '--short'])], ['Size of the changes', git(cwd, ['diff', '--stat', '--no-renames', 'HEAD'])], ['Recent commits', git(cwd, ['log', '-6', '--oneline'])]]) {
+    const out = await asked_;
     if (out) body.push(`## ${title}`, '```', cut(out, 3000), '```', '');
   }
-  const last = log.at(-1);
+  const last = log.filter(([who]) => who !== 'moved').at(-1);
   if (last) body.push('## Where it stopped', last[0] === 'user' ? `The user's last message has not been answered yet: do it now.\n> ${quote(ends(last[1], 3000))}` : last[0] === 'tool' ? `In the middle of the work, after this step: ${quote(last[1])}\nLook at its result, then go on with what the user asked last:\n> ${quote(ends(asked.at(-1) ?? '', 3000))}` : 'After the last reply above. If it leaves work to do, do it; if everything is done, say so in a line and wait for the user.', '');
-  const saved = config().checkpoint ? checkpoint(cwd, `before moving from ${from} to ${to}`) : null;
+  const saved = config().checkpoint ? checkpoint(cwd, `before moving from ${from} to ${to}`, SAVE_WITHIN) : null;
   if (saved) body.push(`The files were saved before this move. To put them back: \`limitrelay checkpoint restore ${saved}\``, '');
 
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   if (log.length) writeFileSync(whole, redact(log.map(([who, text, more]) => `=== ${who === 'tool' ? 'step' : who} ===\n${text}${more?.out ? `\n--- ${more.bad ? 'failed' : 'result'} ---\n${ends(more.out, 6000)}` : ''}\n`).join('\n')), { mode: 0o600 });
+  if (log.length) {
+    const kept = [...log, ['moved', `Up to here it was ${from}; from here on it is ${to}.`]].map(([who, text, more]) => [who, redact(text), ...(more ? [{ ...more, ...(more.out ? { out: redact(ends(more.out, 6000)) } : {}) }] : [])]);
+    writeFileSync(file.replace(/\.md$/, '.log.json'), JSON.stringify(kept), { mode: 0o600 });
+  }
   writeFileSync(file, redact(body.join('\n')) + '\n', { mode: 0o600 });
-  for (const old of readdirSync(dir).filter((f) => f.endsWith('.md')).sort().slice(0, -20)) for (const f of [old, old.replace(/\.md$/, '.full.txt')]) rmSync(path.join(dir, f), { force: true });
+  for (const old of readdirSync(dir).filter((f) => f.endsWith('.md')).sort().slice(0, -20)) for (const f of [old, old.replace(/\.md$/, '.full.txt'), old.replace(/\.md$/, '.log.json')]) rmSync(path.join(dir, f), { force: true });
   return file;
 }
 

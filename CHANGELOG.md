@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.17.3
+
+- **How to pay, with a copy button on every line.** In the widget under For supporters, on the phone page, on the sponsor page, and with `lmr supporter pay`.
+- **I have paid:** one press opens a WhatsApp message or an email to us that is ready to fill in: name, email, company, amount and the receipt.
+- **Moving to another AI is as easy as changing account.** From any AI to any other, in the same tab, within a few seconds. `/lmr switch claude work` typed in OpenCode or any other chat moves that chat to that account, and **Move work to another AI** in the widget moves an open chat where it is.
+- **The whole conversation goes along, however often you move.** From Claude to Codex to Qwen: the last one still knows what you asked the first. An older chat is never handed over by mistake when you move on before saying anything.
+- **New chats open in a tab** of the terminal that is open already: Terminal and iTerm2 on Mac, Windows Terminal, and GNOME Terminal, Xfce, Ptyxis and Konsole (with its single-process setting on) on Linux. A window opens only when there is none. Terminal on Mac needs the Accessibility permission for this.
+- **The update window closes by itself** once the update is in, and stays open only when something went wrong.
+- Fixed: a move could take a minute in a large project. The safety copy of your files now takes about a second; new files over 20 MB are left out of it.
+- **Your supporter key in one step.** The widget's first page has a line for it, and so has the right-click menu on Windows. LimitRelay finds the app file in Downloads or on the Desktop by itself, says so when it is the one thing left, and then offers what to do next: connect your phone or another PC.
+- **The web link sets itself up.** Cloudflare's program, which it needs, is fetched and checked by itself the first time, on every system and without an administrator.
+- Fixed on Windows: a page of the widget jumped back to the top while you were scrolling it.
+
 ## 0.17.2
 
 - **See what supporters get.** The widget, the phone page and `lmr supporter` show each feature with a lock. Choose one to read what it does and ask us for it; a key goes in there too. Support starts at $5 a month.

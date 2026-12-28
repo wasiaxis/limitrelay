@@ -39,6 +39,13 @@ test('a checkpoint puts files back without touching the branch or staging', asyn
   assert.equal(readFileSync(path.join(dir, 'a.txt'), 'utf8'), 'two\n');
   assert.equal(list(dir).length, 2);
   assert.throws(() => restore(dir, 'nope'));
+  // a large new file, such as a video, is not copied; and it gives up when it takes too long
+  writeFileSync(path.join(dir, 'film.mov'), Buffer.alloc(21e6));
+  writeFileSync(path.join(dir, 'ünï سلام.txt'), 'x');
+  const kept = git('-c', 'core.quotePath=false', 'ls-tree', '-r', '--name-only', `refs/limitrelay/${save(dir, 'big')}`);
+  assert.ok(!kept.includes('film.mov') && kept.includes('ünï سلام.txt') && kept.includes('new.txt'));
+  assert.equal(save(dir, 'late', 0), null);
+  assert.ok(git('status', '--porcelain').includes('film.mov'), 'nothing was staged');
 });
 
 test('the queue keeps tasks and refuses what would be read as a flag', async () => {
@@ -462,6 +469,14 @@ test('usage is counted per project, cost kept per chat, and a switch is offered 
   const ui = { pick: async () => 0, folder: async () => '/work/app', terminal: async (_, words) => chosen.push(words[0]), tell: async () => null };
   await moveWork(ui);
   assert.ok(chosen.every((w) => w === 'relay'));
+  // a chat that is open goes on where it is: no new window
+  const { here } = await import('../src/switch.js'), { readJson } = await import('../src/core.js');
+  const asked = path.join(temp(), 'request.json'), before = chosen.length;
+  here({ tool: 'opencode', cwd: '/work/app', request: asked, at: 1 });
+  try {
+    const moved = await moveWork(ui);
+    if (moved) { assert.equal(readJson(asked, {}).action, 'relay'); assert.equal(chosen.length, before); }
+  } finally { here(null); }
 });
 
 test('a new version is asked for again soon after a failure, and every hour otherwise', async () => {
@@ -661,6 +676,12 @@ test('the Windows panel keeps the chosen layout on a small screen, and stays on 
   assert.equal(out.length, layouts.length);
   for (const line of out) assert.ok(Number(/size=\d+x(\d+)/.exec(line)[1]) <= 520, line);
   assert.equal(new Set(out.map((line) => /drawn=.*/.exec(line)[0])).size, layouts.length, out.join('\n')); // each its own
+});
+
+test('a page of the Windows widget stays where it was scrolled when new figures are drawn', { skip: process.platform !== 'win32' }, () => {
+  const script = fileURLToPath(new URL('../src/taskbar.ps1', import.meta.url));
+  const out = execFileSync('powershell', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', script, '-Node', process.execPath, '-Cli', bin, '-Once', '-Roll', '-Show', 'settings', '-Tall', '260'], { encoding: 'utf8', timeout: 90000 });
+  assert.match(out, /rolled=60/);
 });
 
 test('the Windows taskbar widget keeps its side and never covers an icon', { skip: process.platform !== 'win32' }, () => {
