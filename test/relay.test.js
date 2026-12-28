@@ -226,5 +226,5 @@ test('on Windows a new terminal starts in the right folder, with every word as i
   assert.notEqual(await terminal(script, ['run', "it's; here"], dir, true), null);
   let got = null;
   for (let i = 0; i < 120 && !got; i++) { await new Promise((r) => setTimeout(r, 500)); try { got = JSON.parse(readFileSync(out, 'utf8')); } catch { /* not yet */ } }
-  assert.deepEqual(got, [dir, '1', ['run', "it's; here"]]);
+  assert.deepEqual(got && [realpathSync.native(got[0]), ...got.slice(1)], [realpathSync.native(dir), '1', ['run', "it's; here"]]);
 });

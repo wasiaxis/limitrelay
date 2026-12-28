@@ -10,6 +10,7 @@
 - **The update window closes by itself** once the update is in, and stays open only when something went wrong.
 - Fixed: a move could take a minute in a large project. The safety copy of your files now takes about a second; new files over 20 MB are left out of it.
 - **Your supporter key in one step.** The widget's first page has a line for it, and so has the right-click menu on Windows. LimitRelay finds the app file in Downloads or on the Desktop by itself, says so when it is the one thing left, and then offers what to do next: connect your phone or another PC.
+- **The web link sets itself up.** Cloudflare's program, which it needs, is fetched and checked by itself the first time, on every system and without an administrator.
 - Fixed on Windows: a page of the widget jumped back to the top while you were scrolling it.
 
 ## 0.17.2

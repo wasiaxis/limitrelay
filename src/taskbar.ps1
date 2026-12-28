@@ -1184,6 +1184,7 @@ function New-Main($tallest, $tight, $cap) {
 # the wheel moves it; a thin line at the side says that there is more
 function New-Scroller($inside, $high) {
   $total = Get-Height $inside
+  if ($total -le $high) { return $inside } # all of it fits, or there is nothing yet
   $scroll = New-Object Windows.Controls.ScrollViewer
   $scroll.VerticalScrollBarVisibility = 'Hidden'; $scroll.Focusable = $false
   $scroll.Height = $high; $scroll.Content = $inside

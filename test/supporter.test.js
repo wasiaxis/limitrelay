@@ -96,7 +96,7 @@ test('what is for supporters is shown with a lock, and can be asked for', async 
 });
 
 test('the bank details are the same wherever they are shown', () => {
-  const page = readFileSync(new URL('../SPONSORS.md', import.meta.url), 'utf8');
+  const page = readFileSync(new URL('../SPONSORS.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   for (const way of features.PAY) for (const [k, v] of way.details) { assert.ok(page.includes(`**${k}**\n\n\`\`\`text\n${v}\n\`\`\``), k); assert.ok(features.payText().includes(`${k}: ${v}`)); }
   const get = (k) => features.PAY[0].details.find(([n]) => n === k)[1], iban = get('IBAN');
   assert.ok(iban.endsWith(get('Account number')));
