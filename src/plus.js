@@ -33,7 +33,10 @@ export async function plus() {
   return import(pathToFileURL(path.join(at, 'remote.js')).href);
 }
 /** Says what to do about a supporter who has the key but not the file for this version. */
-export const missing = () => (supporter() && !where() ? `You have a supporter key, but not the phone app for ${minor(VERSION)}. Ask us for the file, then: limitrelay supporter <file>` : '');
+export const missing = (id) => (!supporter() ? '' : !where() ? `You have a supporter key, but not the phone app for ${minor(VERSION)}. Ask us for the file, then: limitrelay supporter <file>`
+  : id === 'pc' && !withPcs() ? 'Your key is in, but the app file here is an older one, from before this feature. Ask us for the new file, then: limitrelay supporter <file>' : '');
+/** The app file here is new enough to use other computers. */
+export const withPcs = () => Boolean(where() && existsSync(path.join(where(), 'far.js')));
 
 /** Puts in the file a supporter got from us. Only what we signed is taken. `pub` is given only by the tests. */
 export function putIn(file, pub = PUBLIC) {

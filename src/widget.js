@@ -20,8 +20,8 @@ import { problems } from './status.js';
 import { config, current, home, now, readJson, start as runTool, stateDir, SUPPORT, which, writeJson, credit, BRAND, openUrl } from './core.js';
 import { halted, meter, name, until, when, worked } from './render.js';
 import { installed, preferred, TOOLS } from './run.js';
-import { supporter } from './features.js';
-import { where } from './plus.js';
+import { AMOUNT, command as useKey, shop, supporter } from './features.js';
+import { missing as noFile, where, withPcs } from './plus.js';
 import { available, nudge, standing, VERSION } from './updates.js';
 
 // Homebrew keeps each version in a folder of its own and deletes the old one: go through the folder that stays
@@ -31,7 +31,36 @@ const script = (file) => stable(fileURLToPath(new URL(`./${file}`, import.meta.u
 const TAGS = { five_hour: '5-hour', seven_day: 'weekly', month: 'monthly' };
 
 /** The computers that can be used from here, for supporters; null for everyone else. */
-const pcs = () => (supporter() && where() ? (readJson(path.join(stateDir(), 'remote.json'), {}).computers ?? []).map(({ id, name: n }) => ({ id, name: n })) : null);
+const pcs = () => (supporter() && withPcs() ? (readJson(path.join(stateDir(), 'remote.json'), {}).computers ?? []).map(({ id, name: n }) => ({ id, name: n })) : null);
+
+/** What supporters get, for the widgets: locked ones are asked for, open ones are used. */
+const forSupporters = () => {
+  const s = supporter(), here = Boolean(where());
+  return { on: Boolean(s), sub: s ? `Thank you, ${s.name}!` : 'Phone app, other PCs · from $5 a month', items: shop().map((o) => ({ id: o.id, title: o.title, does: o.brief, locked: o.locked || !here || Boolean(noFile(o.id)) })) };
+};
+/** A locked feature was clicked: what it is, how to ask for it, and where a key goes in. */
+export async function unlock(id, ui = dialogs, go = openUrl, straight = null) {
+  const all = shop(), one = all.find((o) => o.id === id);
+  if (id === 'key') return unlock('phone', ui, go, 3);
+  if (!one) {
+    const at = await ui.pick('For supporters\nChoose one to see what it does.', all.map((o) => `${o.locked ? '🔒' : '✓'}  ${o.title}`));
+    return at === null ? false : unlock(all[at].id, ui, go);
+  }
+  const file = Boolean(noFile(id)); // the key is in; the app file for this version is not
+  if (!one.locked && !file) return void (await ui.tell(`✓ ${one.title}\n${one.does}\n\nThis is open for you. Thank you for your support!`));
+  const at = straight ?? await ui.pick(`🔒 ${one.title}\n${one.does}\n\n${file ? 'Your key is in. Ask us for the app file of this version, then choose it here.' : `This is for people who support LimitRelay: ${AMOUNT}. Send us a message: we tell you how to pay, then send your key.`}`,
+    ['Ask on WhatsApp', 'Ask by email', 'How to support', file ? 'I have the app file…' : 'I have a key…'], { icons: ['message', 'envelope', 'heart', file ? 'folder' : 'key'] });
+  if (at === 0) return void go(one.ask);
+  if (at === 1) return void go(one.mail);
+  if (at === 2) return void go(SUPPORT.supporters);
+  if (at !== 3) return false;
+  const given = file ? await ui.file('The LimitRelay app file we sent you') : await ui.ask('Your supporter key\nCopy the whole of it; it begins with LR-');
+  if (!given) return false;
+  try { await useKey(given); } catch (e) { await ui.tell(e.message.replace('limitrelay supporter', 'lmr supporter')); return false; }
+  if (noFile(id)) return unlock(id, ui, go); // the file comes next
+  await ui.tell('✓ Everything for supporters is open now.\nThank you for your support!\n\nOpen the widget again to see it.');
+  return true;
+}
 
 /** The tools that can hold several logins, and which one each new window uses. */
 const accounts = () => Object.keys(logins.TOOLS).filter((t) => which(TOOLS[t].exe))
@@ -197,7 +226,7 @@ export function view(rows) {
   return { warn, crit, turn: turn(rows), focus: focus.status(), reminders: (remind.due(), remind.choices(rows).map((c) => ({ key: c.key, on: c.on, title: c.name, sub: `${c.used}% used · back ${when(c.resets, c.resets - now() > 86400)}` }))), tasks: tasks.load().slice(0, 12).map(({ id, text, done }) => ({ id, text, done: Boolean(done) })), switches: switches(rows), switcher: swap.groups(rows, mine.figures), move: offerMove(rows), offer: config().offer, resume: dialogs.available() ? paused(rows) : null, usage: usage.summary(undefined, undefined, (a) => logins.label('claude', a)), choices: CHOICES, accents: ACCENTS, look: { ...mine, rgb: rgbOf(mine.accent) }, cards: all.map(({ id, name: text }) => ({ id, name: text.replace('  ✓', ''), shown: !mine.hidden.includes(id) })), credit: credit(), accounts: accounts().map((a) => ({ ...a, usage: a.names.map((n) => usageOf(rows, a.tool, n, mine.figures)) })),
     profiles: profiles.installed().map((p) => ({ ...p, usage: p.names.map((n) => usageOf(rows, p.tool, n, mine.figures)) })),
     // Claude's window has a sign-in of its own that cannot be read: its account of the same name stands for it
-    desktop: desktop.installed().map((a) => ({ ...a, profiles: a.profiles.map((p) => ({ ...p, usage: { ...usageOf(rows, a.id, p.name, mine.figures), ...(a.id === 'claude' ? { from: 'As read from the terminal account of this name' } : {}) } })) })), missing: desktop.missing(), read: when(now()), pcs: pcs(), problems: problems(rows), update: available(), nudge: nudge(), current: VERSION, version: standing(), atLogin: isLogin(), best: TOOLS[pick(rows, installed(), preferred())]?.name ?? null, owner: BRAND.owner, links: { support: SUPPORT.sponsor, star: SUPPORT.repo, feedback: SUPPORT.feedback, site: SUPPORT.site, whatsapp: SUPPORT.whatsapp }, summary, left: barred?.left ?? null, level: barred?.level ?? 'ok', title: barred ? `${barred.name} ${barred.left}% ${mine.figures}` : 'no reading yet', bar: barred ? { provider: barred.provider, name: barred.name.replace('  ✓', ''), limits: barred.windows.map(({ short, left, level }) => ({ short, left, level })) } : null, items };
+    desktop: desktop.installed().map((a) => ({ ...a, profiles: a.profiles.map((p) => ({ ...p, usage: { ...usageOf(rows, a.id, p.name, mine.figures), ...(a.id === 'claude' ? { from: 'As read from the terminal account of this name' } : {}) } })) })), missing: desktop.missing(), read: when(now()), pcs: pcs(), supporters: forSupporters(), problems: problems(rows), update: available(), nudge: nudge(), current: VERSION, version: standing(), atLogin: isLogin(), best: TOOLS[pick(rows, installed(), preferred())]?.name ?? null, owner: BRAND.owner, links: { support: SUPPORT.sponsor, star: SUPPORT.repo, feedback: SUPPORT.feedback, site: SUPPORT.site, whatsapp: SUPPORT.whatsapp }, summary, left: barred?.left ?? null, level: barred?.level ?? 'ok', title: barred ? `${barred.name} ${barred.left}% ${mine.figures}` : 'no reading yet', bar: barred ? { provider: barred.provider, name: barred.name.replace('  ✓', ''), limits: barred.windows.map(({ short, left, level }) => ({ short, left, level })) } : null, items };
 }
 
 /** For SwiftBar, xbar and Argos, for those who already use one. */

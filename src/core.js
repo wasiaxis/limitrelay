@@ -66,7 +66,7 @@ const REPO = 'https://github.com/wasiaxis/limitrelay';
 // sponsor stays empty until WasiAxis has a real sponsorship page; it shows everywhere once set
 /** Name, contacts and footer: the maintainer changes them in this one file. */
 export const BRAND = JSON.parse(readFileSync(new URL('./brand.json', import.meta.url), 'utf8'));
-export const SUPPORT = { site: BRAND.site, repo: REPO, issues: `${REPO}/issues`, ideas: `${REPO}/issues/new?template=feature_request.md`, feedback: `${REPO}/issues/new?template=feedback.md&title=Feedback`, email: BRAND.email, whatsapp: BRAND.whatsapp, sponsor: `${REPO}/blob/main/SPONSORS.md` };
+export const SUPPORT = { site: BRAND.site, repo: REPO, issues: `${REPO}/issues`, ideas: `${REPO}/issues/new?template=feature_request.md`, feedback: `${REPO}/issues/new?template=feedback.md&title=Feedback`, email: BRAND.email, whatsapp: BRAND.whatsapp, sponsor: `${REPO}/blob/main/SPONSORS.md`, supporters: `${REPO}/blob/main/SPONSORS.md#for-supporters` };
 /** The line at the foot of the widget and its windows. Windows draws no flags, only their two letters. */
 export function credit() {
   const win = process.platform === 'win32';
@@ -75,7 +75,7 @@ export function credit() {
 }
 
 export function openUrl(url) {
-  const [cmd, args] = process.platform === 'darwin' ? ['open', [url]] : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]] : ['xdg-open', [url]];
+  const [cmd, args] = process.platform === 'darwin' ? ['open', [url]] : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url.replace(/&/g, '^&')]] : ['xdg-open', [url]];
   const child = spawn(cmd, args, { stdio: 'ignore', detached: true, windowsHide: true });
   child.on('error', () => {});
   child.unref();

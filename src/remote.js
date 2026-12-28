@@ -14,6 +14,7 @@ import { draw } from './qr.js';
 import { hasRoom, installed, TOOLS } from './run.js';
 import { doing, look } from './screens.js';
 import * as swap from './switch.js';
+import { shop } from './features.js';
 import { view } from './widget.js';
 
 const cli = fileURLToPath(new URL('../bin/limitrelay.js', import.meta.url));
@@ -57,7 +58,7 @@ function state(viewOnly) {
       return { id: w.pid, tool: w.tool, name: TOOLS[w.tool]?.name ?? w.tool ?? 'Terminal', account, folder: placeOf(w.cwd), state: doing(look(w.request), w.request, w.tool), full: Boolean(w.tool && !hasRoom(rows, w.tool, w.account)) };
     }),
     limits: v.items.map((i) => ({ provider: i.provider, name: i.name.replace('  ✓', ''), level: i.level, left: i.left, windows: i.windows.map((x) => ({ tag: x.tag, left: x.left, level: x.level, resets: x.resets, at: x.at })) })),
-    figures: v.look.figures,
+    figures: v.look.figures, supporters: shop(),
     start: installed().map((id) => ({ id, name: TOOLS[id].name })),
     folders: [...new Map([...windows().map((w) => w.cwd), ...(load().folders ?? [])].filter((f) => f && existsSync(f)).map((f) => [f, { id: hash(f).slice(0, 16), name: placeOf(f) }])).values()].slice(0, 12),
   };

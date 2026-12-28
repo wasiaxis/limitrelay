@@ -88,7 +88,7 @@ $RELOAD = [string][char]0x21BB
 
 # symbols from Windows' own font, by what they are for
 $ICON = @{ play = 0xE768; open = 0xE8A7; people = 0xE716; palette = 0xE790; gear = 0xE713; up = 0xE74A; warning = 0xE7BA; back = 0xE76B; more = 0xE76C; check = 0xE73E
-  power = 0xE7E8; download = 0xE896; refresh = 0xE72C; quit = 0xE711; eye = 0xE7B3; hidden = 0xED1A; dot = 0xEA3B; circle = 0xEA3A; done = 0xEC61; add = 0xECC8; pin = 0xE718; pencil = 0xE70F
+  power = 0xE7E8; download = 0xE896; refresh = 0xE72C; quit = 0xE711; eye = 0xE7B3; hidden = 0xED1A; dot = 0xEA3B; circle = 0xEA3A; done = 0xEC61; add = 0xECC8; pin = 0xE718; pencil = 0xE70F; lock = 0xE72E; key = 0xE8D7
   trash = 0xE74D; terminal = 0xE756; desktop = 0xE7F4; figures = 0xE9D2; theme = 0xE793; accent = 0xE790; layout = 0xF0E2; order = 0xE8CB; links = 0xE71B; accounts = 0xE716
   border = 0xE945; taskbar = 0xE75B; picture = 0xE91B; text = 0xE8D2; gauge = 0xEC4A; grid = 0xF0E2; undo = 0xE7A7; dropper = 0xEF3C
   support = 0xEB52; feedback = 0xE76E; star = 0xE735; site = 0xE774; whatsapp = 0xE8BD
@@ -747,7 +747,8 @@ function Get-Page($where) {
           @{ title = 'Refresh now'; icon = 'refresh'; run = @('refresh') }
           @{ title = $v.version.title; sub = $(if ($script:checking) { "Asking GitHub$([char]0x2026)" } else { $v.version.sub }); icon = 'download'; run = $(if ($v.version.ready) { @('terminal', 'update') } else { @('check', '') }) }
           @{ title = 'Control from your phone'; sub = 'See and answer your open chats, anywhere'; icon = 'terminal'; run = @('terminal', 'remote') }
-          $(if ($null -ne $v.pcs) { @{ title = 'Computers'; sub = 'Use your other PCs from here'; icon = 'desktop'; more = $true; run = @('page', @('pcs')) } } else { @{ title = 'Use your other PCs from here'; sub = "$([char]0x2665) For supporters"; icon = 'desktop'; run = @('visit', $v.links.support) } })
+          $(if ($null -ne $v.pcs) { @{ title = 'Computers'; sub = 'Use your other PCs from here'; icon = 'desktop'; more = $true; run = @('page', @('pcs')) } })
+          @{ title = 'For supporters'; sub = $v.supporters.sub; icon = $(if ($v.supporters.on) { 'support' } else { 'lock' }); more = $true; run = @('page', @('supporters')) }
           @{ title = 'Restart the widget'; sub = 'If something looks wrong or stuck'; icon = 'refresh'; run = @('behind', 'restart') }
           @{ title = 'Quit LimitRelay'; icon = 'quit'; run = @('quit') }) }
     }
@@ -756,6 +757,16 @@ function Get-Page($where) {
       $rows += @{ title = $(if ($rows.Count) { "All computers, or add one$([char]0x2026)" } else { "Add a computer$([char]0x2026)" }); sub = 'Its screen in a window, with your mouse and keyboard'; icon = 'add'; run = @('behind', 'pc') }
       $rows += @{ title = "Let another PC use this one$([char]0x2026)"; sub = 'Shows a line of words to type there'; icon = 'terminal'; run = @('terminal', 'pc share') }
       @{ title = 'Computers'; rows = $rows }
+    }
+    'supporters' {
+      $rows = @(foreach ($o in @($v.supporters.items | Where-Object { $_ })) {
+          @{ title = $o.title; sub = $o.does; icon = $(if ($o.locked) { 'lock' } else { 'check' }); run = $(if ($o.locked) { @('behind', "unlock $($o.id)") } elseif ($o.id -eq 'pc') { @('page', @('pcs')) } else { @('terminal', 'remote') }) }
+        })
+      if (-not $v.supporters.on) {
+        $rows += @{ title = "I have a key$([char]0x2026)"; icon = 'key'; run = @('behind', 'unlock key') }
+        $rows += @{ title = 'How to support'; icon = 'support'; run = @('visit', $v.links.support) }
+      }
+      @{ title = 'For supporters'; rows = $rows }
     }
     'offer' {
       @{ title = 'Offer to switch'; rows = @(foreach ($o in @(50, 70, 80, 90, 'always', 'never')) { @{ title = (Get-Offered $o); on = "$($v.offer)" -eq "$o"; run = @('offer', "$o") } }) }
@@ -1131,6 +1142,7 @@ function New-Main($tallest, $tight, $cap) {
   if ($v.move) { $more += @{ icon = 'move'; title = "Move work to another AI$([char]0x2026)"; run = @('behind', 'move') } }
   if ($v.resume) { $more += @{ icon = 'clock'; title = $v.resume.title; sub = $v.resume.sub; run = @('behind', "continue $($v.resume.tool)") } }
   if ($v) { $more += @{ icon = 'chart'; title = 'History and usage'; run = @('page', @('history')) } }
+  if ($v.supporters -and -not $v.supporters.on) { $more += @{ icon = 'lock'; title = 'For supporters'; sub = $v.supporters.sub; run = @('page', @('supporters')) } }
   foreach ($m in $more) {
     $words = Stack
     $words.VerticalAlignment = 'Center'
