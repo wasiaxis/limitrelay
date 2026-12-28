@@ -153,6 +153,8 @@ def show(data):
     at.set_submenu(levels)
     menu.append(at)
     add(menu, 'Refresh', refresh)
+    add(menu, 'Control from your phone', lambda *_: terminal('remote'))
+    add(menu, 'Restart the widget', lambda *_: subprocess.Popen([NODE, CLI, 'widget', 'restart'], start_new_session=True))
     if not data.get('update'):
         add(menu, 'Check for updates', lambda *_: subprocess.Popen([NODE, CLI, 'update', '--check', '--notify']))
     add(menu, ('✓  ' if data.get('atLogin') else '') + 'Start at login', lambda *_, on=data.get('atLogin'): (subprocess.run([NODE, CLI, 'widget', 'logout' if on else 'login'], timeout=60), refresh()))

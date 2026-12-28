@@ -5,8 +5,8 @@ ObjC.import('QuartzCore');
 const WIDTH = 340;
 let ACCENT = [66, 133, 244];
 const rgb = (r, g, b, a) => $.NSColor.colorWithSRGBRedGreenBlueAlpha(r / 255, g / 255, b / 255, a === undefined ? 1 : a);
-const MARK = { claude: 'Cl', codex: 'GP', antigravity: 'Ag', copilot: 'Cp', deepseek: 'Ds', opencode: 'Oc' };
-const BRAND = { claude: [217, 119, 87], codex: [16, 163, 127], antigravity: [86, 120, 246], copilot: [137, 87, 229], deepseek: [77, 107, 254], opencode: [96, 104, 122] };
+const MARK = { claude: 'Cl', codex: 'GP', antigravity: 'Ag', copilot: 'Cp', deepseek: 'Ds', opencode: 'Oc', cursor: 'Cu' };
+const BRAND = { claude: [217, 119, 87], codex: [16, 163, 127], antigravity: [86, 120, 246], copilot: [137, 87, 229], deepseek: [77, 107, 254], opencode: [96, 104, 122], cursor: [72, 78, 92] };
 
 /** Every colour for one theme. Light has darker figures and labels, so that all of it reads on white. */
 const palette = (dark) => (dark ? {
@@ -236,11 +236,15 @@ const BESIDE = [['icon', 'Icon', 'menubar.rectangle'], ['text', 'Text', 'textfor
 const offered = (o) => (o === 'always' ? 'Always' : o === 'never' ? 'Never' : `At ${o}% used`);
 const offerPage = { title: 'Offer to switch', rows: (v) => [50, 70, 80, 90, 'always', 'never']
   .map((o) => ({ title: offered(o), on: v.offer === o, run: ['offer', String(o)] })) };
+let CHECKING = false; // while GitHub is being asked
+let READING = false; // while the limits are being read
 const settingsPage = { title: 'Settings', rows: (v) => [
   { title: `Offer to switch:  ${offered(v.offer)}`, icon: 'arrow.left.arrow.right', more: true, run: ['page', offerPage] },
   { title: 'Start at login', icon: 'power', on: v.atLogin, run: ['login'] },
   { title: 'Refresh now', icon: 'arrow.clockwise', run: ['refresh'] },
-  { title: v.version.title, sub: v.version.sub, icon: 'arrow.down.circle', run: v.version.ready ? ['terminal', ' update'] : ['check'] },
+  { title: v.version.title, sub: CHECKING ? 'Asking GitHub…' : v.version.sub, icon: 'arrow.down.circle', run: v.version.ready ? ['terminal', ' update'] : ['check'] },
+  { title: 'Control from your phone', sub: 'See and answer your open chats, anywhere', icon: 'iphone', run: ['terminal', ' remote'] },
+  { title: 'Restart the widget', sub: 'If something looks wrong or stuck', icon: 'arrow.triangle.2.circlepath', run: ['behind', 'restart'] },
   { title: 'Quit LimitRelay', icon: 'xmark.circle', run: ['quit'] },
 ] };
 const LAYOUTS = { tall: 'rectangle.portrait', wide: 'rectangle', compact: 'list.bullet', tiles: 'square.grid.2x2', rings: 'circle.grid.2x2', mini: 'minus.rectangle' };
@@ -397,22 +401,28 @@ const cardsPage = { title: 'Which cards show', rows: (v) => v.cards.map((c) => (
 const green = [46, 184, 98];
 // which of the two account lists the card shows; it lasts as long as the widget runs
 let TAB = 'desktop';
+/** An account's own limits, at the top of its page. */
+const usageRows = (u) => (!u ? [] : (u.limits || []).reduce((all, l, n) => all
+  .concat(l.group && (!n || u.limits[n - 1].group !== l.group) ? [{ head: l.group }] : [], [{ limit: l }]), [])
+  .concat(u.note || u.from ? [{ note: [u.note, (u.limits || []).length ? u.from : ''].filter(Boolean) }] : [], [{ rule: true }]));
+const usageFor = (list, tool, name) => { const a = (list || []).find((x) => x.tool === tool); return a && (a.usage || [])[a.names.indexOf(name)]; };
+
 /** What the account card lists: per app or tool, a chip for each account. */
 function accountLists(v) {
   const desktop = (v.desktop || []).map((a) => ({
     id: a.id, title: a.title,
-    chips: a.profiles.map((p) => ({ words: p.label, on: p.open, faded: !p.open && !p.ready, state: p.open ? 'live' : p.ready ? 'ready' : 'off', run: ['page', appPage(a, p.name)] })),
+    chips: a.profiles.map((p) => ({ words: p.label, use: p.usage, on: p.open, faded: !p.open && !p.ready, state: p.open ? 'live' : p.ready ? 'ready' : 'off', run: ['page', appPage(a, p.name)] })),
   }));
   const terminal = (v.accounts || []).map((a) => ({
     id: a.tool, title: a.tool === 'codex' ? 'ChatGPT' : 'Claude',
     chips: a.names.map((n, i) => {
       // the dot is the account in use now, as on its card; the green edge is where new windows start
       const card = (v.items || []).find((x) => x.id === `${a.tool}|${a.names.length > 1 ? a.labels[i] : ''}`);
-      return { words: a.labels[i], on: n === a.selected, state: card && card.live ? 'live' : '', run: ['page', accountPage(a.tool, n)] };
+      return { words: a.labels[i], use: (a.usage || [])[i], on: n === a.selected, state: card && card.live ? 'live' : '', run: ['page', accountPage(a.tool, n)] };
     }),
   })).concat((v.profiles || []).map((p) => ({
     id: p.tool, title: p.title,
-    chips: p.names.map((n) => ({ words: calledOf(p, n) || 'main', run: ['page', profilePage(p, n)] })),
+    chips: p.names.map((n) => ({ words: calledOf(p, n) || 'main', use: usageFor([p], p.tool, n), run: ['page', profilePage(p, n)] })),
   })));
   return { desktop, terminal };
 }
@@ -420,19 +430,20 @@ function accountLists(v) {
 const desktopPage = {
   title: 'Desktop apps', rows: (v) => (v.desktop || []).flatMap((a) => [{ head: a.title }].concat(a.profiles.map((p) => ({
     title: p.label, icon: p.open ? 'circle.fill' : 'circle', tint: p.open ? green : null, more: true, run: ['page', appPage(a, p.name)],
-    sub: [p.open ? 'Open now' : p.ready ? 'Signed in' : 'Not signed in yet', p.email].filter(Boolean).join('  ·  '),
-  })))).concat((v.desktop || []).some((a) => a.extra) ? [{ head: ' ' }, { title: 'Add an account…', icon: 'plus.circle', run: ['behind', 'apps'] }] : []),
+    sub: [p.open ? 'Open now' : p.ready ? 'Signed in' : 'Not signed in yet', p.email].filter(Boolean).join('  ·  '), lines: (p.usage || {}).lines,
+  })), [{ title: `Add ${/^[AEIOU]/.test(a.title) ? 'an' : 'a'} ${a.title} account…`, icon: 'plus.circle', run: ['behind', `app ${a.id} - add`] }]))
+    .concat((v.missing || []).length ? [{ head: 'Not found on this computer' }] : [], (v.missing || []).map((a) => ({ title: `Get ${a.title}`, icon: 'arrow.down.circle', run: ['visit', a.url] }))),
 };
 // the two kinds of account are kept apart, on two pages of the same shape
 const terminalPage = {
   title: 'Terminal accounts', rows: (v) => (v.accounts || []).flatMap((a) => [{ head: appName(a) }]
     .concat(a.names.map((n, i) => ({
       title: a.labels[i], icon: n === a.selected ? 'checkmark.circle.fill' : 'circle', tint: n === a.selected ? green : null, more: true, run: ['page', accountPage(a.tool, n)],
-      sub: [n === a.selected ? 'In use' : '', (a.emails || [])[i] || 'Click to manage'].filter(Boolean).join('  ·  '),
+      sub: [n === a.selected ? 'In use' : '', (a.emails || [])[i] || 'Click to manage'].filter(Boolean).join('  ·  '), lines: ((a.usage || [])[i] || {}).lines,
     })))
     .concat([{ title: `Add a ${appName(a)} account…`, icon: 'plus.circle', run: ['behind', `add ${a.tool}`] }]))
     .concat((v.profiles || []).flatMap((p) => [{ head: p.title }]
-      .concat(p.names.map((n) => ({ title: calledOf(p, n) || 'Your usual login', icon: 'circle', more: true, run: ['page', profilePage(p, n)] })))
+      .concat(p.names.map((n) => ({ title: calledOf(p, n) || 'Your usual login', lines: (usageFor([p], p.tool, n) || {}).lines, icon: 'circle', more: true, run: ['page', profilePage(p, n)] })))
       .concat([p.more === false ? { title: 'Sign in with another account…', icon: 'plus.circle', run: ['behind', `profile ${p.tool} main switch`] } : { title: `Add ${/^[aeiou]/i.test(p.title) ? 'an' : 'a'} ${p.title} account…`, icon: 'plus.circle', run: ['behind', `profile ${p.tool} - add`] }]))),
 };
 const calledOf = (p, name) => (p.labels || [])[p.names.indexOf(name)] || (name === 'main' ? '' : name);
@@ -442,24 +453,24 @@ const changes = (tool, name) => [
   name === 'main' ? { title: 'Sign out…', icon: 'xmark.circle', run: ['behind', `change ${tool} ${name} signout`] } : { title: 'Remove…', icon: 'trash', run: ['behind', `change ${tool} ${name} remove`] },
 ];
 const appPage = (app, name) => ({
-  title: `${app.title} · ${(app.profiles.find((p) => p.name === name) || { label: name }).label}`, rows: (v) => {
+  title: `${app.title} · ${(app.profiles.find((p) => p.name === name) || { label: name }).label}`, single: true, rows: (v) => {
     const a = (v.desktop || []).find((x) => x.id === app.id) || app;
     const one = a.profiles.find((p) => p.name === name) || {};
     const id = `${a.id} ${name}`;
     // an account shared with the terminal is renamed and signed in there, for both
     const own = a.tool ? changes(a.tool, name)
-      : [{ title: 'Rename…', icon: 'pencil', run: ['behind', `app ${id} rename`] }].concat(name === 'main' ? ((v.profiles || []).some((p) => p.tool === a.id) ? [
+      : [{ title: 'Rename…', icon: 'pencil', run: ['behind', `app ${id} rename`] }].concat(name === 'main' ? ((v.profiles || []).some((p) => p.tool === a.id && p.app) ? [
         { title: 'Sign in with another account…', icon: 'person.2', run: ['behind', `profile ${a.id} main switch`] }, { title: 'Sign out…', icon: 'xmark.circle', run: ['behind', `profile ${a.id} main logout`] }] : []) : [ { title: 'Remove…', icon: 'trash', run: ['behind', `app ${id} remove`] }]);
-    return [{ title: one.ready || one.open ? 'Open its window' : 'Open its window and sign in…', icon: 'macwindow', run: ['behind', `app ${id}`] }]
-      .concat(own, [{ title: 'Add another account…', icon: 'plus.circle', run: ['behind', a.tool ? `add ${a.tool}` : 'apps'] }]);
+    return usageRows(one.usage).concat([{ title: one.ready || one.open ? 'Open its window' : 'Open its window and sign in…', icon: 'macwindow', run: ['behind', `app ${id}`] }])
+      .concat(own, [{ title: 'Add another account…', icon: 'plus.circle', run: ['behind', `app ${a.id} - add`] }]);
   },
 });
 const profilePage = (p, name) => {
   const id = `${p.tool} ${name}`;
   return {
-    title: `${p.title} · ${calledOf(p, name) || 'your usual login'}`, rows: () => [
+    title: `${p.title} · ${calledOf(p, name) || 'your usual login'}`, single: true, rows: (v) => usageRows(usageFor(v.profiles, p.tool, name)).concat([
       { title: 'Open a window with it', icon: 'macwindow', run: ['behind', `profile ${id} open`] },
-    ].concat(p.more === false ? [
+    ]).concat(p.more === false ? [
       { title: 'Sign in with another account…', icon: 'person.2', run: ['behind', `profile ${id} switch`] }, { title: 'Sign out…', icon: 'xmark.circle', run: ['behind', `profile ${id} logout`] },
     ] : [{ title: 'Sign in…', icon: 'arrow.clockwise', run: ['behind', `profile ${id} login`] }])
       .concat([{ title: 'Rename…', icon: 'pencil', run: ['behind', `profile ${id} rename`] }])
@@ -486,14 +497,14 @@ const customizePage = { title: 'Customize', rows: (v) => SETTINGS.map((s) => ({ 
   { title: 'Put everything back', icon: 'arrow.uturn.backward', run: ['reset'] },
 ]) };
 const accountPage = (tool, name) => ({
-  title: 'Account', rows: (v) => {
+  title: 'Account', single: true, named: (v) => { const a = v.accounts.find((x) => x.tool === tool); return a && `${appName(a)} · ${a.labels[a.names.indexOf(name)]}`; }, rows: (v) => {
     const a = v.accounts.find((x) => x.tool === tool);
     const id = `${tool} ${name}`; // tool and account names hold only letters, digits, - and _
-    return [
+    return usageRows(usageFor(v.accounts, tool, name)).concat([
       { title: 'Open a window with it…', icon: 'macwindow', run: ['behind', `open ${id}`] },
       a.selected === name ? { title: 'In use for new windows', icon: 'checkmark.circle', on: true, run: ['back'] } : { title: 'Switch to it', icon: 'arrow.left.arrow.right', run: ['behind', `switch ${id}`] },
       { title: 'Always use for a project…', icon: 'pin', run: ['behind', `pin ${id}`] },
-    ].concat(changes(tool, name));
+    ]).concat(changes(tool, name));
   },
 });
 
@@ -516,8 +527,6 @@ function build(v, tallest, page, wideAs, tight = 0) {
   const lists = page ? {} : accountLists(v);
   const tabs = Object.keys(lists).filter((k) => lists[k].length);
   const shownTab = tabs.includes(TAB) ? TAB : tabs[0];
-  const rowHigh = tight ? 30 : 34;
-  const strip = tabs.length ? 68 + lists[shownTab].length * rowHigh : 0;
   // Copilot and DeepSeek have no desktop app here, so they belong to the terminal only
   const apps = (v.desktop || []).map((a) => a.id);
   const items = shownTab === 'desktop' ? v.items.filter((i) => apps.includes(i.id.split('|')[0])) : v.items;
@@ -532,6 +541,16 @@ function build(v, tallest, page, wideAs, tight = 0) {
   // the main actions are always one row of buttons
   const iconRow = !page;
   const width = page ? wideAs : halves ? 16 + HALF * across : WIDTH * columns;
+  // each account is a line of its own: its name, and what is used of each limit with when it starts again
+  const chipHigh = (c) => (c.use && c.use.short && c.use.short.length ? 36 : 28);
+  const accountsAcross = Math.max(1, Math.floor((width - 116) / 200));
+  const linesOf = (a) => {
+    const chips = a.chips.length > 5 ? a.chips.slice(0, 4).concat([{ words: `+${a.chips.length - 4} more`, run: ['page', shownTab === 'desktop' ? desktopPage : terminalPage] }]) : a.chips;
+    const lines = [];
+    for (let n = 0; n < chips.length; n += accountsAcross) lines.push(chips.slice(n, n + accountsAcross));
+    return lines.map((l) => ({ chips: l, high: Math.max(...l.map(chipHigh)) }));
+  };
+  const strip = tabs.length ? 68 + lists[shownTab].reduce((sum, a) => sum + linesOf(a).reduce((n, l) => n + l.high + 4, 4), 0) : 0;
   const places = [];
   const targets = [];
   let top = 8;
@@ -579,7 +598,7 @@ function build(v, tallest, page, wideAs, tight = 0) {
   let rows = [];
   if (page) {
     // a page of its own: its name, its choices, and the way back
-    text(page.title, font(16, 0.4), P.ink, 18, top + 8, width - 36);
+    text((page.named && page.named(v)) || page.title, font(16, 0.4), P.ink, 18, top + 8, width - 36);
     top += 36;
     separator();
     rows = [{ title: 'Back', icon: 'chevron.left', run: ['back'] }].concat(page.rows(v));
@@ -641,6 +660,19 @@ function build(v, tallest, page, wideAs, tight = 0) {
       text('Update now', font(11.5, 0.4), P.ink, width - 94, newAt + 7, 84);
       targets.push({ box, key: 'u', x: 8, at: newAt, w: width - 16, h: 30, framed: false, fill: rgb(...NEW, 0.16), hover: rgb(...NEW, 0.3), run: ['terminal', ' update'] });
       top += 36;
+    } else if (v.version) {
+      // always in sight: read the limits again, and ask for a new version
+      const first = 104;
+      [['arrow.clockwise', READING ? 'Refreshing…' : 'Refresh', v.read ? `Read ${v.read}` : '', 8, first, ['refresh'], 'r'],
+        ['arrow.down.circle', CHECKING ? 'Checking…' : 'Check for updates', CHECKING ? 'Asking GitHub…' : v.version.line || '', 8 + first + 4, width - 20 - first, ['check'], 'u']].forEach(([icon, words, sub, x, w, run, key]) => {
+        const box = edged(tile(P.tile, 8));
+        put(box, x, top, w, 38);
+        symbol(icon, rgb(...ACCENT), x + 9, top + 11, 15);
+        text(words, font(11.5, 0.35), P.ink, x + 30, top + 4, w - 32);
+        text(sub, font(9.5, 0.2), P.soft, x + 30, top + 19, w - 32);
+        targets.push({ box, key, x, at: top, w, h: 38, framed: true, fill: P.tile, hover: rgb(...ACCENT, 0.24), run });
+      });
+      top += 44;
     }
     if (tabs.length > 1) {
       // two halves of one pill, across the whole drop-down
@@ -698,43 +730,43 @@ function build(v, tallest, page, wideAs, tight = 0) {
       text('Manage  ›', font(11, 0.2), P.soft, width - 82, top + 14, 66);
       targets.push({ box: manage, x: width - 90, at: top + 11, w: 72, h: 22, framed: false, fill: rgb(0, 0, 0, 0), hover: rgb(...ACCENT, 0.24), run: ['page', shownTab === 'desktop' ? desktopPage : terminalPage] });
 
-      const from = 122;
-      const room = width - from - 12;
-      const columnsOf = Math.min(Math.max(2, ...list.map((a) => a.chips.length)), Math.max(2, Math.floor(room / 96)));
-      const wide = room / columnsOf; // the chips fill the card, whatever its width
-      list.forEach((a, row) => {
-        const y = top + 40 + row * rowHigh;
+      const from = 104;
+      const wide = (width - from - 12) / accountsAcross;
+      let y = top + 40;
+      list.forEach((a) => {
         const c = BRAND[a.id] || [120, 120, 130];
+        const lines = linesOf(a);
         image(picture(20, 20, () => {
           rounded(0, 0, 20, 20, 6, rgb(c[0], c[1], c[2]));
           const mark = MARK[a.id] || a.title.slice(0, 2);
           write(mark, 10 - widthOf(mark, font(10, 0.5)) / 2, 4, font(10, 0.5), $.NSColor.whiteColor);
-        }), 18, y + 3);
-        text(a.title, font(12, 0.3), P.ink, 44, y + 5, from - 46);
-        const chips = a.chips.length > columnsOf
-          ? a.chips.slice(0, columnsOf - 1).concat([{ words: `+${a.chips.length - columnsOf + 1} more`, run: ['page', shownTab === 'desktop' ? desktopPage : terminalPage] }])
-          : a.chips;
-        chips.forEach((chip, n) => {
-          const x = from + n * wide;
-          const fill = chip.on ? P.bar.ok.colorWithAlphaComponent(0.16) : P.track.colorWithAlphaComponent(P.dark ? 0.08 : 0.06);
-          const line = chip.on ? P.bar.ok : P.track;
-          const box = tile(fill, 13);
-          box.borderWidth = 1;
-          box.borderColor = line;
-          put(box, x, y, wide - 4, 26);
-          const f = font(11, chip.on ? 0.3 : 0.1);
-          // the mark and the words are centred together
-          const lead = chip.state ? 14 : 0;
-          const worded = Math.min(Math.ceil(widthOf(chip.words, f)) + 6, wide - 12 - lead);
-          const start = x + Math.max(4, (wide - 4 - lead - worded) / 2);
-          if (chip.state) put(stateMark(chip.state), start, y + 9, 9, 9);
-          const l = $.NSTextField.labelWithString(chip.words);
-          l.font = f;
-          l.textColor = chip.on ? P.ok : chip.faded ? P.faint : P.ink;
-          l.lineBreakMode = 4;
-          put(l, start + lead, y + 6, worded, 15);
-          targets.push({ box, x, at: y, w: wide - 4, h: 26, framed: true, line, fill, hover: rgb(...ACCENT, 0.24), run: chip.run });
+        }), 18, y + 5);
+        text(a.title, font(12, 0.3), P.ink, 44, y + 7, from - 46);
+        lines.forEach((line) => {
+          line.chips.forEach((chip, n) => {
+            const x = from + n * wide;
+            const h = line.high;
+            const fill = chip.on ? P.bar.ok.colorWithAlphaComponent(0.16) : P.track.colorWithAlphaComponent(P.dark ? 0.08 : 0.06);
+            const edgeOf = chip.on ? P.bar.ok : P.track;
+            const box = tile(fill, 9);
+            box.borderWidth = 1;
+            box.borderColor = edgeOf;
+            put(box, x, y, wide - 4, h);
+            const said = (chip.use && chip.use.short) || [];
+            const sidesAt = said.length ? 78 : wide - 12;
+            const lead = chip.state ? 14 : 0;
+            if (chip.state) put(stateMark(chip.state), x + 8, y + h / 2 - 5, 9, 9);
+            const l = $.NSTextField.labelWithString(chip.words);
+            l.font = font(11.5, chip.on ? 0.35 : 0.2);
+            l.textColor = chip.on ? P.ok : chip.faded ? P.faint : P.ink;
+            l.lineBreakMode = 4;
+            put(l, x + 6 + lead, y + h / 2 - 8, sidesAt - lead - 4, 16);
+            said.forEach((words, k) => text(words, digits(10), P.soft, x + sidesAt + 4, y + (said.length > 1 ? 3 + k * 15 : 10), wide - sidesAt - 10));
+            targets.push({ box, x, at: y, w: wide - 4, h, framed: true, line: edgeOf, fill, hover: rgb(...ACCENT, 0.24), run: chip.run });
+          });
+          y += line.high + 4;
         });
+        y += 4;
       });
       // the key to the marks, drawn with the marks themselves
       let kx = 18;
@@ -808,6 +840,27 @@ function build(v, tallest, page, wideAs, tight = 0) {
       top += 84;
       return;
     }
+    if (r.rule) { separator(); return; }
+    if (r.note) {
+      r.note.forEach((words) => { text(words, font(11), P.soft, x + 10, top + 2, width - 36); top += 17; });
+      top += 2;
+      return;
+    }
+    if (r.limit) { // one limit of this account: its bar, its figure and its reset
+      const l = r.limit;
+      image(picture(width, 24, () => {
+        write(l.tag, 18, 6, font(11.5, 0.2), P.soft);
+        const end = `${l.resets ? `↻ ${l.resets}  ·  ` : ''}${l.at}`;
+        const long = width - 122 - 48 - widthOf(end, digits(10.5)) - 26;
+        const bar = Math.max(40, Math.min(180, long));
+        rounded(78, 9, bar, 7, 3.5, P.track);
+        if (l.left > 0) rounded(78, 9, Math.max(7, (bar * l.left) / 100), 7, 3.5, METER[l.level]());
+        write(`${l.left}%`, 86 + bar, 5, digits(12.5, 0.45), LEVEL[l.level]());
+        writeRight(end, width - 18, 6, digits(10.5), P.soft);
+      }), 0, top);
+      top += 24;
+      return;
+    }
     if (r.month) {
       const grid = monthPicture(width);
       image(grid, 0, top);
@@ -820,12 +873,14 @@ function build(v, tallest, page, wideAs, tight = 0) {
       top += r.sub ? 39 : 26;
       return;
     }
-    const tall = r.sub ? 40 : 28;
+    const more = (r.lines || []).slice(0, 2);
+    const tall = (r.sub ? 40 : 28) + more.length * 15 + (more.length && !r.sub ? 2 : 0);
     const box = tile(rgb(0, 0, 0, 0), 7);
     put(box, x, top, each, tall);
     if (r.icon) symbol(r.icon, r.tint ? rgb(...r.tint) : rgb(...ACCENT), x + 9, top + 6, 16);
     text(r.title, font(13), P.ink, x + 34, top + (r.sub ? 3 : 5), each - 74);
     if (r.sub) text(r.sub, font(11), P.faint, x + 34, top + 20, each - 60);
+    more.forEach((l, k) => text(l, digits(11), P.soft, x + 34, top + (r.sub ? 35 : 20) + k * 15, each - 60));
     if (r.on) symbol('checkmark', rgb(...ACCENT), x + each - 24, top + 8, 13);
     else if (r.more) symbol('chevron.right', P.faint, x + each - 20, top + 9, 10);
     else if (r.key) text(`⌘${r.key.toUpperCase()}`, font(12), P.faint, x + each - 34, top + 5, 30);
@@ -1032,7 +1087,7 @@ function run(argv) {
     }
     themed(null, v.look.theme);
     const main = build(v, 2000);
-    const behindIt = { history: historyPage, calendar: calendarPage, focus: focusPage, tasks: tasksPage, remind: remindPage, switch: switchPage, settings: settingsPage }[argv[3]];
+    const behindIt = { history: historyPage, calendar: calendarPage, focus: focusPage, tasks: tasksPage, remind: remindPage, switch: switchPage, settings: settingsPage, account: v.accounts[0] && accountPage(v.accounts[0].tool, v.accounts[0].names[0]), terminal: terminalPage, desktop: desktopPage }[argv[3]];
     const built = behindIt ? build(v, 1100, behindIt, main.width) : main;
     const content = $.NSBox.alloc.initWithFrame($.NSMakeRect(0, 0, built.width, built.height));
     content.boxType = 4;
@@ -1132,8 +1187,25 @@ function run(argv) {
     use: (id) => { cli_(`use ${id}`); refresh(); },
     // `widget login` also starts a widget, which answers that one is already running
     login: () => { cli_(`widget ${v.atLogin ? 'logout' : 'login'}`); refresh(); },
-    refresh: () => refresh(),
-    check: () => { cli_('update --check'); refresh(); },
+    refresh: () => {
+      if (READING) return;
+      READING = true;
+      draw();
+      $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(0.25)); // seen, even when the answer is quick
+      READING = false;
+      refresh();
+      draw();
+    },
+    check: () => {
+      if (CHECKING) return;
+      CHECKING = true;
+      draw();
+      $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(0.05)); // shown before the wait
+      try { cli_('update --check'); } catch (e) { /* the line says what is known */ }
+      CHECKING = false;
+      refresh();
+      draw();
+    },
     offer: (value) => { cli_(`widget offer ${value}`); refresh(); },
     month: (step) => { CAL = step ? CAL + step : 0; draw(); },
     doing: (words) => { cli_(`widget ${words}`); refresh(); },

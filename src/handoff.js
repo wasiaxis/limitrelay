@@ -27,8 +27,40 @@ function events(file) {
   return readFileSync(file, 'utf8').split('\n').flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } });
 }
 
+const cut = (t, n) => (t.length > n ? `${t.slice(0, n)}…` : t);
+// the start says what it was, the end how it went
+const ends = (t, n) => (t.length > n ? `${t.slice(0, Math.floor(n / 3))}\n… (${t.length - n} characters left out) …\n${t.slice(-Math.ceil(n * 2 / 3))}` : t);
 const textOf = (c) => (typeof c === 'string' ? c : (c ?? []).filter((b) => ['text', 'input_text', 'output_text'].includes(b?.type)).map((b) => b.text).join('\n'));
 const clean = (t) => String(t ?? '').replace(/<(system-reminder|environment_context|command-[a-z-]+|local-command-[a-z-]+)>[\s\S]*?<\/\1>/g, '').trim();
+
+// ---- what was done, not only what was said ----
+// A step is ['tool', what it was, { files, plan, out, bad }]; its result is added when it comes.
+
+const words = (v) => (typeof v === 'string' ? v : Array.isArray(v) ? v.map(words).filter(Boolean).join('\n') : v && typeof v === 'object' ? words(v.text ?? v.content ?? v.output ?? v.result ?? '') : '');
+const WRITES = /edit|write|patch|create|replace|update_file|insert/i;
+
+/** One use of a tool, in a line. `input` is what the tool was given, as an object or as text. */
+export function step(name, input) {
+  let i = input;
+  if (typeof i === 'string') { try { i = JSON.parse(i); } catch { /* plain text */ } }
+  if (!i || typeof i !== 'object') return ['tool', `${name}: ${cut(String(i ?? '').trim(), 400)}`, { files: patched(String(i ?? '')) }];
+  const file = i.file_path ?? i.filePath ?? i.path ?? i.target_file ?? i.notebook_path ?? i.absolute_path;
+  const command = Array.isArray(i.command) ? i.command.join(' ') : i.command ?? i.cmd ?? i.CommandLine;
+  const plan = [i.todos, i.plan, i.items].find((x) => Array.isArray(x) && x.some((t) => t && (t.status || t.completed !== undefined)));
+  const about = plan ? 'plan updated' : command ?? file ?? i.pattern ?? i.query ?? i.url ?? i.description ?? i.prompt ?? JSON.stringify(i);
+  const edits = [i.input, i.patch, i.diff].filter((x) => typeof x === 'string').flatMap(patched);
+  return ['tool', `${name}: ${cut(String(about).trim(), 400)}`, { files: [...(typeof file === 'string' && WRITES.test(name) ? [file] : []), ...edits], ...(plan ? { plan: plan.map((t) => ({ text: t.content ?? t.step ?? t.title ?? t.text ?? t.subject ?? '', status: t.status ?? (t.completed ? 'completed' : 'pending') })) } : {}) }];
+}
+const patched = (t) => [...t.matchAll(/^\*\*\* (?:Add|Update|Delete) File: (.+)$/gm)].map((m) => m[1].trim());
+
+/** Steps waiting for their result, by id. */
+function steps() {
+  const open = new Map();
+  return {
+    begin(id, name, input) { const s = step(name, input); if (id) open.set(id, s); return s; },
+    end(id, out, bad) { const s = open.get(id); if (s) { s[2].out = clean(words(out)); s[2].bad = Boolean(bad); } },
+  };
+}
 
 function firstLine(file) {
   const fd = openSync(file, 'r');
@@ -39,13 +71,29 @@ function firstLine(file) {
 }
 
 const readers = {
-  claude(cwd) {
+  claude(cwd, since, account, chat) {
     const dir = path.join(mainDir('claude'), 'projects', slug(cwd));
     if (!existsSync(dir)) return null;
-    const [hit] = newest(readdirSync(dir).filter((f) => f.endsWith('.jsonl')).map((f) => path.join(dir, f)));
+    // several chats can be open in one folder: the one of this window, when it is known
+    const all = newest(readdirSync(dir).filter((f) => f.endsWith('.jsonl')).map((f) => path.join(dir, f)));
+    const hit = all.find(([f]) => chat && path.basename(f, '.jsonl') === chat) ?? all[0];
     if (!hit) return null;
-    const turns = events(hit[0]).filter((e) => (e.type === 'user' || e.type === 'assistant') && !e.isSidechain && !e.isMeta)
-      .map((e) => [e.type, clean(textOf(e.message?.content))]);
+    const did = steps();
+    const list = []; // the task list, kept with a tool of its own
+    const turns = events(hit[0]).filter((e) => (e.type === 'user' || e.type === 'assistant') && !e.isSidechain && !e.isMeta).flatMap((e) => {
+      const parts = Array.isArray(e.message?.content) ? e.message.content : [];
+      for (const b of parts) if (b?.type === 'tool_result') did.end(b.tool_use_id, b.content, b.is_error);
+      return [[e.isCompactSummary ? 'summary' : e.type, clean(textOf(e.message?.content))], ...parts.filter((b) => b?.type === 'tool_use').map((b) => {
+        const s = did.begin(b.id, b.name, b.input);
+        if (b.name === 'TaskCreate') list.push({ text: b.input?.subject ?? '', status: 'pending', made: s });
+        if (b.name === 'TaskUpdate') {
+          const t = list.find((x) => /#(\d+)/.exec(x.made[2].out ?? '')?.[1] === String(b.input?.taskId));
+          if (t && b.input.status) t.status = b.input.status;
+        }
+        if (/^Task(Create|Update)$/.test(b.name)) s[2].plan = list.filter((t) => t.status !== 'deleted').map(({ text, status }) => ({ text, status }));
+        return s;
+      })];
+    });
     return { id: path.basename(hit[0], '.jsonl'), mtime: hit[1], turns };
   },
   async codex(cwd) {
@@ -56,15 +104,30 @@ const readers = {
       if (!t || t.cwd !== cwd) return null;
       const read = await call('thread/read', { threadId: t.id, includeTurns: true });
       const turns = (read?.thread.turns ?? []).flatMap((u) => u.items)
-        .map((i) => (i.type === 'userMessage' ? ['user', clean(textOf(i.content))] : i.type === 'agentMessage' ? ['assistant', clean(i.text)] : null)).filter(Boolean);
+        .map((i) => {
+          if (i.type === 'userMessage') return ['user', clean(textOf(i.content))];
+          if (i.type === 'agentMessage') return ['assistant', clean(i.text)];
+          if (i.type === 'plan') return ['assistant', `Plan:\n${clean(i.text)}`];
+          const s = i.type === 'commandExecution' ? step('shell', { command: i.command }) : i.type === 'mcpToolCall' ? step(i.tool ?? 'tool', i.arguments) : i.type === 'fileChange' ? step('edit', (i.changes ?? []).map((c) => c.path).join(', ')) : null;
+          if (s && i.type === 'fileChange') s[2].files = (i.changes ?? []).map((c) => c.path).filter(Boolean);
+          if (s) { s[2].out = clean(words(i.aggregatedOutput ?? i.result ?? '')); s[2].bad = Boolean(i.exitCode) || i.status === 'failed'; }
+          return s;
+        }).filter(Boolean);
       return turns.length ? { id: t.id, mtime: t.updatedAt, turns } : null;
     });
     if (live) return live;
     for (const [file, mtime] of newest(walk(path.join(mainDir('codex'), 'sessions'))).slice(0, 200)) {
       const meta = firstLine(file)?.payload;
       if (meta?.cwd !== cwd) continue;
-      const turns = events(file).map((e) => e.payload).filter((p) => p?.type === 'message' && (p.role === 'user' || p.role === 'assistant'))
-        .map((p) => [p.role, clean(textOf(p.content))]).filter(([, t]) => !t.startsWith('# AGENTS.md'));
+      const did = steps();
+      const turns = events(file).map((e) => {
+        const p = e.payload;
+        if (e.type === 'compacted') return ['summary', clean(p?.message)];
+        if (p?.type === 'message' && (p.role === 'user' || p.role === 'assistant')) return [p.role, clean(textOf(p.content))];
+        if (p?.type === 'function_call' || p?.type === 'custom_tool_call') return did.begin(p.call_id, p.name, p.arguments ?? p.input);
+        if (p?.type === 'function_call_output' || p?.type === 'custom_tool_call_output') did.end(p.call_id, p.output);
+        return null;
+      }).filter((t) => t && !t[1].startsWith('# AGENTS.md'));
       return { id: meta.id ?? meta.session_id, mtime, turns };
     }
     return null;
@@ -86,7 +149,8 @@ const readers = {
     const [hit] = newest(files);
     if (!hit) return null;
     const turns = events(hit[0]).filter((e) => e.role === 'user' || e.role === 'assistant')
-      .map((e) => [e.role, clean(textOf(e.message?.content)).replace(/<\/?user_query>/g, '').trim()]).filter(([, t]) => t);
+      .flatMap((e) => [[e.role, clean(textOf(e.message?.content)).replace(/<\/?user_query>/g, '').trim()],
+        ...(Array.isArray(e.message?.content) ? e.message.content : []).filter((b) => b?.type === 'tool_use').map((b) => step(b.name, b.input))]).filter(([, t]) => t);
     return { id: path.basename(hit[0], '.jsonl'), mtime: hit[1], turns };
   },
   copilot(cwd, since, account) {
@@ -98,7 +162,12 @@ const readers = {
     }).map((id) => path.join(at, id, 'events.jsonl')).filter(existsSync);
     const [hit] = newest(mine);
     if (!hit) return null;
-    const turns = events(hit[0]).map((e) => ({ 'user.message': 'user', 'assistant.message': 'assistant' }[e.type] ? [e.type.split('.')[0], clean(textOf(e.data?.content))] : null)).filter(Boolean);
+    const did = steps();
+    const turns = events(hit[0]).map((e) => {
+      if (e.type === 'tool.execution_start') return did.begin(e.data?.toolCallId, e.data?.toolName, e.data?.arguments);
+      if (e.type === 'tool.execution_complete') did.end(e.data?.toolCallId, e.data?.result ?? e.data?.error?.message, e.data?.success === false);
+      return { 'user.message': 'user', 'assistant.message': 'assistant' }[e.type] ? [e.type.split('.')[0], clean(textOf(e.data?.content))] : null;
+    }).filter(Boolean);
     return { id: path.basename(path.dirname(hit[0])), mtime: hit[1], turns };
   },
   qwen(cwd, since, account) {
@@ -106,8 +175,13 @@ const readers = {
     const at = account && account !== 'main' ? profileFolder('qwen', account) : process.env.QWEN_HOME || path.join(home(), '.qwen');
     const [hit] = newest(walk(path.join(at, 'projects', slug(process.platform === 'win32' ? cwd.toLowerCase() : cwd), 'chats')).filter(([f]) => !f.endsWith('.ledger.jsonl')));
     if (!hit) return null;
-    const turns = events(hit[0]).filter((e) => e.type === 'user' || e.type === 'assistant')
-      .map((e) => [e.type, clean((e.message?.parts ?? []).filter((p) => typeof p.text === 'string' && !p.thought).map((p) => p.text).join('\n'))]);
+    const did = steps();
+    const turns = events(hit[0]).filter((e) => ['user', 'assistant', 'tool_result'].includes(e.type)).flatMap((e) => {
+      const parts = e.message?.parts ?? [];
+      for (const { functionResponse: f } of parts) if (f) did.end(f.id ?? f.name, f.response, f.response?.error);
+      return [...(e.type === 'tool_result' ? [] : [[e.type, clean(parts.filter((p) => typeof p.text === 'string' && !p.thought).map((p) => p.text).join('\n'))]]),
+        ...parts.filter((p) => p.functionCall).map(({ functionCall: f }) => did.begin(f.id ?? f.name, f.name, f.args))];
+    });
     return { id: path.basename(hit[0], '.jsonl'), mtime: hit[1], turns };
   },
   pi(cwd, since, account) {
@@ -115,7 +189,14 @@ const readers = {
     const at = account && account !== 'main' ? profileFolder('pi', account) : process.env.PI_CODING_AGENT_DIR || path.join(home(), '.pi', 'agent');
     const [hit] = newest(walk(path.join(at, 'sessions', `--${cwd.replace(/^[/\\]/, '').replace(/[/\\:]/g, '-')}--`)));
     if (!hit) return null;
-    const turns = events(hit[0]).filter((e) => e.type === 'message' && ['user', 'assistant'].includes(e.message?.role)).map((e) => [e.message.role, clean(textOf(e.message.content))]);
+    const did = steps();
+    const turns = events(hit[0]).flatMap((e) => {
+      if (e.type === 'compaction') return [['summary', clean(e.summary)]];
+      const m = e.type === 'message' ? e.message : null;
+      if (m?.role === 'toolResult') did.end(m.toolCallId, m.content, m.isError);
+      if (!['user', 'assistant'].includes(m?.role)) return [];
+      return [[m.role, clean(textOf(m.content))], ...(Array.isArray(m.content) ? m.content : []).filter((b) => b?.type === 'toolCall').map((b) => did.begin(b.id, b.name, b.arguments))];
+    });
     return { id: null, mtime: hit[1], turns };
   },
   async opencode(cwd, since, account) {
@@ -126,17 +207,36 @@ const readers = {
     try {
       const s = c.prepare('select id, time_updated from session_v2 where directory = ? order by time_updated desc limit 1').get(cwd);
       if (!s) return null;
-      const turns = c.prepare("select type, data from session_message where session_id = ? and type in ('user','assistant') order by seq").all(s.id)
-        .map((m) => { const d = JSON.parse(m.data); return [m.type, clean(m.type === 'user' ? d.text : textOf(d.content))]; });
+      // newer versions keep what a reply is made of in a table of its own
+      const parts = new Map();
+      if (c.prepare("select 1 from sqlite_master where type = 'table' and name = 'session_part'").get()) {
+        for (const p of c.prepare('select message_id, type, data from session_part where session_id = ? order by message_id, ordinal').all(s.id)) parts.set(p.message_id, [...(parts.get(p.message_id) ?? []), { type: p.type, ...JSON.parse(p.data) }]);
+      }
+      const turns = c.prepare("select id, type, data from session_message where session_id = ? and type in ('user','assistant','compaction') order by seq").all(s.id).flatMap((m) => {
+        const d = JSON.parse(m.data);
+        if (m.type === 'compaction') return [['summary', clean(d.summary)]];
+        if (m.type === 'user') return [['user', clean(d.text)]];
+        return (d.content?.length ? d.content : parts.get(m.id) ?? []).map((b) => {
+          if (b?.type === 'text') return ['assistant', clean(b.text)];
+          if (b?.type !== 'tool') return null;
+          const s = step(b.name, b.state?.input);
+          s[2].out = clean(words(b.state?.content ?? b.state?.error ?? ''));
+          s[2].bad = b.state?.status === 'error' || Boolean(b.state?.metadata?.exit);
+          return s;
+        }).filter(Boolean);
+      });
       return { id: s.id, mtime: s.time_updated / 1000, turns };
     } finally { c.close(); }
   },
 };
 
-export async function transcript(tool, cwd, since, account) {
+/** The chat of a tool in a folder: `turns` is what was said, `log` also has the steps taken and earlier summaries. */
+export async function transcript(tool, cwd, since, account, chat) {
   try {
-    const t = await readers[tool]?.(cwd, since, account);
-    return t ? { ...t, turns: t.turns.filter(([, text]) => text) } : null;
+    const t = await readers[tool]?.(cwd, since, account, chat);
+    if (!t) return null;
+    const log = t.turns.filter(([, text]) => text);
+    return { ...t, log, turns: log.filter(([who]) => who === 'user' || who === 'assistant') };
   } catch { return null; }
 }
 
@@ -149,30 +249,73 @@ export const redact = (t) => t
 const git = (cwd, args) => {
   try { return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 15000 }).trim(); } catch { return ''; }
 };
-const cut = (t, n) => (t.length > n ? `${t.slice(0, n)}…` : t);
 
-export async function writeHandoff(from, to, cwd, { note, why = 'you asked', since, account } = {}) {
+const ROOM = 24000; // characters of conversation in the briefing: every AI can read that much in one go
+const RULES = ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md', 'QWEN.md', '.github/copilot-instructions.md', '.cursorrules'];
+const quote = (t) => t.replace(/\n/g, '\n  ');
+
+/** The conversation in order, newest kept in full: what does not fit is in the whole-conversation file. */
+function story(log) {
+  const lines = [];
+  let room = ROOM;
+  let at = log.length;
+  for (; at > 0 && room > 0; at--) {
+    const [who, text, more] = log[at - 1];
+    if (who === 'summary') break; // everything before it is in the summary
+    const late = log.length - at < 12;
+    const line = who === 'tool'
+      ? `- *did* ${quote(text)}${more.out && (more.bad || late) ? `\n  ${more.bad ? 'failed' : 'result'}: ${quote(ends(more.out, late ? 1200 : 400))}` : ''}`
+      : `**${who === 'user' ? 'User' : 'AI'}:** ${quote(ends(text, who === 'user' ? 4000 : late ? 4000 : 1200))}`;
+    room -= line.length;
+    lines.unshift(line);
+  }
+  return { lines, left: log.slice(0, at).filter(([who]) => who !== 'summary').length };
+}
+
+export async function writeHandoff(from, to, cwd, { note, why = 'you asked', since, account, chat } = {}) {
   used('relay');
-  const t = await transcript(from, cwd, since, account);
-  const users = t?.turns.filter(([r]) => r === 'user').slice(-14) ?? [];
-  const replies = t?.turns.filter(([r]) => r === 'assistant').slice(-4) ?? [];
+  const t = await transcript(from, cwd, since, account, chat);
+  const log = t?.log ?? [];
+  const dir = path.join(stateDir(), 'handoffs');
+  const file = path.join(dir, `${new Date().toISOString().replace(/[:.]/g, '-')}-${from}-to-${to}.md`);
+  const whole = file.replace(/\.md$/, '.full.txt');
+
   const body = [`# Handoff: ${from} → ${to}`, `_${new Date().toLocaleString()} · why: ${why} · folder: ${cwd}_`, '',
-    'Continue exactly where this stopped. Do not redo finished work or ask for what is written here.', ''];
+    'You are taking over work in progress. Continue exactly where it stopped, as if you had done all of this yourself. Do not start again, redo finished work, or ask for what is written here.',
+    'The steps below were taken by another AI: its tools may have other names than yours. Check a file before you change it.', ''];
+  if (log.length) body.push(`The whole conversation, with every step and its result, is in \`${whole}\`. Search it when you need a detail that is not here.`, '');
+  const rules = RULES.filter((f) => existsSync(path.join(cwd, f)));
+  if (rules.length) body.push(`Follow this project's own rules: read ${rules.map((f) => `\`${f}\``).join(', ')} first.`, '');
   if (note) body.push('## Note from before the switch', note, '');
-  if (users.length) body.push("## The user's recent messages (oldest first)", ...users.map(([, x]) => `- ${cut(x, 700).replace(/\n/g, ' ')}`), '');
-  if (replies.length) body.push('## Last replies', ...replies.map(([, x]) => `> ${cut(x, 1500).replace(/\n/g, '\n> ')}\n`));
+
+  const asked = log.filter(([who]) => who === 'user').map(([, text]) => text);
+  const { lines, left } = story(log);
+  const summary = log.findLast?.(([who]) => who === 'summary') ?? [...log].reverse().find(([who]) => who === 'summary');
+  if (left && asked.length) body.push('## What was asked first', `> ${quote(ends(asked[0], 3000))}`, '');
+  if (summary) body.push('## Summary of the earlier part, written by the AI itself', ends(summary[1], 12000), '');
+  const plan = [...log].reverse().find(([who, , more]) => who === 'tool' && more.plan?.length)?.[2].plan;
+  if (plan) body.push('## The plan and how far it is', ...plan.map((p) => `- [${p.status === 'completed' ? 'x' : ' '}] ${cut(p.text, 300)}${/progress/.test(p.status) ? '  ← in progress' : ''}`), '');
+  const files = [...new Set(log.flatMap(([, , more]) => more?.files ?? []))].map((f) => (f.startsWith(cwd + path.sep) ? path.relative(cwd, f) : f));
+  if (files.length) body.push('## Files changed in this chat', ...files.slice(-60).map((f) => `- ${f}`), '');
+  if (lines.length) {
+    body.push('## The conversation up to now (oldest first)');
+    if (left) body.push(`_${left} earlier messages and steps are only in the whole conversation._`, '');
+    body.push(...lines, '');
+  }
   if (!t) body.push(`(${from}'s conversation could not be read; go by the folder state below and ask the user what was in progress.)`, '');
   for (const [title, args] of [['Uncommitted changes', ['status', '--short']], ['Size of the changes', ['diff', '--stat', 'HEAD']], ['Recent commits', ['log', '-6', '--oneline']]]) {
     const out = git(cwd, args);
     if (out) body.push(`## ${title}`, '```', cut(out, 3000), '```', '');
   }
+  const last = log.at(-1);
+  if (last) body.push('## Where it stopped', last[0] === 'user' ? `The user's last message has not been answered yet: do it now.\n> ${quote(ends(last[1], 3000))}` : last[0] === 'tool' ? `In the middle of the work, after this step: ${quote(last[1])}\nLook at its result, then go on with what the user asked last:\n> ${quote(ends(asked.at(-1) ?? '', 3000))}` : 'After the last reply above. If it leaves work to do, do it; if everything is done, say so in a line and wait for the user.', '');
   const saved = config().checkpoint ? checkpoint(cwd, `before moving from ${from} to ${to}`) : null;
   if (saved) body.push(`The files were saved before this move. To put them back: \`limitrelay checkpoint restore ${saved}\``, '');
-  const dir = path.join(stateDir(), 'handoffs');
+
   mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const file = path.join(dir, `${new Date().toISOString().replace(/[:.]/g, '-')}-${from}-to-${to}.md`);
+  if (log.length) writeFileSync(whole, redact(log.map(([who, text, more]) => `=== ${who === 'tool' ? 'step' : who} ===\n${text}${more?.out ? `\n--- ${more.bad ? 'failed' : 'result'} ---\n${ends(more.out, 6000)}` : ''}\n`).join('\n')), { mode: 0o600 });
   writeFileSync(file, redact(body.join('\n')) + '\n', { mode: 0o600 });
-  for (const old of readdirSync(dir).sort().slice(0, -20)) rmSync(path.join(dir, old), { force: true });
+  for (const old of readdirSync(dir).filter((f) => f.endsWith('.md')).sort().slice(0, -20)) for (const f of [old, old.replace(/\.md$/, '.full.txt')]) rmSync(path.join(dir, f), { force: true });
   return file;
 }
 

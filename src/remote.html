@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e1512">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>LimitRelay</title>
+<link rel="manifest" href="/app.webmanifest">
+<link rel="icon" href="/icon.png">
+<link rel="apple-touch-icon" href="/icon.png">
+<style>
+:root { --back: #0e1512; --card: #18211d; --lift: #223029; --line: #2c3b34; --ink: #eef4f0; --soft: #9fb0a7; --ok: #3ad076; --warn: #f5a623; --crit: #ff6b5e; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent }
+html, body { margin: 0; height: 100%; background: var(--back); color: var(--ink); font: 16px/1.4 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif }
+[hidden] { display: none !important }
+button, textarea, select { font: inherit; color: inherit }
+button { border: 1px solid var(--line); background: var(--card); border-radius: 12px; min-height: 44px; padding: 0 14px }
+button:active { background: var(--lift) }
+button:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid var(--ok); outline-offset: 1px }
+header { display: flex; align-items: center; gap: 12px; padding: calc(12px + env(safe-area-inset-top)) 16px 10px }
+header h1 { font-size: 20px; margin: 0; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+header p { margin: 0; color: var(--soft); font-size: 13px; font-weight: 400 }
+main { padding: 0 16px calc(24px + env(safe-area-inset-bottom)); max-width: 760px; margin: 0 auto }
+h2 { font-size: 13px; font-weight: 600; color: var(--soft); margin: 22px 0 8px }
+.chat { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; width: 100%; text-align: left; padding: 13px 14px; margin-bottom: 8px }
+.chat b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.chat small { color: var(--soft); grid-column: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.state { font-size: 13px; font-weight: 600; grid-row: 1 / span 2; grid-column: 2; align-self: center }
+.works { color: var(--ok) } .asks { color: var(--warn) } .waits, .unseen { color: var(--soft) }
+.limit { background: var(--card); border-radius: 12px; padding: 12px 14px; margin-bottom: 8px }
+.limit b { display: block; margin-bottom: 4px }
+.bar { display: grid; grid-template-columns: 52px 1fr 42px 92px; gap: 10px; align-items: center; font-size: 13px; color: var(--soft); font-variant-numeric: tabular-nums; min-height: 24px }
+.bar progress { width: 100%; height: 7px; appearance: none; border: 0; border-radius: 4px; overflow: hidden; background: var(--lift) }
+.bar progress::-webkit-progress-bar { background: var(--lift) }
+.bar progress::-webkit-progress-value { background: var(--ok); border-radius: 4px }
+.bar progress::-moz-progress-bar { background: var(--ok) }
+.bar.warn progress::-webkit-progress-value { background: var(--warn) } .bar.warn progress::-moz-progress-bar { background: var(--warn) }
+.bar.crit progress::-webkit-progress-value { background: var(--crit) } .bar.crit progress::-moz-progress-bar { background: var(--crit) }
+.bar i { font-style: normal; color: var(--ink); text-align: right }
+.empty { color: var(--soft); padding: 4px 0 }
+.new { display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
+.new button { grid-column: 1 / -1 }
+select { width: 100%; min-height: 44px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); padding: 0 10px }
+#talk { display: flex; flex-direction: column; height: 100dvh }
+#talk header { padding-bottom: 8px; border-bottom: 1px solid var(--line) }
+#screen { flex: 1; overflow: auto; overscroll-behavior: contain; padding: 10px 12px; font: 12px/1.35 var(--mono); white-space: pre; background: #0a0f0d }
+#screen.wrap { white-space: pre-wrap; overflow-wrap: anywhere }
+#screen .rule { display: block; white-space: pre; overflow: hidden }
+#screen .b { font-weight: 700 } #screen .d { opacity: .65 } #screen .i { background: var(--ink); color: #0a0f0d }
+.c0 { color: #7b8a82 } .c1, .c9 { color: #ff7b70 } .c2, .c10 { color: #4ade80 } .c3, .c11 { color: #f7c04a } .c4, .c12 { color: #7aa7ff } .c5, .c13 { color: #d79bff } .c6, .c14 { color: #5fd4e0 } .c7, .c15 { color: #eef4f0 } .c8 { color: #8b9a92 }
+#keys { display: flex; gap: 6px; overflow-x: auto; padding: 8px 12px 0; scrollbar-width: none }
+#keys button { flex: none; min-width: 44px; padding: 0 12px }
+#say { display: flex; gap: 8px; padding: 8px 12px calc(10px + env(safe-area-inset-bottom)); align-items: flex-end }
+#say textarea { flex: 1; min-width: 0; resize: none; max-height: 30dvh; min-height: 44px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); padding: 10px 12px }
+.go { background: var(--ok); border-color: var(--ok); color: #06210f; font-weight: 600 }
+.go:active { background: #2fb465 }
+dialog { border: 0; border-radius: 18px 18px 0 0; background: var(--card); color: var(--ink); width: 100%; max-width: 760px; margin: auto auto 0; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); max-height: 80dvh; overflow: auto }
+dialog::backdrop { background: rgba(0, 0, 0, .55) }
+dialog button { width: 100%; margin-bottom: 8px; text-align: left; background: var(--lift) }
+dialog button small { color: var(--soft); float: right }
+#told { position: fixed; left: 16px; right: 16px; bottom: calc(80px + env(safe-area-inset-bottom)); background: var(--lift); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; text-align: center }
+@media (prefers-reduced-motion: no-preference) { .works::before { content: "● "; animation: beat 1.6s ease-in-out infinite } @keyframes beat { 50% { opacity: .3 } } }
+</style>
+<body>
+<section id="home">
+  <header><div><h1>LimitRelay</h1><p id="where">Connecting…</p></div></header>
+  <main id="all" hidden>
+    <h2>Open chats</h2><div id="chats"></div>
+    <div id="begin"><h2>Start a new chat on the computer</h2>
+      <div class="new"><select id="tool" aria-label="AI"></select><select id="folder" aria-label="Folder"></select><button id="start">Start</button></div></div>
+    <h2 id="limitsHead">Limits</h2><div id="limits"></div>
+  </main>
+  <main id="closed" hidden><p id="why"></p></main>
+</section>
+<section id="talk" hidden>
+  <header><button id="back" aria-label="All chats">‹</button><h1><span id="name"></span><p id="mode"></p></h1><button id="move">Move</button></header>
+  <div id="screen" tabindex="0" aria-label="What the terminal shows"></div>
+  <div id="typing">
+    <div id="keys"></div>
+    <form id="say"><textarea id="words" rows="1" placeholder="Write to it" aria-label="Write to this chat" autocapitalize="sentences"></textarea><button class="go">Send</button></form>
+  </div>
+</section>
+<dialog id="ways"></dialog>
+<div id="told" role="status" hidden></div>
+<script>
+const $ = (id) => document.getElementById(id);
+const make = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+const SAYS = { works: 'Working', asks: 'Asks you', waits: 'Waiting', unseen: 'Reopen to see it' };
+let state = null, chat = null, version = '', timer = null, turn = 0;
+
+async function call(path, body) {
+  const r = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(data.error || 'It did not work.'), { code: r.status });
+  return data;
+}
+let hush;
+function tell(text) { $('told').textContent = text; $('told').hidden = false; clearTimeout(hush); hush = setTimeout(() => { $('told').hidden = true; }, 3500); }
+const attempt = async (work) => { try { return await work(); } catch (e) { tell(e.message); } };
+
+function shut(text) { $('all').hidden = true; $('closed').hidden = false; $('why').textContent = text; $('where').textContent = 'Not connected'; }
+
+function home() {
+  $('closed').hidden = true; $('all').hidden = false;
+  $('where').textContent = state.computer + (state.viewOnly ? ' · view only' : '');
+  $('chats').replaceChildren(...state.chats.map((c) => {
+    const b = make('button', 'chat');
+    b.append(make('b', '', c.name + (c.account ? ' ' + c.account : '')), make('small', '', c.folder + (c.full ? ' · limit reached' : '')), make('span', 'state ' + c.state, SAYS[c.state]));
+    b.onclick = () => open_(c.id);
+    return b;
+  }));
+  if (!state.chats.length) $('chats').append(make('p', 'empty', 'No chat is open on this computer. Start one below, or type claude or codex there.'));
+  $('begin').hidden = state.viewOnly || !state.folders.length;
+  for (const [id, list] of [['tool', state.start], ['folder', state.folders]]) {
+    if ($(id).options.length === list.length && list.every((x, i) => $(id).options[i].value === x.id)) continue;
+    const was = $(id).value;
+    $(id).replaceChildren(...list.map((x) => new Option(x.name, x.id)));
+    if (list.some((x) => x.id === was)) $(id).value = was;
+  }
+  $('limitsHead').textContent = state.figures === 'used' ? 'Limits used' : 'Limits left';
+  $('limits').replaceChildren(...state.limits.map((l) => {
+    const d = make('div', 'limit');
+    d.append(make('b', '', l.name));
+    for (const w of l.windows) {
+      const row = make('div', 'bar ' + w.level), bar = make('progress');
+      bar.max = 100; bar.value = w.left;
+      row.append(make('span', '', w.tag), bar, make('i', '', w.left + '%'), make('span', '', w.resets ? '↻ ' + w.resets : ''));
+      d.append(row);
+    }
+    return d;
+  }));
+}
+
+function paint(d) {
+  $('mode').textContent = SAYS[d.state]; $('mode').className = d.state;
+  if (d.state === 'unseen') { $('screen').textContent = 'This chat was opened before LimitRelay could show it here. Close it on the computer and open it again.'; version = ''; return; }
+  if (!d.lines) return;
+  version = d.v;
+  const s = $('screen'), low = s.scrollHeight - s.scrollTop - s.clientHeight < 60;
+  s.replaceChildren(...d.lines.flatMap((line) => { const parts = line.map(([text, colour, marks]) => {
+    if (!colour && !marks) return document.createTextNode(text);
+    const e = make('span', [colour[0] === 'c' ? colour : '', ...marks].join(' ').trim(), text);
+    if (colour[0] === '#') e.style.color = colour;
+    return e;
+  });
+  // a line across the whole terminal is cut to the phone, not wrapped
+  if (!/^[\s─━═╌┄╭╮╰╯┌┐└┘│]*[─━═╌┄]{12}[\s─━═╌┄╭╮╰╯┌┐└┘│]*$/.test(line.map(([t]) => t).join(''))) return [...parts, document.createTextNode('\n')];
+  const rule = make('span', 'rule'); rule.append(...parts); return [rule]; }));
+  if (low) s.scrollTop = s.scrollHeight;
+}
+
+async function round() {
+  const mine = ++turn;
+  clearTimeout(timer);
+  let wait = 3000;
+  if (!document.hidden) {
+    try {
+      if (chat) { const d = await call('/api/chat/' + chat + '?v=' + version); if (mine !== turn) return; if (chat) paint(d); wait = 700; }
+      else { state = await call('/api/state'); if (mine !== turn) return; home(); }
+    } catch (e) {
+      if (mine !== turn) return;
+      if (e.code === 410) { tell(e.message); leave(); return; }
+      if (e.code === 401) { chat = null; $('talk').hidden = true; $('home').hidden = false; shut('This phone is not paired. On the computer, run “lmr remote” and scan the code.'); return; }
+      if (chat) { $('mode').textContent = 'Connection lost, trying again'; $('mode').className = 'asks'; } else shut('The computer does not answer. Is it awake, with Tailscale on, here and there? Trying again…');
+    }
+  }
+  timer = setTimeout(round, wait);
+}
+
+function open_(id) {
+  const c = state.chats.find((x) => x.id === id);
+  if (!c) return;
+  chat = id; version = '';
+  $('name').textContent = c.name + (c.account ? ' ' + c.account : '') + ' · ' + c.folder;
+  $('screen').replaceChildren(); $('screen').classList.toggle('wrap', innerWidth < 700);
+  $('typing').hidden = $('move').hidden = state.viewOnly;
+  $('home').hidden = true; $('talk').hidden = false;
+  history.pushState({ chat: id }, '');
+  round();
+}
+function leave() { chat = null; $('talk').hidden = true; $('home').hidden = false; round(); }
+onpopstate = () => { if ($('ways').open) $('ways').close(); if (chat) leave(); };
+$('back').onclick = () => history.back();
+document.onvisibilitychange = () => { if (!document.hidden) round(); };
+
+const press = (body) => attempt(async () => { await call('/api/chat/' + chat + '/keys', body); round(); });
+for (const [text, key, label] of [['Enter', 'enter'], ['Esc', 'esc'], ['↑', 'up', 'Up'], ['↓', 'down', 'Down'], ['1', null], ['2', null], ['3', null], ['y', null], ['n', null], ['Tab', 'tab'], ['⇧Tab', 'backtab', 'Shift Tab'], ['⌫', 'backspace', 'Backspace'], ['Ctrl+C', 'stop']]) {
+  const b = make('button', '', text);
+  if (label) b.ariaLabel = label;
+  b.onclick = () => press(key ? { key } : { text, send: false });
+  $('keys').append(b);
+}
+$('words').oninput = () => { $('words').style.height = 'auto'; $('words').style.height = $('words').scrollHeight + 2 + 'px'; };
+$('say').onsubmit = async (e) => {
+  e.preventDefault();
+  const text = $('words').value;
+  if (!text.trim()) return;
+  $('words').value = ''; $('words').oninput();
+  try { await call('/api/chat/' + chat + '/keys', { text }); round(); } catch (x) { $('words').value = text; $('words').oninput(); tell(x.message); }
+};
+$('start').onclick = () => attempt(async () => { await call('/api/start', { tool: $('tool').value, folder: $('folder').value }); tell('Opening it on the computer…'); });
+
+$('move').onclick = () => attempt(async () => {
+  const id = chat, w = await call('/api/chat/' + id + '/ways'), box = $('ways');
+  const go = (path, body, said) => () => { box.close(); attempt(async () => { await call('/api/chat/' + id + path, body); tell(said); }); };
+  const row = (text, side, act) => { const b = make('button', '', text); if (side) b.append(make('small', '', side)); b.onclick = act; return b; };
+  box.replaceChildren(
+    ...(w.accounts.length ? [make('h2', '', 'Continue on another account'), ...w.accounts.map((a) => row(a.label, a.used === null ? '' : a.used + '% used', go('/switch', { account: a.name }, 'Changing account…')))] : []),
+    ...(w.tools.length ? [make('h2', '', 'Continue with another AI'), ...w.tools.map((t) => row(t.name, t.full ? 'limit reached' : '', go('/relay', { tool: t.id }, 'Moving the work to ' + t.name + '…')))] : []),
+    row('Cancel', '', () => box.close()));
+  box.showModal();
+});
+
+(async () => {
+  const key = /[#&]k=([\w-]+)/.exec(location.hash)?.[1];
+  if (key) {
+    history.replaceState(null, '', '/');
+    const name = /iPhone|iPad|Android|Mac|Windows|Linux/.exec(navigator.userAgent)?.[0] || 'Phone';
+    try { await call('/api/pair', { key, name }); } catch (e) { shut(e.message); if (e.code !== 403) return; }
+  }
+  round();
+})();
+</script>
+</body>
+</html>

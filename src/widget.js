@@ -17,8 +17,8 @@ import * as dialogs from './dialogs.js';
 import { ACCENTS, CHOICES, hex, look, reset, rgbOf, setLook, showInBar, toggleCard } from './look.js';
 import { blockedUntil, pick, rank } from './advice.js';
 import { problems } from './status.js';
-import { config, current, home, now, readJson, start as runTool, stateDir, SUPPORT, which, writeJson, credit, BRAND } from './core.js';
-import { meter, name, until, when } from './render.js';
+import { config, current, home, now, readJson, start as runTool, stateDir, SUPPORT, which, writeJson, credit, BRAND, openUrl } from './core.js';
+import { halted, meter, name, until, when, worked } from './render.js';
 import { installed, preferred, TOOLS } from './run.js';
 import { available, nudge, standing, VERSION } from './updates.js';
 
@@ -113,6 +113,30 @@ export async function giveTask(id, ui = dialogs) {
   return true;
 }
 
+/** One account's limits, ready to draw: each with its bar and its reset, the same in a line, and when it last worked. */
+export function usageOf(rows, provider, account, figures = 'used') {
+  const { warn, crit } = config();
+  const own = rows.filter((r) => r.provider === provider && (r.account ?? 'main') === account);
+  const show = (pct) => Math.round(figures === 'used' ? pct : 100 - pct);
+  const limits = own.flatMap((r) => Object.keys(TAGS).filter((k) => current(r.windows?.[k])).map((k) => {
+    const w = current(r.windows[k]);
+    return { group: own.length > 1 ? r.label : '', tag: TAGS[k], left: show(w.pct), level: w.pct >= crit ? 'crit' : w.pct >= warn ? 'warn' : 'ok', resets: w.resets ? `in ${until(w.resets)}` : '', at: w.resets ? when(w.resets, w.resets - now() > 72000) : 'not started', turns: w.resets ?? 0 };
+  }));
+  const full = own.map(fullest).filter((n) => n !== null);
+  const groups = [...new Set(limits.map((l) => l.group))];
+  // for a list of accounts: a line for each limit with when it starts again, a weekly one with its date
+  const day = (l) => (l.turns ? `  ↻ ${l.turns - now() > 72000 ? when(l.turns, true).replace(/ \S+$/, '') : l.at}` : '');
+  const short = groups.length > 1
+    ? groups.slice(0, 2).map((g) => { const its = limits.filter((l) => l.group === g); return `${g.split('/')[0]} ${its.map((l) => `${l.left}%`).join('/')}${day(its.at(-1)).replace('  ↻ ', ' ↻')}`; })
+    : limits.slice(0, 2).map((l) => `${{ '5-hour': '5h', weekly: 'week', monthly: 'month' }[l.tag] ?? l.tag} ${l.left}%${day(l)}`);
+  return {
+    limits: limits.map(({ turns, ...l }) => l), short, lines: groups.length > 1 ? groups.map((g) => { const its = limits.filter((l) => l.group === g); return `${g}  ${its.map((l) => `${l.left}%`).join(' · ')}  ↻ ${its.at(-1).at}`; }) : limits.map((l) => `${l.tag} ${l.left}%  ${l.turns ? `↻ ${l.at}` : '·  not started'}`),
+    chip: full.length ? `${show(Math.max(...full))}%` : '',
+    said: groups.map((g) => `${g ? `${g} ` : ''}${limits.filter((l) => l.group === g).map((l) => `${l.tag} ${l.left}%`).join('  ·  ')}`).join('   '),
+    note: own.map((r) => halted(r) || worked(r)).filter(Boolean)[0]?.replace(/^./, (c) => c.toUpperCase()) ?? (limits.length ? '' : ['claude', 'codex'].includes(provider) || (account === 'main' && ['copilot', 'antigravity'].includes(provider)) ? 'No limits read for this account yet' : 'Its limits cannot be read here'),
+  };
+}
+
 /** What every widget draws. */
 export function view(rows) {
   const { warn, crit } = config();
@@ -165,7 +189,10 @@ export function view(rows) {
       for (const w of barred.windows) w.left = 100 - w.left;
     }
   }
-  return { warn, crit, turn: turn(rows), focus: focus.status(), reminders: (remind.due(), remind.choices(rows).map((c) => ({ key: c.key, on: c.on, title: c.name, sub: `${c.used}% used · back ${when(c.resets, c.resets - now() > 86400)}` }))), tasks: tasks.load().slice(0, 12).map(({ id, text, done }) => ({ id, text, done: Boolean(done) })), switches: switches(rows), switcher: swap.groups(rows, mine.figures), move: offerMove(rows), offer: config().offer, resume: dialogs.available() ? paused(rows) : null, usage: usage.summary(undefined, undefined, (a) => logins.label('claude', a)), choices: CHOICES, accents: ACCENTS, look: { ...mine, rgb: rgbOf(mine.accent) }, cards: all.map(({ id, name: text }) => ({ id, name: text.replace('  ✓', ''), shown: !mine.hidden.includes(id) })), credit: credit(), accounts: accounts(), profiles: profiles.installed(), desktop: desktop.installed(), problems: problems(rows), update: available(), nudge: nudge(), current: VERSION, version: standing(), atLogin: isLogin(), best: TOOLS[pick(rows, installed(), preferred())]?.name ?? null, owner: BRAND.owner, links: { support: SUPPORT.sponsor, star: SUPPORT.repo, feedback: SUPPORT.feedback, site: SUPPORT.site, whatsapp: SUPPORT.whatsapp }, summary, left: barred?.left ?? null, level: barred?.level ?? 'ok', title: barred ? `${barred.name} ${barred.left}% ${mine.figures}` : 'no reading yet', bar: barred ? { provider: barred.provider, name: barred.name.replace('  ✓', ''), limits: barred.windows.map(({ short, left, level }) => ({ short, left, level })) } : null, items };
+  return { warn, crit, turn: turn(rows), focus: focus.status(), reminders: (remind.due(), remind.choices(rows).map((c) => ({ key: c.key, on: c.on, title: c.name, sub: `${c.used}% used · back ${when(c.resets, c.resets - now() > 86400)}` }))), tasks: tasks.load().slice(0, 12).map(({ id, text, done }) => ({ id, text, done: Boolean(done) })), switches: switches(rows), switcher: swap.groups(rows, mine.figures), move: offerMove(rows), offer: config().offer, resume: dialogs.available() ? paused(rows) : null, usage: usage.summary(undefined, undefined, (a) => logins.label('claude', a)), choices: CHOICES, accents: ACCENTS, look: { ...mine, rgb: rgbOf(mine.accent) }, cards: all.map(({ id, name: text }) => ({ id, name: text.replace('  ✓', ''), shown: !mine.hidden.includes(id) })), credit: credit(), accounts: accounts().map((a) => ({ ...a, usage: a.names.map((n) => usageOf(rows, a.tool, n, mine.figures)) })),
+    profiles: profiles.installed().map((p) => ({ ...p, usage: p.names.map((n) => usageOf(rows, p.tool, n, mine.figures)) })),
+    // Claude's window has a sign-in of its own that cannot be read: its account of the same name stands for it
+    desktop: desktop.installed().map((a) => ({ ...a, profiles: a.profiles.map((p) => ({ ...p, usage: { ...usageOf(rows, a.id, p.name, mine.figures), ...(a.id === 'claude' ? { from: 'As read from the terminal account of this name' } : {}) } })) })), missing: desktop.missing(), read: when(now()), problems: problems(rows), update: available(), nudge: nudge(), current: VERSION, version: standing(), atLogin: isLogin(), best: TOOLS[pick(rows, installed(), preferred())]?.name ?? null, owner: BRAND.owner, links: { support: SUPPORT.sponsor, star: SUPPORT.repo, feedback: SUPPORT.feedback, site: SUPPORT.site, whatsapp: SUPPORT.whatsapp }, summary, left: barred?.left ?? null, level: barred?.level ?? 'ok', title: barred ? `${barred.name} ${barred.left}% ${mine.figures}` : 'no reading yet', bar: barred ? { provider: barred.provider, name: barred.name.replace('  ✓', ''), limits: barred.windows.map(({ short, left, level }) => ({ short, left, level })) } : null, items };
 }
 
 /** For SwiftBar, xbar and Argos, for those who already use one. */
@@ -591,6 +618,7 @@ export async function openDesktop(id, name, ui = dialogs, launch = desktop.open,
 
 /** Open an account's window, or rename or remove it when it belongs to the app alone. */
 export async function desktopAccount(id, name, what, ui = dialogs, launch = desktop.open) {
+  if (what === 'add') return addDesktop(id, ui, launch);
   if (what !== 'rename' && what !== 'remove') return openDesktop(id, name, ui, launch);
   if (!desktop.APPS[id] || desktop.APPS[id].tool || (name === 'main' && what === 'remove') || !desktop.profiles(id).includes(name)) return false;
   const title = desktop.APPS[id].title;
@@ -607,20 +635,32 @@ export async function desktopAccount(id, name, what, ui = dialogs, launch = desk
   return true;
 }
 
+/** Another account for a desktop app. Claude and ChatGPT share theirs with the terminal, when that is installed. */
+async function addDesktop(id, ui, launch) {
+  if (!desktop.APPS[id]) return false;
+  const { title, tool } = desktop.APPS[id];
+  if (tool && which(TOOLS[tool].exe)) {
+    const name = await addAccount(tool, ui);
+    return typeof name === 'string' && logins.names(tool).includes(name) ? openDesktop(id, name, ui, launch) : false;
+  }
+  const typed = await ui.ask(`Add another ${title} account\n\nGive it a short name, such as work or personal. A window of its own then opens for you to sign in.`);
+  if (!typed) return false;
+  try { return await openDesktop(id, desktop.add(id, typed), ui, launch); } catch (e) { await ui.tell(e.message); return false; }
+}
+
 /** Every desktop app and the accounts it can be opened with. */
 export async function manageDesktop(ui = dialogs, launch = desktop.open) {
   for (;;) {
     const apps = desktop.installed();
-    if (!apps.length) return ui.tell('No supported desktop app was found: Claude, ChatGPT or Antigravity.');
+    const away = desktop.missing();
+    if (!apps.length && !away.length) return ui.tell('Desktop apps work on macOS and Windows: Claude, ChatGPT, Antigravity and Cursor.');
     const lines = apps.flatMap((a) => [...a.profiles.map((p) => ({ id: a.id, name: p.name, text: [`${a.title}  —  ${p.label}`, a.tool && logins.email(a.tool, p.name)].filter(Boolean).join('  —  ') })),
-      ...(a.extra ? [{ id: a.id, name: null, text: `＋ Add an ${a.title} account` }] : [])]);
+      { id: a.id, name: null, text: `＋ Add ${/^[AEIOU]/.test(a.title) ? 'an' : 'a'} ${a.title} account` }]).concat(away.map((a) => ({ url: a.url, text: `${a.title}  —  not found on this computer (get it)` })));
     const at = await ui.pick('Desktop apps\nEach account opens in its own window.', lines.map((l) => l.text), { back: true });
     if (at === null) return null;
-    const { id, name } = lines[at];
-    if (name !== null) return openDesktop(id, name, ui, launch);
-    const typed = await ui.ask(`A short name for the other ${desktop.APPS[id].title} account:`);
-    if (!typed) continue;
-    try { await openDesktop(id, desktop.add(id, typed), ui, launch); return true; } catch (e) { await ui.tell(e.message); }
+    const { id, name, url } = lines[at];
+    if (url) return openUrl(url);
+    return name === null ? addDesktop(id, ui, launch) : openDesktop(id, name, ui, launch);
   }
 }
 

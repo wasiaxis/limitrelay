@@ -59,6 +59,10 @@ namespace LimitRelay
         static bool Dirty = true, Overlay = false, IsConsole = false;
         static DateTime Armed = DateTime.MinValue, LastOutput = DateTime.MinValue;
         static string Request = "";
+        static string[] Spot = null; // kind, line, column, columns, rows, 12 or 24
+        static Dictionary<string, string[]> Glyphs = new Dictionary<string, string[]>();
+        static List<string> Shown = new List<string>();
+        static DateTime Ticked = DateTime.MinValue;
         static volatile bool Done = false;
 
         static void Out(string text)
@@ -105,7 +109,48 @@ namespace LimitRelay
                 }
             }
             else if (Armed != DateTime.MinValue) b.Append("\x1b[" + Rows + ";1H\x1b[0m\x1b[2K" + Menu() + "\x1b[0m");
+            Shown = new List<string>();
             Out(b.Append("\x1b\x38").ToString());
+            Tick();
+        }
+
+        /// the time as the lines to draw: one, or three lines of large digits with the rest beside them
+        static List<string> Clock(DateTime at)
+        {
+            var plain = System.Globalization.CultureInfo.InvariantCulture;
+            bool all = Spot[5] == "24";
+            string said = (all ? at.Hour : at.Hour % 12 == 0 ? 12 : at.Hour % 12).ToString(plain).PadLeft(2) + ":" + at.Minute.ToString("00", plain) + ":" + at.Second.ToString("00", plain);
+            string part = "." + (at.Millisecond / 10).ToString("00", plain);
+            string half = all ? "" : at.Hour < 12 ? "AM" : "PM";
+            var lines = new List<string>();
+            if (Spot[0] == "small")
+            {
+                lines.Add("\x1b[1;36m" + said + "\x1b[22;35m" + part + "\x1b[2;39m" + (half == "" ? "" : " " + half));
+                return lines;
+            }
+            for (int i = 0; i < 3; i++)
+            {
+                var left = new List<string>(); var right = new List<string>();
+                for (int n = 0; n < said.Length; n++) (n < 6 ? left : right).Add(Glyphs[said.Substring(n, 1)][i]);
+                string beside = i == 0 ? "\x1b[1m" + (half == "" ? "   " : half) + "\x1b[22;35m" + part + " "
+                    : "\x1b[2m" + at.ToString(i == 1 ? "ddd" : "d MMM", plain).PadRight(6);
+                lines.Add("\x1b[1;36m" + string.Join(" ", left.ToArray()) + " \x1b[35m" + string.Join(" ", right.ToArray()) + "\x1b[0m  " + beside);
+            }
+            return lines;
+        }
+
+        /// writes only the lines of the clock that changed
+        static void Tick()
+        {
+            Ticked = DateTime.Now;
+            // lines made for another size of window: the clock waits for the next ones
+            if (Spot == null || Keep == 0 || Spot[3] != Cols.ToString() || Spot[4] != Keep.ToString()) return;
+            var lines = Clock(DateTime.Now);
+            var b = new StringBuilder();
+            for (int i = 0; i < lines.Count; i++)
+                if (i >= Shown.Count || Shown[i] != lines[i]) b.Append("\x1b[" + (Height + 1 + int.Parse(Spot[1]) + i) + ";" + Spot[2] + "H\x1b[0m" + lines[i] + "\x1b[0m");
+            Shown = lines;
+            if (b.Length > 0) Out("\x1b[?2026h\x1b\x37" + b + "\x1b\x38\x1b[?2026l");
         }
 
         static void ShowList(List<string> list)
@@ -185,6 +230,47 @@ namespace LimitRelay
             }
         }
 
+        // Remote control, only while it is on: what the CLI writes is kept in a file in the user's own folder, and what was
+        // typed on the phone comes in another. src/remote.js is at the other end.
+        static FileStream Far = null;
+
+        static void Forget()
+        {
+            if (Far != null) { Far.Dispose(); Far = null; }
+            foreach (string f in new[] { Request + ".out", Request + ".keys" }) { try { File.Delete(f); } catch (Exception) { } }
+        }
+
+        /// from the start, on an empty screen: the CLI is asked to paint itself again
+        static void Record()
+        {
+            Forget();
+            try
+            {
+                Far = new FileStream(Request + ".out", FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete, 1);
+                byte[] head = Encoding.ASCII.GetBytes(Cols + " " + Height + "\n");
+                Far.Write(head, 0, head.Length);
+                Far.Flush();
+                Repaint();
+            }
+            catch (Exception) { Far = null; }
+        }
+
+        static void Remote()
+        {
+            // kept fresh by the server, so that nothing is recorded after a crash
+            bool wanted = Folder.Length > 0 && (DateTime.UtcNow - File.GetLastWriteTimeUtc(Path.Combine(Folder, "remote.on"))).TotalSeconds < 30;
+            if (wanted != (Far != null)) { if (wanted) Record(); else Forget(); }
+            else if (Far != null && Far.Length > 2000000) Record();
+            if (Far == null || !File.Exists(Request + ".keys")) return;
+            try
+            {
+                string typed = File.ReadAllText(Request + ".keys", Encoding.UTF8);
+                File.Delete(Request + ".keys");
+                Send(typed);
+            }
+            catch (IOException) { }
+        }
+
         static void ReadOutput(Stream from)
         {
             var bytes = new byte[65536];
@@ -205,6 +291,7 @@ namespace LimitRelay
                 data = data.Replace("\x1b[?9001h", "");
                 lock (Lock)
                 {
+                    if (Far != null) { try { byte[] copy = Encoding.UTF8.GetBytes(data); Far.Write(copy, 0, copy.Length); Far.Flush(); } catch (Exception) { Far = null; } }
                     if (Keep > 0) data = Regex.Replace(data, "\x1b\\[(0?;0?)?r", "\x1b[1;" + Height + "r");
                     Out(data);
                     LastOutput = DateTime.Now;
@@ -246,6 +333,7 @@ namespace LimitRelay
                     {
                         p.StandardInput.Close();
                         var lines = new List<string>(); var details = new List<string>(); var more = new List<string>(); var keys = new List<string[]>();
+                        string[] spot = null; var glyphs = new Dictionary<string, string[]>();
                         string row;
                         while ((row = p.StandardOutput.ReadLine()) != null)
                         {
@@ -254,10 +342,12 @@ namespace LimitRelay
                             else if (f[0] == "D" && f.Length > 1) details.Add(f[1]);
                             else if (f[0] == "M" && f.Length > 1) more.Add(f[1]);
                             else if (f[0] == "T" && f.Length > 1) double.TryParse(f[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out turn);
+                            else if (f[0] == "C" && f.Length > 6) spot = new[] { f[1], f[2], f[3], f[4], f[5], f[6] };
+                            else if (f[0] == "G" && f.Length > 4) glyphs[f[1]] = new[] { f[2], f[3], f[4] };
                             else if (f[0] == "K" && f.Length > 3) keys.Add(new[] { f[1], f[2], f[3] });
                         }
                         p.WaitForExit();
-                        if (lines.Count > 0) lock (Lock) { Lines = lines; Details = details; More = more; Keys = keys; Dirty = true; }
+                        if (lines.Count > 0) lock (Lock) { Lines = lines; Details = details; More = more; Keys = keys; Spot = spot; Glyphs = glyphs; Dirty = true; }
                     }
                 }
                 catch (Exception) { }
@@ -329,6 +419,7 @@ namespace LimitRelay
                 Start(new Thread(ReadKeys));
                 Start(new Thread(() => Fetch(barFile, barArgs)));
 
+                int looked = 0;
                 while (WaitForSingleObject(child.Process, 50) != 0)
                 {
                     if (File.Exists(stopFile)) { TerminateProcess(child.Process, 1); continue; }
@@ -341,9 +432,12 @@ namespace LimitRelay
                             Out(Keep > 0 ? "\x1b\x37\x1b[1;" + Height + "r\x1b\x38" : "\x1b\x37\x1b[r\x1b\x38");
                             ResizePseudoConsole(Console_, Size(Height));
                             Dirty = true;
+                            if (Far != null) Record();
                         }
+                        if (++looked % 3 == 0) Remote();
                         if (Armed != DateTime.MinValue && (DateTime.Now - Armed).TotalSeconds > 8) { Armed = DateTime.MinValue; Dirty = true; }
                         if (Dirty && !Overlay && (DateTime.Now - LastOutput).TotalMilliseconds > 40) { Dirty = false; Draw(); }
+                        else if (!Overlay && (DateTime.Now - LastOutput).TotalMilliseconds > 40 && (DateTime.Now - Ticked).TotalMilliseconds >= 95) Tick();
                     }
                 }
                 uint exit;
@@ -357,6 +451,7 @@ namespace LimitRelay
             finally
             {
                 Done = true;
+                lock (Lock) Forget();
                 var tail = new StringBuilder("\x1b\x37\x1b[r");
                 for (int i = 0; i < Keep; i++) tail.Append("\x1b[" + (Height + 1 + i) + ";1H\x1b[2K");
                 Out(tail.Append("\x1b\x38").ToString());

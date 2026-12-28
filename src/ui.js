@@ -1,6 +1,7 @@
 // The welcome, the goodbye and the other things a person reads.
 import { readFileSync } from 'node:fs';
-import { current, SUPPORT } from './core.js';
+import { current, now, SUPPORT } from './core.js';
+import { past, until } from './render.js';
 
 export const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 export const COPYRIGHT = `© 2026 WasiAxis (Waseem Saleem Samejo) · Apache 2.0 licence`;
@@ -93,12 +94,13 @@ ${logo()}
 `;
 
 /** One line after a session: where the limits stand. */
-export function farewell(rows) {
+export function farewell(rows, since) {
   const left = rows.filter((r) => r.active !== false).map((r) => {
     const w = current(r.windows?.five_hour);
     return w ? `${r.provider} ${Math.round(100 - w.pct)}% left` : null;
   }).filter(Boolean).slice(0, 3);
-  return `\n${paint('1;36', 'LimitRelay')} ${paint(2, 'see you soon')}${left.length ? paint(2, ` · 5-hour room: ${[...new Set(left)].join(', ')}`) : ''}`;
+  const spell = since ? ` · this session ${past(since)} to ${past(now())} (${until(now(), since)})` : '';
+  return `\n${paint('1;36', 'LimitRelay')} ${paint(2, `see you soon${spell}`)}${left.length ? paint(2, ` · 5-hour room: ${[...new Set(left)].join(', ')}`) : ''}`;
 }
 
 export const about = () => `LimitRelay ${VERSION}

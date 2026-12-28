@@ -38,13 +38,18 @@ export const GROUPS = [
     ['account add claude|codex <name>', 'sign in another account', '', ['account add claude work']],
     ['account list|rename|remove', 'see, rename or forget accounts', 'Removing an account keeps its chats and settings.', ['account rename claude work office', 'account remove claude office']],
     ['account here claude|codex <name|none>', 'this folder always uses that account'],
-    ['app [claude|chatgpt|antigravity] [name]', 'open a desktop app on that account'],
+    ['app [claude|chatgpt|antigravity|cursor] [name]', 'open a desktop app on that account'],
     ['profile', 'extra OpenCode, Copilot, Qwen and Pi accounts; Antigravity and Cursor sign in again', '', ['profile add opencode work', 'profile opencode work login', 'profile opencode work']],
   ]],
   ['Your day', [
     ['focus [minutes|break|pause|resume|add|stop]', 'a focus timer: 25 minutes, then a 5 minute break', '', ['focus', 'focus 50', 'focus pause', 'focus add 5']],
     ['remind [name]', 'tell me when a high limit starts again', '', ['remind', 'remind claude']],
     ['task [add "..."|done|go|remove <n>|clear]', 'a short task list; go hands one to an AI', '', ['task add "write the release note"', 'task', 'task go 1']],
+  ]],
+  ['Remote control', [
+    ['*remote', 'see and control your open AI chats from your phone', 'Shows a code to scan. Needs Tailscale (free) on this computer and on the phone, so that it works from anywhere without a server in between.', ['remote', 'remote on --view']],
+    ['remote off|status|devices', 'turn it off, or see the phones that can get in'],
+    ['remote forget <number>|all', 'take a phone out'],
   ]],
   ['Widget', [
     ['*widget', 'your limits in the menu bar, taskbar or tray'],
@@ -64,6 +69,7 @@ export const GROUPS = [
     ['notify on|off', 'desktop notifications'],
     ['theme default|mono|colorblind|neon', 'terminal colours'],
     ['bar on|off', 'the panel under the terminal'],
+    ['clock on|off|12|24', 'the running clock in the terminal panel', '12 and 24 choose the hours; on is the 12-hour clock.', ['clock 24', 'clock off']],
     ['config [get|set|unset <key>|reset]', 'every setting'],
     ['completion zsh|bash|fish|powershell', 'tab completion', '', ['completion zsh   (then add to ~/.zshrc: eval "$(limitrelay completion zsh)")']],
     ['copies [remove]', 'other installs of LimitRelay; remove keeps only this one'],
@@ -87,7 +93,7 @@ const word = (usage) => usage.split(' ')[0];
 /** Every command word, for completion and suggestions. */
 export const WORDS = [...new Set([...rows().map((r) => word(r[0])).filter(Boolean), 'crit', 'suggest', 'version', 'help'])];
 /** Shorter words for the commands typed most. The first word is replaced before anything else looks at it. */
-export const SHORT = { w: 'watch', b: 'best', r: 'relay', q: 'queue', acc: 'accounts', sw: 'switch', wg: 'widget', gd: 'guide', su: 'setup', set: 'settings', dr: 'doctor', up: 'update', cp: 'checkpoint' };
+export const SHORT = { w: 'watch', b: 'best', r: 'relay', q: 'queue', acc: 'accounts', sw: 'switch', wg: 'widget', rc: 'remote', gd: 'guide', su: 'setup', set: 'settings', dr: 'doctor', up: 'update', cp: 'checkpoint' };
 const shortOf = (command) => Object.keys(SHORT).find((k) => SHORT[k] === command);
 export function longer(args) {
   const at = args.findIndex((a) => !a.startsWith('-'));

@@ -37,6 +37,8 @@ All figures in these pictures are samples.
 
 - A boxed panel under Claude Code, Codex, Antigravity, OpenCode, Copilot CLI, Cursor CLI, Qwen Code, or any CLI you start with `lmr run`
 - A clickable panel inside Claude Code
+- A running digital clock, with large digits in a wide window (`lmr clock 24`, `lmr clock off`)
+- When each AI last worked; for one that is out, since when and when it is back
 - Native status lines: a LimitRelay footer in Codex, and an OpenCode sidebar and home-screen plugin
 - Four colour themes, including a colour-blind safe one
 - One line for tmux, Starship or your prompt: `lmr line`
@@ -49,8 +51,17 @@ All figures in these pictures are samples.
 - Offers to switch account or move work when the one in use runs high
 - A clock and calendar, a focus timer that rings, a short task list you can hand to an AI, and reset alerts
 - A card when a new version is out: update now, later, or read what is new
-- Missed the card? **Settings, Check for updates** asks at once (Linux: at the foot of the panel, or in the tray menu)
+- **Refresh** and **Check for updates** are always in sight under the summary, and say what they found
+- Claude, ChatGPT, Antigravity and Cursor desktop apps, each with its own **Add an account**
+- Press any account to see its limits and when each resets
 - A **Feedback** button to tell us what you love or what is wrong
+
+## From your phone (`lmr remote`)
+- Every chat opened through LimitRelay, whichever AI it is, with who is working, waiting or asking you something
+- Read the screen, answer a question, write the next message, or stop it
+- Move the chat to another account or another AI when a limit is reached, and start a new chat on the computer
+- All your limits and resets
+- Private: your computer serves the page, over your own Tailscale network. [How it works](remote.md)
 
 ## Accounts
 - Second logins for Claude, Codex, OpenCode, Copilot, Qwen Code and Pi; Antigravity and Cursor change account by signing in again

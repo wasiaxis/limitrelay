@@ -135,3 +135,39 @@ test('the terminal panel shows another window\'s reading, and a reset, within a 
   assert.ok(await when(0) - resets * 1000 < 1000);
   assert.equal(await closed, 0);
 });
+
+test('the clock runs in the terminal panel by itself, and stays inside it', { skip: process.platform === 'win32' }, async () => {
+  const { box } = await import('../src/render.js');
+  const dir = temp();
+  const rows = [{ provider: 'claude', label: '', active: true, note: '', windows: {}, t: 1 }];
+  for (const cols of [70, 100, 175]) {
+    const lines = box(rows, 'claude', cols, [], 8);
+    assert.ok(lines.clock, `${cols} columns have a clock`);
+    assert.ok(lines.clock.col + (lines.clock.kind === 'big' ? 37 : 14) <= cols, `${cols}: inside the frame`);
+  }
+  assert.equal(box(rows, 'claude', 40, [], 8).clock ?? null, null);
+  const bar = path.join(dir, 'bar.js');
+  const spec = { ...box(rows, 'claude', 100, [], 8).clock, kind: 'small', cols: 80, rows: 2, line: 0, col: 40 };
+  writeFileSync(bar, `console.log(JSON.stringify({ lines: ['PANEL'], keys: [], clock: ${JSON.stringify(spec)} }));`);
+  const opts = { rows: 2, request: path.join(dir, 'request.json'), dir, bar: [process.execPath, bar] };
+  const bridge = fileURLToPath(new URL('../src/bridge.py', import.meta.url));
+  const code = `import os,pty,sys,struct,fcntl,termios,time
+pid, fd = pty.fork()
+if pid == 0:
+    time.sleep(0.2)
+    os.execvp('python3', ['python3', '-I', *sys.argv[1:]])
+fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
+data = b''
+while True:
+    try: got = os.read(fd, 65536)
+    except OSError: break
+    if not got: break
+    data += got
+sys.stdout.buffer.write(data)`;
+  const child = spawn('python3', ['-c', code, bridge, JSON.stringify(opts), process.execPath, '-e', 'setTimeout(() => {}, 4000)']);
+  let out = '';
+  child.stdout.on('data', (d) => { out += d; });
+  await new Promise((r) => child.on('close', r));
+  const times = [...out.matchAll(/\x1b\[23;40H\x1b\[0m\x1b\[1;36m([ \d]\d:\d\d:\d\d)\x1b\[22;35m(\.\d\d)/g)].map((m) => m[1] + m[2]);
+  assert.ok(new Set(times).size > 8, `it moves: ${times.length} times`);
+});

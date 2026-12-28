@@ -153,6 +153,8 @@ export function track(rows, tell = notify) {
     const windows = {};
     let chart = null;
     let weekly = null;
+    let used = r.used ?? null;
+    let stopped = null;
     for (const [k, w] of Object.entries(r.windows ?? {})) {
       const c = current(w);
       const key = `${r.provider}|${r.account ?? r.label}|${k}`;
@@ -165,6 +167,14 @@ export function track(rows, tell = notify) {
         h.days = daily(h.days, c.pct, r.t);
         changed = true;
       }
+      // more of it used than a moment ago: it was at work then
+      if (last && r.t > last[0] && c.pct > last[1] && c.pct - last[1] >= 0.1) { h.used = r.t; changed = true; }
+      if (h.used > (used ?? 0)) used = h.used;
+      if (c.pct >= 99.5) {
+        if (!h.hit || h.until !== c.resets) { h.hit = r.used && now() - r.used > 300 ? r.used : now(); h.until = c.resets; changed = true; }
+        // several can be full: the one that comes back last is what is waited for
+        if (!stopped || (c.resets ?? 0) > (stopped.resets ?? 0)) stopped = { k, at: h.hit, resets: c.resets };
+      } else if (h.hit) { delete h.hit; delete h.until; changed = true; }
       const level = c.pct >= crit ? 2 : c.pct >= warn ? 1 : 0;
       const who = `${r.provider}${r.label ? ` ${r.label}` : ''} ${TAGS[k]}`;
       if (level && claim(key, level, c.resets, LENGTH[k])) {
@@ -178,7 +188,7 @@ export function track(rows, tell = notify) {
       // the shortest limit a tool has is the one its chart follows
       if (k === 'five_hour' || !chart) { chart = day(h.hours, now()); weekly = week(h.days, now()); }
     }
-    return { ...r, windows, ...(chart ? { day: chart, week: weekly } : {}) };
+    return { ...r, windows, used, stopped, ...(chart ? { day: chart, week: weekly } : {}) };
   });
   if (changed) writeJson(file, history);
   return out;

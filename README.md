@@ -1,20 +1,23 @@
-# LimitRelay
+# LimitRelay: usage limits for Claude Code, Codex, Copilot and Antigravity
 
 [![Tests](https://github.com/wasiaxis/limitrelay/actions/workflows/test.yml/badge.svg)](https://github.com/wasiaxis/limitrelay/actions/workflows/test.yml) [![npm](https://img.shields.io/npm/v/limitrelay)](https://www.npmjs.com/package/limitrelay) [![Licence](https://img.shields.io/badge/licence-Apache--2.0-blue)](LICENSE)
 
 **See your AI coding limits in one place. When one runs out, your work moves on.**
 
-LimitRelay shows the usage limits and reset times of Claude Code, Codex, Antigravity and Copilot under your terminal CLI and beside your clock. When you hit a limit, one key hands your conversation to another AI or account. Free and open source, for macOS, Windows and Linux.
+LimitRelay is an AI usage tracker and account switcher. It shows the 5-hour, weekly and monthly limits of Claude Code, OpenAI Codex, GitHub Copilot and Google Antigravity, and when each resets, under your terminal CLI and in your menu bar, taskbar or tray. When you hit a limit, one key hands your conversation to another AI or account. Free and open source, for macOS, Windows and Linux.
 
 ![The LimitRelay widget with limits, accounts, history and an update card](docs/widget.png)
 *The macOS widget, with sample figures.*
 
-**[Install](#install)** · [Features](docs/features.md) · [Commands](docs/commands.md) · [♥ Sponsor](SPONSORS.md)
+**[Install](#install)** · [Questions](#questions) · [Features](docs/features.md) · [Commands](docs/commands.md) · [♥ Sponsor](SPONSORS.md)
+
+Useful to you? **[Star it](https://github.com/wasiaxis/limitrelay)** so that others can find it.
 
 ## What it does
 
 **See every limit**
 - 5-hour, weekly and monthly usage with reset times, for every account
+- When each AI last worked, and since when one has been out
 - A warning when a limit will not last at your pace, and which AI has the most room
 - History for the last 24 hours and 7 days, tokens per project and estimated cost per account
 
@@ -23,9 +26,10 @@ LimitRelay shows the usage limits and reset times of Claude Code, Codex, Antigra
 - **Switch account:** carry on the same Claude or Codex chat on a second login, from the terminal, the Claude panel or the widget; Copilot, OpenCode, Qwen Code, Pi, Antigravity and Cursor change account too
 - **Or wait:** `lmr wait codex` reopens the chat when the limit starts again, and `lmr queue` runs tasks as limits allow
 - **Automatic switching** at the level you choose, if you turn it on
+- **From your phone:** `lmr remote` shows your open chats anywhere; answer, write, or move them to another AI ([how](docs/remote.md))
 
 **Right where you work**
-- One panel under Claude Code, Codex, Antigravity, OpenCode, Copilot CLI, Cursor CLI, Qwen Code and Pi
+- One panel with a running clock under Claude Code, Codex, Antigravity, OpenCode, Copilot CLI, Cursor CLI, Qwen Code and Pi
 - A widget in the menu bar, taskbar or tray: six layouts, light and dark, your own colour
 - Claude, ChatGPT and Antigravity desktop apps, each account in its own window
 - A clock and calendar, a focus timer, a short task list, and a note when a limit is back
@@ -172,6 +176,20 @@ Type the short one, the long one, or mix them: every command works each way.
 
 In the terminal, `lmr help` shows these, `lmr help all` shows everything and `lmr help <command>` explains one. The [command reference](docs/commands.md) has them all.
 
+## Questions
+
+**How do I see my Claude Code usage limit and when it resets?** Run `lmr` for the 5-hour and weekly limits, how much is used and the reset times. `lmr widget` keeps them in the macOS menu bar, the Windows taskbar or the Linux tray.
+
+**Claude Code says "usage limit reached". What can I do?** Press `Ctrl+]` then `r` to continue in Codex, Copilot or another AI, `Ctrl+]` then `a` to continue the same chat on another account, or run `lmr wait claude` to reopen it when the limit resets.
+
+**Can I track Codex, Copilot and Antigravity limits too?** Yes, side by side with Claude Code. The [compatibility table](#compatibility) says what each tool reports.
+
+**Can I use two Claude Code or Codex accounts?** Yes: `lmr acc` adds a login and `lmr sw` changes to it. Read the [note on multiple accounts](#a-note-on-multiple-accounts) first.
+
+**Does it send my code or logins anywhere?** LimitRelay has no server. [What leaves your computer](SECURITY.md#what-leaves-your-computer) is listed in full.
+
+[More questions and answers](docs/faq.md)
+
 ## Compatibility
 
 | Tool | Panel | Limits shown | Extra accounts | Relay from | Relay to |
@@ -196,7 +214,9 @@ Any other CLI gets the panel too: `lmr run <cli>`.
 | [Features](docs/features.md) | Everything it does, and what to try first |
 | [Commands](docs/commands.md) | Every command and key |
 | [Accounts and relay](docs/accounts-and-relay.md) | Second logins, handoffs, automatic switching |
+| [Remote control](docs/remote.md) | Your open chats on your phone, from anywhere |
 | [Configuration](docs/configuration.md) | Themes, thresholds, files and environment variables |
+| [Questions](docs/faq.md) | Usage limits, resets, accounts and moving between AIs |
 | [Troubleshooting](docs/troubleshooting.md) | Common problems and fixes |
 | [Architecture](docs/architecture.md) | How it works, for contributors |
 | [Highlights](docs/highlights.md) | Talking points and a demo script for tutorials |

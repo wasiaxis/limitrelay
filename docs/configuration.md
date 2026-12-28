@@ -18,6 +18,7 @@ The easiest way is the menu: run `lmr settings`. Settings can also be changed wi
 | `auto` | `"off"` | Automatic switching |
 | `notify` | `true` | Desktop notifications |
 | `bar` | `true` | Terminal panel |
+| `clock` | `"12"` | The running clock in the panel: `12` or `24` hours, or `off` |
 | `tips` | `true` | Rotating tips on the panel |
 | `goodbye` | `true` | The one-line sign-off after a session |
 | `order` | `["claude","codex","antigravity","opencode","gemini"]` | Relay preference; edit the file to change it |

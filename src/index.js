@@ -20,6 +20,8 @@ const cacheFile = () => path.join(stateDir(), 'rows.json');
 // `called` is the name an only account was given; `label` tells several apart, and is part of what a card is known by
 function decorate(rows, only) {
   return track(rows.filter((r) => !only || r.provider === only).map((r) => {
+    // accounts share their chats, so with several these files do not say whose they were
+    if (r.provider === 'codex' && rows.filter((o) => o.provider === 'codex').length === 1) r = { ...r, used: codex.lastUsed(r.account) || null };
     if (!r.account) return { ...r, called: given(r.provider, 'main'), active: true };
     const many = rows.filter((o) => o.provider === r.provider).length > 1;
     const shown = title(r.provider, r.account);

@@ -1,7 +1,7 @@
 {
   "name": "limitrelay",
   "version": "0.15.0",
-  "description": "See Claude Code, Codex, Antigravity and Copilot limits in your terminal and beside your clock, and move your work on when one runs out",
+  "description": "AI usage tracker for Claude Code, Codex, Copilot and Antigravity: see usage limits and reset times in your terminal, menu bar or tray, and switch AI or account when one runs out",
   "license": "Apache-2.0",
   "type": "module",
   "files": ["bin", "src", "hooks/*.tsx", "hooks/*.json", "!hooks/*.test.tsx", "types", "plugin", ".claude-plugin", "docs/*.md", "docs/widget.png", "NOTICE", "TRADEMARKS.md", "CHANGELOG.md"],
@@ -21,7 +21,9 @@
     "antigravity",
     "opencode",
     "copilot-cli", "cursor-cli", "qwen-code",
-    "usage-limits", "rate-limits", "usage-tracker",
+    "usage-limits", "rate-limits", "usage-tracker", "usage-monitor",
+    "claude-usage", "claude-code-usage", "codex-usage", "codex-cli", "ai-usage",
+    "statusline", "account-switcher",
     "ai-coding", "claude", "copilot", "menubar", "system-tray",
     "cli"
   ],

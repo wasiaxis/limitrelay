@@ -81,8 +81,8 @@ function Set-Palette {
 # a brand's colour as text or an icon: deeper on white
 function Tone($c) { if ($script:C.dark) { Tint $c } else { Paint ($c[0] * 0.7) ($c[1] * 0.7) ($c[2] * 0.7) } }
 
-$BRAND = @{ claude = @(217, 119, 87); codex = @(16, 163, 127); antigravity = @(86, 120, 246); copilot = @(137, 87, 229); deepseek = @(77, 107, 254); opencode = @(96, 104, 122) }
-$MARKS = @{ claude = 'Cl'; codex = 'GP'; antigravity = 'Ag'; copilot = 'Cp'; deepseek = 'Ds'; opencode = 'Oc' }
+$BRAND = @{ claude = @(217, 119, 87); codex = @(16, 163, 127); antigravity = @(86, 120, 246); copilot = @(137, 87, 229); deepseek = @(77, 107, 254); opencode = @(96, 104, 122); cursor = @(72, 78, 92) }
+$MARKS = @{ claude = 'Cl'; codex = 'GP'; antigravity = 'Ag'; copilot = 'Cp'; deepseek = 'Ds'; opencode = 'Oc'; cursor = 'Cu' }
 $DOT = [string][char]0x00B7
 $RELOAD = [string][char]0x21BB
 
@@ -301,8 +301,20 @@ function Invoke-Choice($run) {
     'use' { Wait-Node "use $value"; Request-View -Again }
     # `widget login` also starts a widget, which answers that one is already running
     'login' { Wait-Node "widget $(if ($script:v.atLogin) { 'logout' } else { 'login' })"; Request-View -Again }
-    'refresh' { Request-View -Again }
-    'check' { Wait-Node "update --check $value"; Request-View -Again }
+    'refresh' {
+      $script:reading = $true
+      if ($script:panel -and $script:panel.IsVisible) { Show-Content }
+      Request-View -Again
+    }
+    'check' {
+      if ($script:checking) { return }
+      $script:checking = $true
+      $here = $script:panel -and $script:panel.IsVisible
+      if ($here) { Show-Content; $script:panel.Dispatcher.Invoke([Action] {}, [Windows.Threading.DispatcherPriority]::Background) } # shown before the wait
+      try { Wait-Node "update --check $value" } finally { $script:checking = $false }
+      Request-View -Again
+      if ($here) { Show-Content }
+    }
     'offer' { Wait-Node "widget offer $value"; Request-View -Again }
     'doing' { Wait-Node "widget $value"; Request-View -Again }
     'did' { Wait-Node "widget $value"; $script:pages = @($script:pages | Select-Object -SkipLast 1); $script:current = -1; Request-View -Again; Show-Content }
@@ -408,16 +420,29 @@ function Get-Changes($tool, $name) {
   else { @{ title = "Remove$([char]0x2026)"; icon = 'trash'; run = @('behind', "change $id remove") } }
 }
 
+# an account's own limits, at the top of its page
+function Get-Usage($u) {
+  if (-not $u) { return }
+  $group = ''
+  foreach ($l in @($u.limits | Where-Object { $_ })) {
+    if ($l.group -and $l.group -ne $group) { @{ head = $l.group } }
+    $group = $l.group
+    @{ limit = $l }
+  }
+  foreach ($said in @($u.note, $(if (@($u.limits | Where-Object { $_ }).Count) { $u.from })) | Where-Object { $_ }) { @{ note = $said } }
+  @{ rule = $true }
+}
+
 function Get-Lists {
   $desktop = @(foreach ($a in @($script:v.desktop | Where-Object { $_ })) {
-    @{ id = $a.id; title = $a.title; chips = @(foreach ($one in @($a.profiles)) { @{ words = $one.label; on = [bool]$one.open; faded = (-not $one.open -and -not $one.ready); live = [bool]$one.open; mark = $(if ($one.open) { 0 } elseif ($one.ready) { 0x2713 } else { 0x25CB }); run = @('page', @('app', $a.id, $one.name)) } }) }
+    @{ id = $a.id; title = $a.title; chips = @(foreach ($one in @($a.profiles)) { @{ words = $one.label; use = $one.usage; on = [bool]$one.open; faded = (-not $one.open -and -not $one.ready); live = [bool]$one.open; mark = $(if ($one.open) { 0 } elseif ($one.ready) { 0x2713 } else { 0x25CB }); run = @('page', @('app', $a.id, $one.name)) } }) }
   })
   $terminal = @(foreach ($a in @($script:v.accounts | Where-Object { $_ })) {
     $names = @($a.names); $labels = @($a.labels)
-    @{ id = $a.tool; title = $(if ($a.tool -eq 'codex') { 'ChatGPT' } else { 'Claude' }); chips = @(for ($n = 0; $n -lt $names.Count; $n++) { @{ words = $labels[$n]; on = $names[$n] -eq $a.selected; live = [bool]@($script:v.items | Where-Object { $_.live -and $_.id -eq "$($a.tool)|$(if ($names.Count -gt 1) { $labels[$n] })" }).Count; mark = 0; run = @('page', @('account', $a.tool, $names[$n])) } }) }
+    @{ id = $a.tool; title = $(if ($a.tool -eq 'codex') { 'ChatGPT' } else { 'Claude' }); chips = @(for ($n = 0; $n -lt $names.Count; $n++) { @{ words = $labels[$n]; use = @($a.usage)[$n]; on = $names[$n] -eq $a.selected; live = [bool]@($script:v.items | Where-Object { $_.live -and $_.id -eq "$($a.tool)|$(if ($names.Count -gt 1) { $labels[$n] })" }).Count; mark = 0; run = @('page', @('account', $a.tool, $names[$n])) } }) }
   })
   $terminal += @(foreach ($tool in @($script:v.profiles | Where-Object { $_ })) {
-    @{ id = $tool.tool; title = $tool.title; chips = @(foreach ($n in @($tool.names)) { $mail = Get-Who $tool.tool $n; $called = Get-Called $tool $n; @{ words = $(if ($mail -eq '') { 'sign in' } elseif ($called) { $called } else { 'main' }); on = $false; mark = 0; run = @('page', @('profile', $tool.tool, $n, $tool.title)) } }) }
+    @{ id = $tool.tool; title = $tool.title; chips = @(foreach ($n in @($tool.names)) { $mail = Get-Who $tool.tool $n; $called = Get-Called $tool $n; @{ words = $(if ($mail -eq '') { 'sign in' } elseif ($called) { $called } else { 'main' }); use = @($tool.usage)[[Array]::IndexOf(@($tool.names), $n)]; on = $false; mark = 0; run = @('page', @('profile', $tool.tool, $n, $tool.title)) } }) }
   })
   @{ desktop = $desktop; terminal = $terminal }
 }
@@ -437,33 +462,39 @@ function New-Switcher($tabs, $shownTab) {
   $all
 }
 
-function New-Accounts($list, $shownTab, $width, $rowHigh) {
+function New-Accounts($list, $shownTab, $width) {
   $inside = Stack
   $title = Text $(if ($shownTab -eq 'desktop') { 'Desktop apps' } else { 'Terminal accounts' }) 11 $script:C.faint 'SemiBold'
   $manage = Box (Text "Manage  $([char]0x203A)" 11 $script:C.soft 'Medium' 'Center') $CLEAR 11
   $manage.Width = 72; $manage.Height = 22
   # the way to everything else about these accounts
   [void]$inside.Children.Add((Row @('*', 'auto') @($title, (Target $manage @('page', @($shownTab))))))
-  $from = 104
-  $room = $width - 18 - 16 - $from
-  $most = ($list | ForEach-Object { $_.chips.Count } | Measure-Object -Maximum).Maximum
-  $columns = [int][Math]::Min([Math]::Max(2, $most), [Math]::Max(2, [Math]::Floor($room / 96)))
+  $from = 86
+  $columns = [int][Math]::Max(1, [Math]::Floor(($width - 34 - $from) / 200))
   foreach ($a in $list) {
     $chips = @($a.chips)
-    if ($chips.Count -gt $columns) { $chips = @($chips | Select-Object -First ($columns - 1)) + @{ words = "+$($a.chips.Count - $columns + 1) more"; run = @('page', @($shownTab)) } }
+    if ($chips.Count -gt 5) { $chips = @($chips | Select-Object -First 4) + @{ words = "+$($a.chips.Count - 4) more"; run = @('page', @($shownTab)) } }
+    # each account is a line of its own: its name, and what is used of each limit with when it starts again
     $grid = Even $columns
     foreach ($c in $chips) {
       $mark = if ($c.mark -and -not $c.live) { "$([char]$c.mark) " } else { '' }
-      $t = Text "$mark$($c.words)" 11 $(if ($c.on) { $script:C.ok } elseif ($c.faded) { $script:C.faint } else { $script:C.ink }) $(if ($c.on) { 'SemiBold' } else { 'Medium' }) 'Center'
-      if ($c.live) { $t = Add-Pulse $t }
-      $chip = Box $t $(if ($c.on) { $script:C.on } else { $script:C.chip }) 13
-      $chip.Height = 26; $chip.Margin = Thick 0 0 4 0; $chip.Padding = Thick 4 0 4 0
+      $t = Text "$mark$($c.words)" 11.5 $(if ($c.on) { $script:C.ok } elseif ($c.faded) { $script:C.faint } else { $script:C.ink }) $(if ($c.on) { 'SemiBold' } else { 'Medium' })
+      if ($c.live) { $t = Add-Pulse $t; $t.HorizontalAlignment = 'Left' }
+      $said = Stack
+      $said.VerticalAlignment = 'Center'
+      $lines = @($c.use.short | Where-Object { $_ })
+      foreach ($l in $lines) { [void]$said.Children.Add((Text $l 10 $script:C.soft)) }
+      $chip = Box $(if ($lines.Count) { Row @('74', '*') @($t, $said) } else { $t }) $(if ($c.on) { $script:C.on } else { $script:C.chip }) 9
+      $chip.Height = $(if ($lines.Count) { 36 } else { 28 }); $chip.Margin = Thick 0 0 4 4; $chip.Padding = Thick 7 0 4 0
       [void]$grid.Children.Add((Target $chip $c.run '' $(if ($c.on) { $script:C.bar.ok } else { $script:C.track })))
     }
     $name = Text $a.title 12 $script:C.ink 'SemiBold'
     $name.Margin = Thick 6 0 0 0
-    $line = Row @('20', ($from - 20), '*') @((Badge $a.id $a.title), $name, $grid)
-    $line.Height = $rowHigh
+    $badge = Badge $a.id $a.title
+    $badge.VerticalAlignment = 'Top'; $badge.Margin = Thick 0 5 0 0
+    $name.VerticalAlignment = 'Top'; $name.Margin = Thick 6 7 0 0
+    $line = Row @('20', ($from - 20), '*') @($badge, $name, $grid)
+    $line.Margin = Thick 0 0 0 4
     [void]$inside.Children.Add($line)
   }
   $legend = Text $(if ($shownTab -eq 'desktop') { "$([char]0x25CF) Open now    $([char]0x2713) Signed in    $([char]0x25CB) Not signed in" } else { "$([char]0x25CF) In use now    Green edge: new windows    Click for options" }) 10 $script:C.faint
@@ -713,7 +744,9 @@ function Get-Page($where) {
           @{ title = "Offer to switch:  $(Get-Offered $v.offer)"; icon = 'swap'; more = $true; run = @('page', @('offer')) }
           @{ title = 'Start at login'; icon = 'power'; on = [bool]$v.atLogin; run = @('login') }
           @{ title = 'Refresh now'; icon = 'refresh'; run = @('refresh') }
-          @{ title = $v.version.title; sub = $v.version.sub; icon = 'download'; run = $(if ($v.version.ready) { @('terminal', 'update') } else { @('check', '') }) }
+          @{ title = $v.version.title; sub = $(if ($script:checking) { "Asking GitHub$([char]0x2026)" } else { $v.version.sub }); icon = 'download'; run = $(if ($v.version.ready) { @('terminal', 'update') } else { @('check', '') }) }
+          @{ title = 'Control from your phone'; sub = 'See and answer your open chats, anywhere'; icon = 'terminal'; run = @('terminal', 'remote') }
+          @{ title = 'Restart the widget'; sub = 'If something looks wrong or stuck'; icon = 'refresh'; run = @('behind', 'restart') }
           @{ title = 'Quit LimitRelay'; icon = 'quit'; run = @('quit') }) }
     }
     'offer' {
@@ -750,7 +783,7 @@ function Get-Page($where) {
     'everyone' {
       $rows = @()
       if (@($v.accounts | Where-Object { $_ }).Count) { $rows += @{ title = 'Terminal'; icon = 'terminal'; more = $true; sub = 'Claude, ChatGPT and others on the command line'; run = @('page', @('terminal')) } }
-      if (@($v.desktop | Where-Object { $_ }).Count) { $rows += @{ title = 'Desktop apps'; icon = 'desktop'; more = $true; sub = 'The Claude, ChatGPT and Antigravity windows'; run = @('page', @('desktop')) } }
+      if (@(@($v.desktop) + @($v.missing) | Where-Object { $_ }).Count) { $rows += @{ title = 'Desktop apps'; icon = 'desktop'; more = $true; sub = 'The Claude, ChatGPT, Antigravity and Cursor windows'; run = @('page', @('desktop')) } }
       @{ title = 'Accounts'; rows = $rows }
     }
     'desktop' {
@@ -758,10 +791,13 @@ function Get-Page($where) {
           @{ head = $a.title }
           foreach ($one in @($a.profiles)) {
             $said = if ($one.open) { 'Open now' } elseif ($one.ready) { 'Signed in' } else { 'Not signed in yet' }
-            @{ title = $one.label; icon = $(if ($one.open) { 'dot' } else { 'circle' }); tint = $(if ($one.open) { @(46, 184, 98) }); more = $true; run = @('page', @('app', $a.id, $one.name)); sub = (@($said, $one.email) | Where-Object { $_ }) -join "  $DOT  " }
+            @{ title = $one.label; icon = $(if ($one.open) { 'dot' } else { 'circle' }); tint = $(if ($one.open) { @(46, 184, 98) }); more = $true; run = @('page', @('app', $a.id, $one.name)); lines = @($one.usage.lines); sub = (@($said, $one.email) | Where-Object { $_ }) -join "  $DOT  " }
           }
+          @{ title = "Add $(if ($a.title -match '^[aeiou]') { 'an' } else { 'a' }) $($a.title) account$([char]0x2026)"; icon = 'add'; run = @('behind', "app $($a.id) - add") }
         })
-      if (@($v.desktop | Where-Object { $_.extra }).Count) { $rows += @{ head = ' ' }; $rows += @{ title = "Add an account$([char]0x2026)"; icon = 'add'; run = @('behind', 'apps') } }
+      $away = @($v.missing | Where-Object { $_ })
+      if ($away.Count) { $rows += @{ head = 'Not found on this computer' } }
+      foreach ($a in $away) { $rows += @{ title = "Get $($a.title)"; icon = 'download'; run = @('visit', $a.url) } }
       @{ title = 'Desktop apps'; rows = $rows }
     }
     'switch' {
@@ -779,13 +815,13 @@ function Get-Page($where) {
           $names = @($a.names); $labels = @($a.labels); $emails = @($a.emails)
           for ($n = 0; $n -lt $names.Count; $n++) {
             $used = $names[$n] -eq $a.selected
-            @{ title = $labels[$n]; icon = $(if ($used) { 'done' } else { 'circle' }); tint = $(if ($used) { @(46, 184, 98) }); more = $true; run = @('page', @('account', $a.tool, $names[$n])); sub = (@($(if ($used) { 'In use' }), $(if ($emails[$n]) { $emails[$n] } else { 'Click to manage' })) | Where-Object { $_ }) -join "  $DOT  " }
+            @{ title = $labels[$n]; icon = $(if ($used) { 'done' } else { 'circle' }); tint = $(if ($used) { @(46, 184, 98) }); more = $true; run = @('page', @('account', $a.tool, $names[$n])); sub = (@($(if ($used) { 'In use' }), $(if ($emails[$n]) { $emails[$n] } else { 'Click to manage' })) | Where-Object { $_ }) -join "  $DOT  "; lines = @(@($a.usage)[$n].lines) }
           }
           @{ title = "Add a $(App-Name $a) account$([char]0x2026)"; icon = 'add'; run = @('behind', "add $($a.tool)") }
         })
       $rows += @(foreach ($tool in @($v.profiles | Where-Object { $_ })) {
           @{ head = $tool.title }
-          foreach ($n in @($tool.names)) { $mail = Get-Who $tool.tool $n; $called = Get-Called $tool $n; @{ title = $(if ($called) { $called } else { 'Your usual login' }); sub = $(if ($mail) { $mail } elseif ($mail -eq '') { 'Not signed in yet' }); icon = 'circle'; more = $true; run = @('page', @('profile', $tool.tool, $n, $tool.title)) } }
+          foreach ($n in @($tool.names)) { $mail = Get-Who $tool.tool $n; $called = Get-Called $tool $n; @{ title = $(if ($called) { $called } else { 'Your usual login' }); sub = $(if ($mail) { $mail } elseif ($mail -eq '') { 'Not signed in yet' }); icon = 'circle'; more = $true; lines = @(@($tool.usage)[[Array]::IndexOf(@($tool.names), $n)].lines); run = @('page', @('profile', $tool.tool, $n, $tool.title)) } }
           if ($tool.more -eq $false) { @{ title = "Sign in with another account$([char]0x2026)"; icon = 'add'; run = @('behind', "profile $($tool.tool) main switch") } }
           else { @{ title = "Add $(if ($tool.title -match '^[aeiou]') { 'an' } else { 'a' }) $($tool.title) account$([char]0x2026)"; icon = 'add'; run = @('behind', "profile $($tool.tool) - add") } }
         })
@@ -795,20 +831,21 @@ function Get-Page($where) {
       $a = @($v.desktop | Where-Object { $_.id -eq $where[1] })[0]
       $one = @($a.profiles | Where-Object { $_.name -eq $where[2] })[0]
       $id = "$($where[1]) $($where[2])"
-      $rows = @(@{ title = $(if ($one.ready -or $one.open) { 'Open its window' } else { "Open its window and sign in$([char]0x2026)" }); icon = 'open'; run = @('behind', "app $id") })
+      $rows = @(Get-Usage $one.usage)
+      $rows += @(@{ title = $(if ($one.ready -or $one.open) { 'Open its window' } else { "Open its window and sign in$([char]0x2026)" }); icon = 'open'; run = @('behind', "app $id") })
       # an account shared with the terminal is renamed and signed in there, for both
       if ($a.tool) { $rows += @(Get-Changes $a.tool $where[2]) }
       else { $rows += @{ title = "Rename$([char]0x2026)"; icon = 'pencil'; run = @('behind', "app $id rename") } }
       # its terminal tool can sign in and out for the app as well: they share one sign-in
-      if (-not $a.tool -and $where[2] -eq 'main' -and @($v.profiles | Where-Object { $_.tool -eq $a.id }).Count) {
+      if (-not $a.tool -and $where[2] -eq 'main' -and @($v.profiles | Where-Object { $_.tool -eq $a.id -and $_.app }).Count) {
         $rows += @{ title = "Sign in with another account$([char]0x2026)"; icon = 'people'; run = @('behind', "profile $($a.id) main switch") }
         $rows += @{ title = "Sign out$([char]0x2026)"; icon = 'quit'; run = @('behind', "profile $($a.id) main logout") }
       }
       if (-not $a.tool -and $where[2] -ne 'main') {
         $rows += @{ title = "Remove$([char]0x2026)"; icon = 'trash'; run = @('behind', "app $id remove") }
       }
-      $rows += @{ title = "Add another account$([char]0x2026)"; icon = 'add'; run = @('behind', $(if ($a.tool) { "add $($a.tool)" } else { 'apps' })) }
-      @{ title = "$($a.title) $DOT $($one.label)"; rows = $rows }
+      $rows += @{ title = "Add another account$([char]0x2026)"; icon = 'add'; run = @('behind', "app $($a.id) - add") }
+      @{ title = "$($a.title) $DOT $($one.label)"; single = $true; rows = $rows }
     }
     'profile' {
       $mail = Get-Who $where[1] $where[2]
@@ -825,12 +862,13 @@ function Get-Page($where) {
       $rows += @{ title = "Rename$([char]0x2026)"; icon = 'pencil'; run = @('behind', "profile $id rename") }
       if ($single -and $mail) { $rows += @{ title = "Sign out$([char]0x2026)"; icon = 'quit'; run = @('behind', "profile $id logout") } }
       if ($where[2] -ne 'main') { $rows += @{ title = "Remove$([char]0x2026)"; icon = 'trash'; run = @('behind', "profile $id remove") } }
-      @{ title = "$($where[3]) $DOT $(if ($called) { $called } else { 'your usual login' })"; rows = $rows }
+      @{ title = "$($where[3]) $DOT $(if ($called) { $called } else { 'your usual login' })"; single = $true; rows = @(Get-Usage @($tool.usage)[[Array]::IndexOf(@($tool.names), $where[2])]) + $rows }
     }
     'account' {
       $a = @($v.accounts | Where-Object { $_.tool -eq $where[1] })[0]
       $id = "$($where[1]) $($where[2])" # tool and account names hold only letters, digits, - and _
-      @{ title = "$(App-Name $a) $DOT $(@($a.labels)[[Array]::IndexOf(@($a.names), $where[2])])"; rows = @(
+      @{ title = "$(App-Name $a) $DOT $(@($a.labels)[[Array]::IndexOf(@($a.names), $where[2])])"; single = $true; rows = @(
+          Get-Usage @($a.usage)[[Array]::IndexOf(@($a.names), $where[2])]
           @{ title = "Open a window with it$([char]0x2026)"; icon = 'open'; run = @('behind', "open $id") }
           $(if ($a.selected -eq $where[2]) { @{ title = 'In use for new windows'; icon = 'done'; on = $true; run = @('back') } } else { @{ title = 'Switch to it'; icon = 'swap'; run = @('behind', "switch $id") } })
           @{ title = "Always use for a project$([char]0x2026)"; icon = 'pin'; run = @('behind', "pin $id") }
@@ -893,6 +931,18 @@ function New-Page($where, $width) {
       continue
     }
     if ($r.chart) { [void]$flow.Children.Add((New-Chart $r.chart ($each * $per + 16) $script:v.warn $script:v.crit)); continue }
+    if ($r.rule) { $rule = Separator; $rule.Width = $each * $per - 16; $rule.Margin = Thick 8 5 8 6; [void]$flow.Children.Add($rule); continue }
+    if ($r.note) { $said = Text $r.note 11 $script:C.soft; $said.Width = $each * $per - 20; $said.Margin = Thick 10 2 10 1; [void]$flow.Children.Add($said); continue }
+    if ($r.limit) { # one limit of this account: its bar, its figure and its reset
+      $l = $r.limit
+      $meter = Meter $l.left $script:C.bar[$l.level] 7
+      $meter.Margin = Thick 0 0 8 0
+      $back = "$(if ($l.resets) { "$RELOAD $($l.resets)  $DOT  " })$($l.at)"
+      $line = Row @('58', '*', '42', 'auto') @((Text $l.tag 11.5 $script:C.soft), $meter, (Text "$($l.left)%" 12.5 $script:C[$l.level] 'SemiBold'), (Text $back 10.5 $script:C.soft 'Normal' 'Right'))
+      $line.Width = $each * $per - 20; $line.Height = 24; $line.Margin = Thick 10 0 10 0
+      [void]$flow.Children.Add($line)
+      continue
+    }
     if ($r.month) { [void]$flow.Children.Add((New-Month ($each * $per + 16))); continue }
     if ($r.plain) { # to be read, not pressed
       $said = Stack
@@ -907,9 +957,11 @@ function New-Page($where, $width) {
     $words.VerticalAlignment = 'Center'
     [void]$words.Children.Add((Text $r.title 13))
     if ($r.sub) { [void]$words.Children.Add((Text $r.sub 11 $script:C.faint)) }
+    $figures = @($r.lines | Where-Object { $_ } | Select-Object -First 2)
+    foreach ($l in $figures) { [void]$words.Children.Add((Text $l 11 $script:C.soft)) }
     $end = if ($r.on) { Symbol 'check' (Tint $script:accent) 12 } elseif ($r.more) { Symbol 'more' $script:C.faint 10 }
     $box = Box (Row @('34', '*', '26') @($glyph, $words, $end)) $CLEAR 7
-    $box.Width = $each; $box.Height = $(if ($r.sub) { 40 } else { 29 }); $box.Margin = Thick 0 0 0 1
+    $box.Width = $each; $box.Height = $(if ($r.sub) { 40 } else { 29 }) + 15 * $figures.Count; $box.Margin = Thick 0 0 0 1
     [void]$flow.Children.Add((Target $box $r.run))
   }
   # a long page scrolls rather than leave the screen
@@ -945,16 +997,15 @@ function New-Main($tallest, $tight, $cap) {
   $lists = Get-Lists
   $tabs = @('desktop', 'terminal' | Where-Object { @($lists[$_]).Count })
   $shownTab = if ($tabs -contains $script:tab) { $script:tab } elseif ($tabs -contains 'terminal' -and @($v.items | Where-Object { $_.live -and @($v.desktop | ForEach-Object { $_.id }) -notcontains $_.provider }).Count) { 'terminal' } else { $tabs[0] }
-  $rowHigh = if ($tight) { 30 } else { 34 }
   # Copilot and DeepSeek have no desktop app, so they belong to the terminal only
   $apps = @($v.desktop | Where-Object { $_ } | ForEach-Object { $_.id })
   $every = @($v.items | Where-Object { $_ })
   $items = @(if ($shownTab -eq 'desktop') { $every | Where-Object { $_.id.Split('|')[0] -in $apps } } else { $every })
   # how it is arranged comes from every card and the longer list, so that switching never changes the width
   $half = if ($layout -eq 'rings') { 128 } else { 84 }
-  $longest = if ($tabs.Count) { ($tabs | ForEach-Object { @($lists[$_]).Count } | Measure-Object -Maximum).Maximum } else { 0 }
+  $longest = if ($tabs.Count) { ($tabs | ForEach-Object { $sum = 0; foreach ($a in @($lists[$_])) { $sum += 4 + 40 * [Math]::Min(5, @($a.chips).Count) }; $sum } | Measure-Object -Maximum).Maximum } else { 0 }
   $clockShown = -not ($v -and $v.look.clock -eq 'hidden')
-  $shortRoom = $tallest - 260 - $(if ($clockShown) { 88 } else { 0 }) - $(if ($v -and $v.look.tools -ne 'hidden') { 34 } else { 0 }) - $(if ($v -and $v.focus) { 46 } else { 0 }) - $(if ($tabs.Count) { 102 + $longest * $rowHigh } else { 0 })
+  $shortRoom = $tallest - 260 - $(if ($clockShown) { 88 } else { 0 }) - $(if ($v -and $v.look.tools -ne 'hidden') { 34 } else { 0 }) - $(if ($v -and $v.focus) { 46 } else { 0 }) - $(if ($tabs.Count) { 102 + $longest } else { 0 })
   $across = 2 # the cards scroll when they do not fit, so the layout chosen stays
   $columns = if ($halves) { 1 } elseif ($layout -eq 'wide') { [Math]::Min($(if ($every.Count -gt 6) { 3 } else { 2 }), [Math]::Max(1, $every.Count)) } else { 1 }
   $width = if ($halves) { 16 + 162 * $across } else { 340 * $columns }
@@ -1002,6 +1053,22 @@ function New-Main($tallest, $tight, $cap) {
     $ready = Box (Row @('*', 'auto') @((Text "$([char]0x2B06)  LimitRelay $($v.update) is ready" 12 $green 'SemiBold'), (Text 'Update now' 11.5 $script:C.ink 'SemiBold'))) $soft 10
     $ready.Padding = Thick 12 7 12 7; $ready.Margin = Thick 8 0 8 6
     [void]$page.Children.Add((Target $ready @('terminal', 'update') 'u' $script:C.edge))
+  } elseif ($v -and $v.version) {
+    # always in sight: read the limits again, and ask for a new version
+    $dots = [string][char]0x2026
+    $tiles = @(foreach ($one in @(
+          @('refresh', $(if ($script:reading) { "Refreshing$dots" } else { 'Refresh' }), $(if ($v.read) { "Read $($v.read)" }), @('refresh'), 'r'),
+          @('download', $(if ($script:checking) { "Checking$dots" } else { 'Check for updates' }), $(if ($script:checking) { "Asking GitHub$dots" } else { $v.version.line }), @('check', ''), 'u'))) {
+        $words = Stack
+        [void]$words.Children.Add((Text $one[1] 11.5 $script:C.ink 'SemiBold'))
+        [void]$words.Children.Add((Text $one[2] 9.5 $script:C.soft))
+        $look = Box (Row @('24', '*') @((Symbol $one[0] (Tint $script:accent) 14), $words)) $script:C.tile 9
+        $look.Padding = Thick 9 4 6 4; $look.Margin = Thick 0 0 4 0
+        Target $look $one[3] $one[4] $script:C.edge
+      })
+    $line = Row @('112', '*') $tiles
+    $line.Margin = Thick 8 0 4 6
+    [void]$page.Children.Add($line)
   }
 
   if ($tabs.Count -gt 1) { [void]$page.Children.Add((New-Switcher $tabs $shownTab)) }
@@ -1028,7 +1095,7 @@ function New-Main($tallest, $tight, $cap) {
   [void]$page.Children.Add($(if ($cap) { New-Scroller $grid $cap } else { $grid }))
   [void]$page.Children.Add((Separator))
   if ($shownTab) {
-    [void]$page.Children.Add((New-Accounts @($lists[$shownTab]) $shownTab $width $rowHigh))
+    [void]$page.Children.Add((New-Accounts @($lists[$shownTab]) $shownTab $width))
     [void]$page.Children.Add((Separator))
   }
 
@@ -1644,15 +1711,17 @@ function Receive-Who {
 function Receive-View {
   if (-not $script:asked) { $script:wait.Stop(); return }
   if (-not $script:asked.words.IsCompleted) {
-    if (([DateTime]::Now - $script:asked.at).TotalSeconds -gt 60) { try { $script:asked.process.Kill() } catch { } $script:asked = $null }
+    if (([DateTime]::Now - $script:asked.at).TotalSeconds -gt 60) { try { $script:asked.process.Kill() } catch { } $script:asked = $null; $script:reading = $false }
     return
   }
   $words = $script:asked.words.Result
   $script:asked = $null
+  $pressed = $script:reading
+  $script:reading = $false
   $script:wait.Stop()
   $script:seen = Get-Figures
   # drawn again only when something differs
-  if (-not $words -or $words -eq $script:shown) { return }
+  if (-not $words -or $words -eq $script:shown) { if ($pressed -and $script:panel.IsVisible) { Show-Content }; return }
   try { $script:v = $words | ConvertFrom-Json } catch { return }
   $script:shown = $words
   Show-Pill

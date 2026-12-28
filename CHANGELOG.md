@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.16.0
+
+- **Remote control.** `lmr remote` shows a code; scan it, and your phone sees every open AI chat from anywhere: who is working, waiting or asking. Answer, write, stop, move the chat to another account or AI, or start a new one. It runs on your own computer over your own Tailscale network, with no server of ours, and is off until you turn it on. [How it works](docs/remote.md).
+- **Widget: reset times beside every account.** The 5-hour limit shows the time it starts again, the weekly one the date.
+- **A running clock in the terminal panel** and in Claude Code: large digits in a wide window, small ones otherwise. `lmr clock 24` for 24 hours, `lmr clock off` to hide it.
+- **When each AI last worked.** An AI that is out says since when and when it is back, and a session ends with its start, end and length.
+- **Widget: every account shows its usage.** Press an account to see its 5-hour and weekly limits and when each resets; the lists show the figures too.
+- **Moving to another AI carries much more.** The next AI gets the conversation in order with every command, edit and result, the plan, the files changed, earlier summaries and where it stopped, and can search the whole conversation. Before, it got 14 messages and 4 replies.
+- Fixed: from newer OpenCode versions, none of the AI's replies came along.
+- Fixed: with several Claude chats open in one folder, a move could take the wrong one.
+- **Refresh** and **Check for updates** are always in sight at the top of the widget, on every system, and say what they are doing. **Settings, Restart the widget** helps when something looks stuck.
+- Windows: desktop apps installed from the Microsoft Store or as a package (Claude, ChatGPT) are now found. Every app has its own **Add an account**, apps you do not have show where to get them, and Cursor joins the list.
+- New page: [questions about AI coding limits](docs/faq.md).
+
 ## 0.15.0
 
 - **Check for updates** in the widget's Settings (on Linux, in the panel and the tray menu): see your version and when it was last checked, ask now, and update from the same row. An update you missed or put off comes back.

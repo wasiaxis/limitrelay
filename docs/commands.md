@@ -26,6 +26,7 @@ These work anywhere the full word does, also with more after them: `lmr sw codex
 | `lmr acc` | `lmr accounts` |
 | `lmr sw` | `lmr switch` |
 | `lmr wg` | `lmr widget` |
+| `lmr rc` | `lmr remote` |
 | `lmr gd` | `lmr guide` |
 | `lmr su` | `lmr setup` |
 | `lmr set` | `lmr settings` |
@@ -112,6 +113,20 @@ Four commands choose an account: `use` for new windows, `switch` for the chat yo
 | `lmr task done 1` · `lmr task remove 1` · `lmr task clear` | Finish, remove, or clear the finished ones |
 | `lmr task go 1` | Open the AI with the most room on that task, in this folder |
 
+## Remote control
+
+See your open AI chats on your phone, answer their questions, write to them, and move them to another account or AI, from anywhere. [How it works](remote.md).
+
+| Command | Does |
+|---------|------|
+| `lmr remote` · `lmr rc` | Turn it on and show a code to scan with your phone |
+| `lmr remote on --view` | Phones can look, not type |
+| `lmr remote off` | Turn it off |
+| `lmr remote status` · `lmr remote devices` | Is it on, and which phones can get in |
+| `lmr remote forget 1` · `lmr remote forget all` | Take a phone out |
+| `lmr remote on --port=47616` | Use another port on this computer |
+| `lmr remote on --host=pc.example.com` | You bring your own private way in, over HTTPS, instead of Tailscale |
+
 ## Widget
 
 | Command | Does |
@@ -152,6 +167,7 @@ A colour of your own: `lmr widget accent '#ff8800'`.
 | `lmr notify on\|off` | Desktop notifications |
 | `lmr theme default\|mono\|colorblind\|neon` | Terminal colours |
 | `lmr bar on\|off` | The two-line terminal panel |
+| `lmr clock on\|off\|12\|24` | The running clock in the terminal panel, and its hours |
 | `lmr feedback` | Tell us what you love or what is wrong, on a GitHub page |
 | `lmr counts` · `lmr counts on\|off` | Share anonymous feature counts (off by default); shows what is counted |
 | `lmr config` | Every setting and whether you changed it |
@@ -185,4 +201,4 @@ Antigravity and Cursor keep one login at a time: `lmr switch agy` or `lmr switch
 
 ## Desktop apps
 
-`lmr app` lists them; `lmr app claude work` (or `chatgpt`, `antigravity`) opens a separate window signed in as that account, leaving your usual window as it is. Sign in once per account, with your usual window of that app quit, because the browser hands the sign-in to whichever one opened first. Antigravity accounts are added with `lmr app add antigravity work`. macOS; on Windows, Claude and Antigravity when installed in their usual folders (not yet tried there).
+`lmr app` lists them; `lmr app claude work` (or `chatgpt`, `antigravity`, `cursor`) opens a separate window signed in as that account, leaving your usual window as it is. Sign in once per account, with your usual window of that app quit, because the browser hands the sign-in to whichever one opened first. Antigravity accounts are added with `lmr app add antigravity work`. macOS; on Windows, Claude and Antigravity when installed in their usual folders (not yet tried there).

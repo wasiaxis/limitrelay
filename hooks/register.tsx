@@ -9,6 +9,8 @@ const folded = atom({ plugin: 'limitrelay', key: 'folded' } as const, false, { s
 
 const info = atom({ plugin: 'limitrelay', key: 'info' } as const, { warn: 70, crit: 90, targets: [] } as Info, { shape: 'info-1' })
 const beat = atom({ plugin: 'limitrelay', key: 'beat' } as const, 0, { shape: 'beat-1' })
+// the second being shown by the clock
+const time = atom({ plugin: 'limitrelay', key: 'time' } as const, 0, { shape: 'time-1' })
 // the live dot: it breathes, so that the account in use is found at a glance
 const PULSE = ['●', '●', '◉', '○', '◉']
 const said = atom({ plugin: 'limitrelay', key: 'said' } as const, '', { shape: 'said-1' })
@@ -21,6 +23,22 @@ const when = (ts: number, withDate: boolean) => {
   const d = new Date(ts * 1000)
   const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).replace(' ', '').toLowerCase()
   return withDate ? `${d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '')} ${time}` : time
+}
+
+// when each AI last did something, and since when one is out of its limit
+const past = (ts: number) => when(ts, new Date(ts * 1000).toDateString() !== new Date().toDateString())
+const worked = (r: Row) => (!r.used ? '' : Date.now() / 1000 - r.used < 300 ? 'working now' : `last worked ${past(r.used)}`)
+
+// digits three lines high, the same as in src/clock.js
+const GLYPHS: { [sign: string]: string[] } = {
+  0: ['┏━┓', '┃ ┃', '┗━┛'], 1: ['  ╻', '  ┃', '  ╹'], 2: ['╺━┓', '┏━┛', '┗━╸'], 3: ['╺━┓', ' ━┫', '╺━┛'], 4: ['╻ ╻', '┗━┫', '  ╹'],
+  5: ['┏━╸', '┗━┓', '╺━┛'], 6: ['┏━╸', '┣━┓', '┗━┛'], 7: ['╺━┓', '  ┃', '  ╹'], 8: ['┏━┓', '┣━┫', '┗━┛'], 9: ['┏━┓', '┗━┫', '╺━┛'],
+  ':': ['╻', ' ', '╹'], ' ': ['   ', '   ', '   '],
+}
+const clockNow = (h24: boolean) => {
+  const d = new Date()
+  const hour = h24 ? d.getHours() : d.getHours() % 12 || 12
+  return { said: `${String(hour).padStart(2)}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`, half: h24 ? '' : d.getHours() < 12 ? 'AM' : 'PM', day: d.toLocaleDateString('en-GB', { weekday: 'short' }), date: d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) }
 }
 
 // the same two facts the terminal dashboard ends with
@@ -136,6 +154,9 @@ export const register: Register = on => {
     void tick($)
     $.clock.every(15000, () => void tick($))
     $.clock.every(1000, () => void watch($))
+    $.clock.every(1000, () => void (async () => {
+      if ((await read($, info)).clock && (await read($, rows))?.length) await update($, time, () => Math.floor(Date.now() / 1000))
+    })())
     // redraw for the dot only when there is more than one account to tell apart, and the panel is open
     $.clock.every(600, () => void (async () => {
       const list = await read($, rows)
@@ -185,6 +206,10 @@ export const register: Register = on => {
     const better = spare && (fullest(spare) ?? 0) < (fullest(self) ?? 0) ? spare : undefined
     const dot = PULSE[await read($, beat)]!
 
+    await read($, time)
+    const now = about.clock ? clockNow(about.clock === '24') : null
+    const small = now && <Text><Text color="claude" bold>{now.said}</Text><Text dimColor>{now.half ? ` ${now.half}` : ''}</Text></Text>
+
     if (await read($, folded)) {
       return (
         <Box flexDirection="row" gap={2}>
@@ -196,6 +221,7 @@ export const register: Register = on => {
               {title(r)} <Text color={colour(current(r.windows.seven_day!).pct)}>{Math.round(current(r.windows.seven_day!).pct)}%</Text>
             </Text>
           ))}
+          {small}
         </Box>
       )
     }
@@ -217,21 +243,51 @@ export const register: Register = on => {
       )
     }
 
+    const facts = summary(list).join('   ·   ')
+    // large digits beside the first three lines, where the window is known to be wide enough for both
+    const large = Boolean(now && about.cols && about.cols >= Math.max(facts.length, 62) + 35 + 8)
+    const heading = (
+      <Box flexDirection="row" gap={2}>
+        <Text bold color="claude">LimitRelay <Text dimColor>by WasiAxis · used % and reset time</Text></Text>
+        <Button key="fold" plain onPress={() => update($, folded, () => true)}>
+          <Text dimColor>hide ▴</Text>
+        </Button>
+      </Box>
+    )
+    const using = mine && (
+      <Box flexDirection="row" gap={1}>
+        <Text color="success" bold>{dot}</Text>
+        <Text>This chat uses</Text>
+        <Text color="success" bold inverse>{` ${mine.label} `}</Text>
+        {worked(mine) && <Text dimColor>{worked(mine)}</Text>}
+      </Box>
+    )
+
     return (
       <Box flexDirection="column" borderStyle="round" borderColor="promptBorder" paddingX={1}>
-        <Box flexDirection="row" justifyContent="space-between">
-          <Text bold color="claude">LimitRelay <Text dimColor>by WasiAxis · used % and reset time</Text></Text>
-          <Button key="fold" plain onPress={() => update($, folded, () => true)}>
-            <Text dimColor>hide ▴</Text>
-          </Button>
-        </Box>
-        {mine && (
-          <Box flexDirection="row" gap={1}>
-            <Text color="success" bold>{dot}</Text>
-            <Text>This chat uses</Text>
-            <Text color="success" bold inverse>{` ${mine.label} `}</Text>
+        {large ? (
+          <Box flexDirection="row" justifyContent="space-between">
+            <Box flexDirection="column">
+              {heading}
+              {using ?? <Text dimColor>{self ? worked(self) || ' ' : ' '}</Text>}
+              <Text color="claude">{facts}</Text>
+            </Box>
+            <Box flexDirection="column" flexShrink={0}>
+              {[0, 1, 2].map(i => (
+                <Text>
+                  <Text color="claude" bold>{[...now!.said].map(c => GLYPHS[c]![i]).join(' ')}</Text>
+                  {i === 0 ? <Text bold>{`  ${now!.half.padEnd(6)}`}</Text> : <Text dimColor>{`  ${(i === 1 ? now!.day : now!.date).padEnd(6)}`}</Text>}
+                </Text>
+              ))}
+            </Box>
+          </Box>
+        ) : (
+          <Box flexDirection="row" justifyContent="space-between">
+            {heading}
+            {small}
           </Box>
         )}
+        {!large && using}
         {list.map((r, i) => {
           const id = `${r.provider}|${r.label}`
           return (
@@ -247,16 +303,21 @@ export const register: Register = on => {
                     <Text>switch</Text>
                   </Button>
                 )}
+                {(about.cols ?? 0) >= 152 && r !== mine && worked(r) && <Text dimColor>{worked(r)}</Text>}
               </Box>
               {shown[id] && (
                 <Box flexDirection="column" marginLeft={4} marginBottom={1}>
+                  {worked(r) && <Text>{worked(r)}</Text>}
                   {shown[id]!.map(line => <Text dimColor>{line}</Text>)}
                 </Box>
               )}
             </Box>
           )
         })}
-        {summary(list).length > 0 && <Text color="claude">{summary(list).join('   ·   ')}</Text>}
+        {!large && facts && <Text color="claude">{facts}</Text>}
+        {list.filter(r => r.active !== false && r.stopped).map(r => (
+          <Text color="error">{`${about.thin ? '▲' : '⚠'} ${title(r)}: ${r.stopped!.k === 'five_hour' ? '5-hour' : r.stopped!.k === 'month' ? 'monthly' : 'weekly'} limit reached ${past(r.stopped!.at)}${r.stopped!.resets ? ` · back ${when(r.stopped!.resets, r.stopped!.resets - Date.now() / 1000 > 72000)} (in ${until(r.stopped!.resets)})` : ''}`}</Text>
+        ))}
         {list.filter(r => r.active !== false).flatMap(r =>
           Object.entries(r.windows)
             .filter(([, w]) => w!.full && w!.full * 1000 > Date.now())
