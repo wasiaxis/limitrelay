@@ -22,11 +22,32 @@ UNFINISHED = re.compile(rb"\x1b(?:\[[0-9;?<>=:]*)?$")
 TTY_RESET = (b"\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1004l\x1b[?1006l\x1b[?1015l\x1b[?2004l\x1b[?1049l"
              b"\x1b[>4;0m\x1b[<u\x1b[?25h\x1b[0m")
 
+DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+def clock_lines(spec, at):
+    """The time as the lines to draw: one, or three lines of large digits with the rest beside them."""
+    t = time.localtime(at)
+    hour = t.tm_hour if spec["h24"] else t.tm_hour % 12 or 12
+    said = "%2d:%02d:%02d" % (hour, t.tm_min, t.tm_sec)
+    part = ".%02d" % int(at % 1 * 100)
+    half = "" if spec["h24"] else "AM" if t.tm_hour < 12 else "PM"
+    if spec["kind"] == "small":
+        return ["\x1b[1;36m%s\x1b[22;35m%s\x1b[2;39m%s" % (said, part, half and " " + half)]
+    beside = (half or "   ", DAYS[t.tm_wday], "%d %s" % (t.tm_mday, MONTHS[t.tm_mon - 1]))
+    lines = []
+    for i in range(3):
+        cells = [spec["glyphs"][c][i] for c in said]
+        lines.append("\x1b[1;36m%s \x1b[35m%s\x1b[0m  %s" % (" ".join(cells[:6]), " ".join(cells[6:]),
+                     "\x1b[1m%s\x1b[22;35m%s " % (beside[0], part) if i == 0 else "\x1b[2m%-6s" % beside[i]))
+    return lines
+
 
 def main():
     opts, cmd = json.loads(sys.argv[1]), sys.argv[2:]
     bar = {"lines": [], "keys": []}
-    state = {"overlay": False, "dirty": True, "resized": False, "stop": False, "armed": 0.0, "fetch": threading.Event()}
+    state = {"overlay": False, "dirty": True, "resized": False, "stop": False, "armed": 0.0, "fetch": threading.Event(), "ticked": 0.0, "clock": []}
 
     def size():
         s = os.get_terminal_size(1)
@@ -70,7 +91,7 @@ def main():
             try:
                 r = subprocess.run(opts["bar"] + [f"--cols={size()[1]}", f"--height={layout()[3]}"], capture_output=True, timeout=90,
                                    stdin=subprocess.DEVNULL)
-                bar.update(json.loads(r.stdout))
+                bar.update({"clock": None, **json.loads(r.stdout)})
                 state["dirty"] = True
             except (OSError, ValueError, subprocess.TimeoutExpired):
                 pass
@@ -92,7 +113,22 @@ def main():
                 buf += b"\x1b[%d;1H\x1b[0m\x1b[2K%s\x1b[0m" % (height + 1 + i, line.encode())
         elif state["armed"]:
             buf += b"\x1b[%d;1H\x1b[0m\x1b[2K%s\x1b[0m" % (lines, menu(cols).encode())
+        state["clock"] = []
         out(buf + b"\x1b8")
+        tick()
+
+    def tick():
+        """Writes only the lines of the clock that changed."""
+        spec, (_, cols, height, keep) = bar.get("clock"), layout()
+        # lines made for another size of window: the clock waits for the next ones
+        if not spec or not keep or spec["cols"] != cols or spec["rows"] != keep:
+            return
+        lines, was = clock_lines(spec, time.time()), state["clock"]
+        buf = b"".join(b"\x1b[%d;%dH\x1b[0m%s\x1b[0m" % (height + 1 + spec["line"] + i, spec["col"], line.encode())
+                       for i, line in enumerate(lines) if i >= len(was) or was[i] != line)
+        state["clock"] = lines
+        if buf:  # shown in one go where the terminal can, so that the cursor does not flicker
+            out(b"\x1b[?2026h\x1b7" + buf + b"\x1b8\x1b[?2026l")
 
     def menu(cols):
         items = [f"{k['key']} {k['label']}" for k in bar["keys"]] or ["nothing to switch to yet"]
@@ -123,6 +159,53 @@ def main():
     def stop(*_):
         state["stop"] = True
 
+    # Remote control, only while it is on: what the CLI writes is kept in a file that the owner alone can read, and what
+    # was typed on the phone comes in another. src/remote.js is at the other end.
+    far = {"file": None, "size": 0, "looked": 0.0}
+    said, typed, switch = opts["request"] + ".out", opts["request"] + ".keys", os.path.join(opts.get("dir", ""), "remote.on")
+
+    def forget():
+        if far["file"]:
+            far["file"].close()
+            far["file"] = None
+        for name in (said, typed):
+            try:
+                os.unlink(name)
+            except OSError:
+                pass
+
+    def record():  # from the start, on an empty screen: the CLI is asked to paint itself again
+        forget()
+        _, cols, height, _ = layout()
+        try:
+            far["file"] = os.fdopen(os.open(said, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb", 0)
+            far["file"].write(b"%d %d\n" % (cols, height))
+            far["size"] = 0
+            repaint()
+        except OSError:
+            far["file"] = None
+
+    def remote():
+        """Looked at a few times a second. What was typed on the phone, if anything."""
+        far["looked"] = time.time()
+        try:  # kept fresh by the server, so that nothing is recorded after a crash
+            wanted = time.time() - os.path.getmtime(switch) < 30
+        except OSError:
+            wanted = False
+        if wanted != bool(far["file"]):
+            record() if not far["file"] else forget()
+        elif far["file"] and far["size"] > 2000000:
+            record()
+        if not far["file"]:
+            return b""
+        try:
+            with open(typed, "rb") as fh:
+                data = fh.read(65536)
+            os.unlink(typed)
+            return data
+        except OSError:
+            return b""
+
     signal.signal(signal.SIGWINCH, lambda *_: state.update(resized=True))
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGHUP, stop)
@@ -141,12 +224,16 @@ def main():
                 os.kill(pid, signal.SIGHUP)
             if killed_at and time.time() - killed_at > 4:
                 os.kill(pid, signal.SIGKILL)
+            if time.time() - far["looked"] > 0.15 and not state["stop"]:
+                pending += remote()
             if state["resized"]:
                 state.update(resized=False, dirty=True)
                 lines, cols, height, keep = layout()
                 out(b"\x1b7\x1b[1;%dr\x1b8" % height if keep else b"\x1b7\x1b[r\x1b8")
                 set_size(master, height, cols)
                 state["fetch"].set()
+                if far["file"]:
+                    record()
             try:
                 ready, writable, _ = select.select([master] if state["stop"] else [0, master],
                                                    [master] if pending else [], [], 0.05)
@@ -196,6 +283,11 @@ def main():
                 part = UNFINISHED.search(data)
                 if part:  # never split an escape sequence: keep its start for the next read
                     data, carry = data[:part.start()], data[part.start():]
+                if far["file"]:
+                    try:
+                        far["size"] += far["file"].write(data)
+                    except OSError:
+                        forget()
                 if layout()[3]:
                     data = REGION_RESET.sub(b"\x1b[1;%dr" % height, data)
                 out(data)
@@ -210,8 +302,12 @@ def main():
             if state["dirty"] and not state["overlay"] and quiet > 0.04 and not carry:
                 state["dirty"] = False
                 draw()
+            elif not state["overlay"] and quiet > 0.04 and not carry and time.time() - state["ticked"] >= 0.1:
+                state["ticked"] = time.time()
+                tick()
     finally:
         state["stop"] = True
+        forget()
         try:
             _, status = os.waitpid(pid, 0)
         except OSError:

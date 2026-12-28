@@ -21,6 +21,7 @@ import * as counts from '../src/counts.js';
 import * as copies from '../src/copies.js';
 import { card } from '../src/card.js';
 import * as dialogs from '../src/dialogs.js';
+import * as clock from '../src/clock.js';
 import { notify } from '../src/insights.js';
 import { config, openUrl, readJson, stateDir, SUPPORT, writeJson } from '../src/core.js';
 import { prompt, transcript, writeHandoff } from '../src/handoff.js';
@@ -65,6 +66,7 @@ async function statusline(kind) {
     else if (!process.env.LIMITRELAY_BAR) console.log(bar(providers.antigravity.fromStatusLine(input), 'antigravity', input.terminal_width || 100)[0]);
     return;
   }
+  sayChat(input.session_id);
   providers.claude.record(providers.claude.fromStatusLine(input), 'status line', accounts.inside('claude'), { chat: input.session_id, mark: input.cost?.total_api_duration_ms });
   usage.recordCost(input, accounts.inside('claude'));
   if (previous()?.command) return passOn(previous(), text);
@@ -91,6 +93,11 @@ function menu(rows, tool) {
   return keys;
 }
 
+/** Tells the LimitRelay window around this chat which chat it is, so that a move takes the right one. */
+function sayChat(id) {
+  if (process.env.LIMITRELAY_SUPERVISOR && process.env.LIMITRELAY_TOOL === 'claude' && /^[\w-]{8,64}$/.test(id ?? '')) try { writeFileSync(`${process.env.LIMITRELAY_SUPERVISOR}.chat`, id); } catch { /* the newest chat is used then */ }
+}
+
 async function relay(target, note) {
   const to = target ? toolFor(target) : null;
   if (target && !to) throw new Error(`unknown AI: ${target}`);
@@ -102,7 +109,7 @@ async function relay(target, note) {
   const from = process.env.CLAUDECODE ? 'claude' : at ? latest : config().order.find((t) => installed().includes(t));
   const pick = to ?? next(rows, from);
   if (!pick) throw new Error('no other AI with room is installed');
-  const file = await writeHandoff(from, pick, process.cwd(), { note });
+  const file = await writeHandoff(from, pick, process.cwd(), { note, account: swap.how(from) === 'handoff' ? swap.now(from) : undefined, chat: from === 'claude' ? process.env.CLAUDE_CODE_SESSION_ID : undefined });
   if (process.stdin.isTTY && process.stdout.isTTY) process.exitCode = await supervise(pick, [], prompt(file, TOOLS[from].name));
   else console.log(`Handoff written: ${file}\nRun in a terminal here: limitrelay run ${TOOLS[pick].exe}   then tell it to read that file.`);
 }
@@ -266,6 +273,12 @@ async function main(typed) {
   if (flags.has('--version') || args[0] === '-v') return console.log(VERSION);
 
   if (command === 'widget') accounts.outside();
+  if (command === 'remote') {
+    accounts.outside();
+    const words = args.filter((a) => !a.startsWith('--')).slice(1);
+    const said = await (await import('../src/remote.js')).command(words, { viewOnly: flags.has('--view'), host: value('host') ?? '', port: Number(value('port')) || undefined });
+    return said === null ? undefined : console.log(said);
+  }
 
   if (command === 'statusline') {
     const shown = () => readNow(60).filter((r) => !config().hidden.includes(r.provider));
@@ -406,7 +419,7 @@ async function main(typed) {
   if (command === 'panel-info') {
     const { warn, crit, offer } = config();
     checkBehind();
-    return console.log(JSON.stringify({ warn, crit, offer: offer === 'always' ? 0 : offer === 'never' ? 101 : Number(offer), thin: thin(), update: available(), version: VERSION, elsewhere: swap.elsewhere(), targets: installed().map((t) => ({ id: t, name: TOOLS[t].name })) }));
+    return console.log(JSON.stringify({ warn, crit, offer: offer === 'always' ? 0 : offer === 'never' ? 101 : Number(offer), thin: thin(), clock: clock.style(), cols: clock.style() ? clock.terminalWide() : null, update: available(), version: VERSION, elsewhere: swap.elsewhere(), targets: installed().map((t) => ({ id: t, name: TOOLS[t].name })) }));
   }
 
   if (command === 'settings') {
@@ -440,7 +453,7 @@ async function main(typed) {
   if (command === 'completion') return console.log(manage.completion(target));
   if (command === 'about') return console.log(about());
   if (command === 'version') return console.log(VERSION);
-  if (['auto', 'notify', 'bar', 'warn', 'crit', 'theme', 'offer'].includes(command)) {
+  if (['auto', 'notify', 'bar', 'warn', 'crit', 'theme', 'offer', 'clock'].includes(command)) {
     const v = manage.set(command, target);
     if (command !== 'auto') return console.log(`${command}: ${target}${['warn', 'crit', 'offer'].includes(command) && Number(target) ? '%' : ''}`);
     return console.log(v === 'on' ? `Auto switch on: at the cap (5-hour ${config().cap5h}%, weekly ${config().capweek}%) your work moves to another account or AI (in windows opened through LimitRelay). Check your providers' terms on using several accounts.` : 'Auto switch off.');
@@ -453,6 +466,7 @@ async function main(typed) {
     delete process.env.LIMITRELAY_ACCOUNT;
     process.env.CLAUDECODE = '1';
   }
+  if (mine) sayChat(value('chat'));
   if (mine) providers.claude.record(JSON.parse(mine), 'panel', accounts.inside('claude'), { chat: value('chat'), mark: value('mark') });
 
   if (command === 'models') {
@@ -560,10 +574,10 @@ async function main(typed) {
     }
     if (!wanted) {
       const apps = desktop.installed();
-      if (!apps.length) return console.log('No supported desktop app was found: Claude, ChatGPT or Antigravity.');
-      return console.log(apps.map((a) => `${a.title}: ${a.profiles.map((p) => p.label).join(', ')}`).join('\n') + '\n\nOpen one: limitrelay app claude|chatgpt|antigravity <account>');
+      if (!apps.length) return console.log('No supported desktop app was found: Claude, ChatGPT, Antigravity or Cursor.');
+      return console.log(apps.map((a) => `${a.title}: ${a.profiles.map((p) => p.label).join(', ')}`).join('\n') + '\n\nOpen one: limitrelay app claude|chatgpt|antigravity|cursor <account>');
     }
-    if (!desktop.APPS[wanted]) throw new Error('use: limitrelay app claude|chatgpt|antigravity <account>');
+    if (!desktop.APPS[wanted]) throw new Error('use: limitrelay app claude|chatgpt|antigravity|cursor <account>');
     const tool = desktop.APPS[wanted].tool;
     const account = name ? (tool ? accounts.idOf(tool, name) : name) : 'main';
     if (tool && account !== 'main' && accounts.twin(tool, account)) {
@@ -653,12 +667,13 @@ async function panel(args) {
   if (process.env.NO_COLOR === undefined) process.env.FORCE_COLOR = '1';
   const height = Number(get('height')) || 2;
   const panelLines = height > 2 ? box(rows, tool, cols, keys, height) : bar(rows, tool, cols, keys);
+  const at = panelLines.clock ?? null;
   const details = table(rows, cols - 1).split('\n');
   const more = manage.toolList().split('\n');
   const turn = live.turn(rows);
-  if (!args.includes('--plain')) return console.log(JSON.stringify({ lines: panelLines, keys, details, more, turn }));
+  if (!args.includes('--plain')) return console.log(JSON.stringify({ lines: panelLines, keys, details, more, turn, clock: at }));
   // bridge.cs reads tab separated lines, so Windows needs no JSON library
-  console.log([...panelLines.map((l) => `L\t${l}`), ...details.map((l) => `D\t${l}`), ...more.map((l) => `M\t${l}`), `T\t${turn ?? ''}`, ...keys.map((k) => `K\t${k.key}\t${JSON.stringify(k.request)}\t${k.label}`)].join('\n'));
+  console.log([...panelLines.map((l) => `L\t${l}`), ...details.map((l) => `D\t${l}`), ...more.map((l) => `M\t${l}`), `T\t${turn ?? ''}`, ...(at ? [`C\t${at.kind}\t${at.line}\t${at.col}\t${at.cols}\t${at.rows}\t${at.h24 ? 24 : 12}`, ...Object.entries(at.glyphs).map(([sign, g]) => `G\t${sign}\t${g.join('\t')}`)] : []), ...keys.map((k) => `K\t${k.key}\t${JSON.stringify(k.request)}\t${k.label}`)].join('\n'));
 }
 
 const args = process.argv.slice(2);

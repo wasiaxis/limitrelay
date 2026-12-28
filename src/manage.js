@@ -40,6 +40,10 @@ const CHECKS = {
     if (!/^https:\/\/\S+$/.test(v)) throw new Error('give an https:// address, or off');
     return v;
   },
+  clock: (v) => {
+    if (!['on', 'off', '12', '24'].includes(String(v))) throw new Error('say on, off, 12 or 24');
+    return v === 'on' ? '12' : String(v);
+  },
   panel: (v) => { if (!['full', 'compact'].includes(v)) throw new Error('say full or compact'); return v; },
   order: (v) => {
     const list = String(v ?? '').split(',').filter(Boolean);
@@ -138,7 +142,7 @@ export function handoffs([action = 'list', which_]) {
   const file = files[Number(which_ ?? 1) - 1];
   if (!file) throw new Error('no handoff with that number; see: limitrelay handoffs');
   if (action === 'show') return readFileSync(path.join(dir, file), 'utf8').trimEnd();
-  if (action === 'remove') { rmSync(path.join(dir, file)); return `Deleted ${file}`; }
+  if (action === 'remove') { for (const f of [file, file.replace(/\.md$/, '.full.txt')]) rmSync(path.join(dir, f), { force: true }); return `Deleted ${file}`; }
   throw new Error('use: limitrelay handoffs list|show <n>|remove <n>|clear');
 }
 

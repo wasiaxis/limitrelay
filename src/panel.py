@@ -8,8 +8,8 @@ gi.require_version('Gdk', '3.0')
 from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, Pango
 
 WIDTH = 360
-BRAND = {'claude': (217, 119, 87), 'codex': (16, 163, 127), 'antigravity': (86, 120, 246), 'copilot': (137, 87, 229), 'deepseek': (77, 107, 254), 'opencode': (96, 104, 122)}
-MARKS = {'claude': 'Cl', 'codex': 'GP', 'antigravity': 'Ag', 'copilot': 'Cp', 'deepseek': 'Ds', 'opencode': 'Oc'}
+BRAND = {'claude': (217, 119, 87), 'codex': (16, 163, 127), 'antigravity': (86, 120, 246), 'copilot': (137, 87, 229), 'deepseek': (77, 107, 254), 'opencode': (96, 104, 122), 'cursor': (72, 78, 92)}
+MARKS = {'claude': 'Cl', 'codex': 'GP', 'antigravity': 'Ag', 'copilot': 'Cp', 'deepseek': 'Ds', 'opencode': 'Oc', 'cursor': 'Cu'}
 LEVEL = {'ok': (58, 208, 118), 'warn': (250, 168, 40), 'crit': (255, 98, 98)}
 DARK = {'back': '#202024', 'ink': '#f2f3f6', 'soft': '#b2b6c0', 'faint': '#92969f', 'tile': 'rgba(255,255,255,0.07)', 'track': (1, 1, 1, 0.16)}
 LIGHT = {'back': '#f4f6fb', 'ink': '#11141c', 'soft': '#424858', 'faint': '#606778', 'tile': '#ffffff', 'track': (0.1, 0.18, 0.35, 0.13)}
@@ -140,7 +140,7 @@ class View:
         page = box(gap=6)
         page.set_size_request(WIDTH, -1)
         page.set_border_width(10)
-        pages = {'history': self.history, 'switch': self.switch, 'calendar': self.calendar, 'focus': self.focus, 'tasks': self.tasks, 'remind': self.reminders}
+        pages = {'history': self.history, 'switch': self.switch, 'calendar': self.calendar, 'focus': self.focus, 'tasks': self.tasks, 'remind': self.reminders, 'account': self.account}
         if self.page.startswith('task:'):
             self.task(page, int(self.page[5:]))
         else:
@@ -382,6 +382,21 @@ class View:
         # until it is installed, a new version has its own line under the name
         if v.get('update'):
             page.pack_start(button(f"⬆  LimitRelay {v['update']} is ready  ·  Update now", lambda _: self.run(['update'], True), 'ready'), False, False, 0)
+        elif v.get('version'):
+            # always in sight: read the limits again, and ask for a new version
+            line = box(False, 6)
+            line.set_homogeneous(True)
+            said = label(v['version'].get('line') or '', 'faint')
+
+            def press(pressed, words, command):
+                pressed.set_label(words)
+                pressed.set_sensitive(False)
+                self.run(command)
+
+            line.pack_start(button('⟳ Refresh', lambda b: press(b, 'Refreshing…', None)), True, True, 0)
+            line.pack_start(button('⬇ Check for updates', lambda b: (said.set_text('Asking GitHub…'), press(b, 'Checking…', ['update', '--check']))), True, True, 0)
+            page.pack_start(line, False, False, 0)
+            page.pack_start(said, False, False, 0)
 
     def card(self, item, compact):
         card = box(gap=3, klass='tile')
@@ -405,28 +420,56 @@ class View:
         name = box(False, 6)
         name.pack_start(self.badge(provider), False, False, 0)
         name.pack_start(label(title, 'name'), False, False, 0)
-        name.set_size_request(122, -1)
+        name.set_size_request(100, -1)
         name.set_valign(Gtk.Align.START)
         card.pack_start(name, False, False, 0)
-        flow = Gtk.FlowBox()
-        flow.set_selection_mode(Gtk.SelectionMode.NONE)
-        flow.set_max_children_per_line(3)
-        flow.set_column_spacing(4)
-        flow.set_row_spacing(4)
-        for words, on, action in chips:
-            flow.add(button(words, action, 'on' if on else None))
+        # each account is a line of its own: its name, and what is used of each limit with when it starts again
+        flow = box(gap=4)
+        for words, on, action, usage in chips:
+            one = button('', action, 'on' if on else None)
+            line = box(False, 8)
+            line.pack_start(label(words, 'name'), True, True, 0)
+            said = box()
+            said.set_valign(Gtk.Align.CENTER)
+            for text in (usage or {}).get('short', []):
+                said.pack_start(label(text, 'soft'), False, False, 0)
+            line.pack_end(said, False, False, 0)
+            if one.get_child():
+                one.remove(one.get_child())
+            one.add(line)
+            flow.pack_start(one, False, False, 0)
         card.pack_start(flow, True, True, 0)
         return card
 
-    def menu(self, anchor, rows):
-        menu = Gtk.Menu()
+    one = None  # the account whose page is open; kept while the page is drawn again with new figures
+
+    def open_account(self, title, find, rows):
+        View.one = (title, find, rows)
+        self.show('account')
+
+    def account(self, page):
+        """An account's own page: its limits and their resets, then what can be done with it."""
+        title, find, rows = View.one
+        usage = find(self.v) or {}
+        self.heading(page, title)
+        group = ''
+        for limit in usage.get('limits', []):
+            if limit['group'] and limit['group'] != group:
+                page.pack_start(label(limit['group'], 'head'), False, False, 0)
+            group = limit['group']
+            line = box(False, 8)
+            tag = label(limit['tag'], 'soft')
+            tag.set_size_request(48, -1)
+            line.pack_start(tag, False, False, 0)
+            line.pack_start(self.meter(limit['left'], limit['level'], 52), False, False, 0)
+            line.pack_start(label(f"{limit['left']}%", 'name'), False, False, 0)
+            line.pack_end(label((f"↻ {limit['resets']}  ·  " if limit['resets'] else '') + limit['at'], 'soft', end=True), False, False, 0)
+            page.pack_start(line, False, False, 2)
+        for said in (usage.get('note'), usage.get('from') if usage.get('limits') else None):
+            if said:
+                page.pack_start(label(said, 'faint'), False, False, 0)
         for words, action in rows:
-            item = Gtk.MenuItem(label=words)
-            item.connect('activate', lambda _, a=action: a())
-            menu.append(item)
-        menu.show_all()
-        menu.attach_to_widget(anchor)
-        menu.popup_at_widget(anchor, Gdk.Gravity.SOUTH_WEST, Gdk.Gravity.NORTH_WEST, None)
+            self.action(page, words, None, lambda _, a=action: a())
 
     def accounts(self, page):
         if not self.v.get('accounts'):
@@ -437,16 +480,22 @@ class View:
         for a in self.v['accounts']:
             tool = a['tool']
 
-            def options(anchor, name, tool=tool):
-                self.menu(anchor, [
+            def options(name, title, tool=tool):
+                def find(v):
+                    own = next((x for x in v.get('accounts', []) if x['tool'] == tool), None)
+                    return own['usage'][own['names'].index(name)] if own and own.get('usage') and name in own['names'] else None
+                self.open_account(title, find, [
                     ('Open a window with it…', lambda: self.run(['widget', 'open', tool, name])),
                     ('Switch to it', lambda: self.run(['widget', 'switch', tool, name])),
                     ('Always use for a project…', lambda: self.run(['widget', 'pin', tool, name])),
                     ('Rename, sign in or remove…', lambda: self.run(['widget', 'change', tool, name] if zenity else ['accounts'], not zenity)),
                 ])
 
-            chips = [(('✓ ' if n == a['selected'] else '') + a['labels'][i], n == a['selected'], lambda w, n=n, o=options: o(w, n)) for i, n in enumerate(a['names'])]
-            chips.append(('+ Add', False, lambda _, t=tool: self.run(['widget', 'add', t] if zenity else ['accounts', 'add', t], not zenity)))
+            of = 'ChatGPT' if tool == 'codex' else 'Claude'
+            used = a.get('usage') or [None] * len(a['names'])
+            chips = [(('✓ ' if n == a['selected'] else '') + a['labels'][i], n == a['selected'],
+                      lambda _, n=n, o=options, t=f"{of} · {a['labels'][i]}": o(n, t), used[i]) for i, n in enumerate(a['names'])]
+            chips.append(('+ Add', False, lambda _, t=tool: self.run(['widget', 'add', t] if zenity else ['accounts', 'add', t], not zenity), None))
             section.pack_start(self.chips('ChatGPT' if tool == 'codex' else 'Claude', tool, chips), False, False, 0)
         page.pack_start(section, False, False, 0)
 
@@ -457,7 +506,8 @@ class View:
         section = box(gap=6, klass='tile')
         section.pack_start(label('Desktop apps', 'head'), False, False, 0)
         for app in apps:
-            chips = [(('● ' if p.get('open') else '✓ ' if p.get('ready') else '○ ') + p['label'], p.get('open'), lambda _: self.run(['widget', 'apps'])) for p in app.get('profiles', [])]
+            chips = [(('● ' if p.get('open') else '✓ ' if p.get('ready') else '○ ') + p['label'], p.get('open'), lambda _, p=p, app=app: self.open_account(f"{app['title']} · {p['label']}", lambda v: next((x.get('usage') for d in v.get('desktop', []) if d['id'] == app['id'] for x in d['profiles'] if x['name'] == p['name']), None), [
+                ('Open its window', lambda: self.run(['widget', 'app', app['id'], p['name']])), ('Desktop apps…', lambda: self.run(['widget', 'apps']))]), p.get('usage')) for p in app.get('profiles', [])]
             section.pack_start(self.chips(app['title'], app['id'], chips), False, False, 0)
         page.pack_start(section, False, False, 0)
 
@@ -502,13 +552,9 @@ class View:
         buttons += [('Open', lambda _: self.run([], True)), ('History', lambda _: self.show('history'))]
         if shutil.which('zenity'):
             buttons.append(('Style', lambda _: self.run(['widget', 'customize'])))
-        buttons.append(('Refresh', lambda _: self.run(None)))
         for words, action in buttons:
             row.pack_start(button(words, action), True, True, 0)
         page.pack_start(row, False, False, 0)
-        version = v.get('version')
-        if version and not version['ready']: # a version that is ready has its line at the top
-            self.action(page, f"⟳  {version['title']}", version['sub'], lambda _: self.run(['update', '--check']))
 
         if v.get('look', {}).get('links') == 'shown' and layout != 'mini':
             links = box(False, 4)
@@ -731,6 +777,9 @@ def picture(out, source, page):
         style(DARK if dark(look.get('theme')) else LIGHT, look.get('rgb') or (58, 208, 118))
         holder.add(update_card({**data, 'update': data.get('update') or '9.9.9'}, nothing, nothing, nothing))
     else:
+        if page == 'account':
+            one = data['accounts'][0]
+            View.one = (f"Claude · {one['labels'][0]}", lambda v: v['accounts'][0]['usage'][0], [('Open a window with it…', nothing), ('Switch to it', nothing), ('Always use for a project…', nothing), ('Rename, sign in or remove…', nothing)])
         holder.add(View(data, nothing, nothing, page).widget())
     holder.show_all()
     for _ in range(40):

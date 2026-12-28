@@ -101,3 +101,31 @@ test('when this account runs high, one press continues the chat on the other', a
   expect(await ui.find({ type: 'Text', text: /Antigravity is running high/ })).toBeUndefined()
   await ui.unmount()
 })
+
+test('a wide window has the large clock, a narrow one the small, and a used up AI says since when', async ($, on) => {
+  const at = Date.now() / 1000
+  let cols = 160
+  const list = JSON.stringify([
+    { provider: 'claude', label: '', active: true, t: 1, note: '', used: at - 10, windows: { five_hour: { pct: 6, resets: at + 9000 } } },
+    { provider: 'codex', label: '', active: true, t: 1, note: '', used: at - 7200, stopped: { k: 'five_hour', at: at - 7200, resets: at + 3600 }, windows: { five_hour: { pct: 100, resets: at + 3600 } } }])
+  const clock = mock.clock(on)
+  on('command.register', () => ({ value: { command: 'limits' } }))
+  on('session.usage', () => ({ value: { startedAt: 0, context: {}, rateLimits: [] } }))
+  on('process.run', (_, e) => ({ value: { exitCode: 0, stdout: e.argv.includes('panel-info') ? JSON.stringify({ ...JSON.parse(INFO), clock: '24', cols }) : list, stderr: '' } }))
+  on('session.id', () => ({ value: 'one' }))
+  on('env.get', () => ({ value: '/home/me' }))
+  on('fs.list', () => ({ value: [] }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await new Promise(r => setTimeout(r, 50))
+  const ui = await $.ui.mount({ plugin: 'limitrelay', component: 'AbovePrompt', surface: 'terminal', props: { hasSurvey: false } } as any)
+  expect(await ui.find({ type: 'Text', text: /[┏╺╻┗]/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /Codex: 5-hour limit reached .* back .*in 1h 0m/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /last worked/ })).toBeDefined()
+  cols = 100
+  for (let i = 0; i < 16; i++) await clock.advance(1000)
+  await new Promise(r => setTimeout(r, 100))
+  expect(await ui.find({ type: 'Text', text: /^[ \d]\d:\d\d:\d\d$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /[┏╺╻┗]/ })).toBeUndefined()
+  await ui.unmount()
+})

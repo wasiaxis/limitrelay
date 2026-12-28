@@ -1,3 +1,4 @@
+import { BIG, smallWide, spot } from './clock.js';
 import { config, current, now, SUPPORT } from './core.js';
 import { problems } from './status.js';
 import { available } from './updates.js';
@@ -44,6 +45,14 @@ export function until(ts, t = now()) {
 }
 
 export const name = (r) => [`${NAMES[r.provider] ?? r.provider} ${r.label ?? ''}`.trim(), r.called].filter(Boolean).join(r.label ? ' · ' : ' ');
+/** A time gone by: "2:14pm" today, "Sun 27 Dec 9:14pm" before. */
+export const past = (ts) => when(ts, new Date(ts * 1000).toDateString() !== new Date(now() * 1000).toDateString());
+/** When an AI last did something: 'working now', 'last worked 2:14pm', or '' when that was never seen. */
+export const worked = (r) => (!r.used ? '' : now() - r.used < 300 ? 'working now' : `last worked ${past(r.used)}`);
+/** An AI that is out of its limit: when it stopped, and when it is back. */
+export const halted = (r) => (r.stopped ? `${{ five_hour: '5-hour', seven_day: 'weekly', month: 'monthly' }[r.stopped.k]} limit reached ${past(r.stopped.at)}${r.stopped.resets ? `, back ${when(r.stopped.resets, r.stopped.resets - now() > 72000)} (in ${until(r.stopped.resets)})` : ''}` : '');
+const stops = (rows) => rows.filter((r) => r.active !== false && r.stopped).map((r) => `${alert()} ${name(r)}: ${halted(r)}`);
+
 const TAGS = [['five_hour', '5-hour'], ['seven_day', 'weekly'], ['month', 'month']];
 
 /** The two figures worth knowing before starting: where there is most room, and what frees up next. */
@@ -66,6 +75,10 @@ function line(r, k, tag, cols) {
   return `  ${paint(2, tag)}  ${paint(shade(c.pct), full)}${paint(2, rest)} ${paint(shade(c.pct), `${String(pct).padStart(3)}%`)}  ${left}${paint(2, reset)}`;
 }
 
+/** Beside the name: that it ran out, else when it last worked, else how old its figures are. */
+const age = (r) => (r.stopped ? paint(31, `  ${halted(r)}`) : worked(r) ? paint(2, `  ${worked(r)}`)
+  : r.t && now() - r.t > 120 ? paint(33, `  ${Math.round((now() - r.t) / 60)} min old`) : '');
+
 /** The dashboard on Windows: every figure in a column of its own, so that the eye can run down them. */
 function thinTable(rows, cols) {
   const wide = Math.min(cols - 2, 98);
@@ -76,7 +89,7 @@ function thinTable(rows, cols) {
   const many = (r) => rows.some((o) => o !== r && o.provider === r.provider && o.account !== r.account);
   for (const r of rows) {
     const using = r.active && r.account && many(r);
-    const old = r.t && now() - r.t > 120 ? paint(33, `  ${Math.round((now() - r.t) / 60)} min old`) : '';
+    const old = age(r);
     out.push(paint('38;5;238', `  ${'─'.repeat(wide - 2)}`), `  ${paint(1, name(r))}${using ? `  ${paint(LIVE(), '●')} ${paint('1;32', 'in use')}` : ''}${old}`);
     if (r.note) { out.push(`    ${paint(2, r.note)}`); continue; }
     for (const [k, tag] of TAGS) {
@@ -105,8 +118,7 @@ export function table(rows, cols = process.stdout.columns || 90) {
   const many = (r) => rows.some((o) => o !== r && o.provider === r.provider && o.account !== r.account);
   const out = [`${paint('1;36', 'LimitRelay')} ${paint(2, '· your AI coding limits')}  ${paint(2, 'by')} ${paint('1;35', 'WasiAxis')}`];
   for (const r of rows) {
-    const age = r.t && now() - r.t > 120 ? paint(33, `  ${Math.round((now() - r.t) / 60)} min old`) : '';
-    out.push('', `${paint(1, name(r))}${r.active && r.account && many(r) ? ' ●' : ''}${age}`);
+    out.push('', `${paint(1, name(r))}${r.active && r.account && many(r) ? ' ●' : ''}${age(r)}`);
     if (r.note) out.push(`  ${paint(2, r.note)}`);
     else out.push(...TAGS.map(([k, tag]) => line(r, k, tag, cols)).filter(Boolean));
     if (r.day?.filter((v) => v != null).length >= 3) out.push(`  ${paint(2, 'last 24h')}  ${paint(36, spark(r.day))}  ${paint(2, '5-hour use, hour by hour')}`);
@@ -188,16 +200,35 @@ export function bar(rows, tool, cols, keys = []) {
   const move = keys.find((k) => k.key === 'r');
   const account = keys.find((k) => k.key === 'a');
   const v = available();
-  const notice = low ? `${alert()} only ${Math.round(100 - low.c.pct)}% of your ${low.tag === '5h' ? '5-hour limit' : 'week'} left` : warn || (v ? `⬆ ${v} is out: limitrelay update` : '');
-  const first = notice ? [piece(notice, ansi(low || warn ? '1;33' : '1;32', notice))] : [];
+  const notice = current_?.stopped ? stops([{ ...current_, active: true }])[0] : low ? `${alert()} only ${Math.round(100 - low.c.pct)}% of your ${low.tag === '5h' ? '5-hour limit' : 'week'} left` : warn || (v ? `⬆ ${v} is out: limitrelay update` : '');
+  const first = notice ? [piece(notice, ansi(low || warn || current_?.stopped ? '1;33' : '1;32', notice))] : [];
   const chips = [piece('Ctrl+]', ansi('1;36', 'Ctrl+]')), ...(account ? [chip('a', account.label)] : []), ...(move ? [chip('r', move.label)] : []),
     ...(keys.length ? [chip('d', 'details'), ...(move ? [] : [chip('1', 'other AI')]), chip('?', 'support')] : [piece('menu', ansi(2, 'menu'))])];
   const left = fit([...first, ...chips], cols, piece('  '));
   const brand = 'by WasiAxis';
   const space = cols - 1 - left.plain.length - brand.length;
+  const wide = smallWide();
+  const lines = (list) => { if (wide && space >= wide + 6) list.clock = spot('small', 1, cols - brand.length - wide - 2, cols, 2); return list; };
   const right = space >= 3 ? `${' '.repeat(space)}${ansi(2, 'by ')}${link(SUPPORT.site, ansi('1;35', 'WasiAxis'))}` : '';
-  return [top.painted, left.painted + right];
+  return lines([top.painted, left.painted + right]);
 }
+
+const framedWith = (clock, lines) => { if (clock) lines.clock = clock; return lines; };
+/** Where the clock goes in a box: three lines high beside the AIs where there is room, else on the top edge. */
+function placeClock(list, height, cols, inner) {
+  const wide = smallWide();
+  if (!wide) return { room: 0, edge: 0 };
+  const longest = Math.max(0, ...list.map((p) => p.plain.length));
+  if (list.length >= BIG.high && longest + 3 + BIG.wide <= inner) {
+    return { room: BIG.wide + 3, edge: 0, clock: spot('big', 1 + Math.floor((list.length - BIG.high) / 2), 3 + inner - BIG.wide, cols, height) };
+  }
+  return { room: 0, edge: cols >= 60 ? wide + 2 : 0, clock: cols >= 60 ? spot('small', 0, cols - wide - 3, cols, height) : null };
+}
+/** When each last worked, at the end of its line, where that fits. */
+const withWorked = (list, shown, room) => list.map((p, i) => {
+  const said = shown[i] && (shown[i].stopped ? `out since ${past(shown[i].stopped.at)}` : worked(shown[i]));
+  return said ? fit([p, piece(said, ansi(shown[i].stopped ? 31 : 2, said))], room + 1, piece('  ')) : p;
+});
 
 /** The box on Windows: fine bars as wide as there is room for, and the time left instead of a date. */
 function thinBox(rows, tool, cols, keys, height) {
@@ -206,7 +237,7 @@ function thinBox(rows, tool, cols, keys, height) {
   // as wide as the names need, where there is room
   const label = cols >= 110 ? Math.max(26, Math.min(42, 2 + Math.max(0, ...shown.map((r) => name(r).length)))) : cols >= 90 ? 26 : 20;
   const timed = cols >= 76;
-  const size = Math.max(4, Math.min(22, Math.floor((inner - label - 4 - 2 * (5 + 5 + (timed ? 11 : 0))) / 2)));
+  const size = Math.max(4, Math.min(cols >= 170 && cols < 190 ? 16 : 22, Math.floor((inner - label - 4 - 2 * (5 + 5 + (timed ? 11 : 0))) / 2)));
   const cellWide = 5 + size + 5 + (timed ? 11 : 0);
   const cell = (tag, w) => {
     const c = current(w);
@@ -226,18 +257,21 @@ function thinBox(rows, tool, cols, keys, height) {
   };
   const warn = warnings(rows.filter((r) => r.active !== false))[0];
   const v = available();
-  const facts = warn || summary(rows).join('   ·   ') || 'Waiting for the first reading…';
+  const out_ = stops(rows)[0];
+  const facts = out_ || warn || summary(rows).join('   ·   ') || 'Waiting for the first reading…';
   const note = (v ? `↑ ${v} is out: limitrelay update   ${facts}` : facts).slice(0, Math.max(inner, 0));
   const chips = fit([piece('Ctrl+] then  ', `${ansi(2, 'Ctrl+] then')}  `), ...['a', 'r', 'b', 'c', 'n', 'd', 'm', '1', '2', '3', '4', '5', '6', '7', '8', '9', '?'].flatMap((x) => keys.filter((k) => k.key === x)).map((k) => chip(k.key, k.label))], inner + 1, piece(''));
-  const list = shown.slice(0, Math.max(height - 4, 0)).map(line);
+  let list = shown.slice(0, Math.max(height - 4, 0)).map(line);
   while (list.length < height - 4) list.push(piece(''));
+  const at = placeClock(list, height, cols, inner);
+  list = withWorked(list, shown, inner - at.room);
   const edge = (t) => ansi('38;5;240', t);
-  const framed = [...list, piece(note, ansi(warn ? 33 : 36, note)), chips]
+  const framed = [...list, piece(note, ansi(out_ || warn ? 33 : 36, note)), chips]
     .map((p) => `${edge('│')} ${p.painted}${' '.repeat(Math.max(inner - p.plain.length, 0))} ${edge('│')}`);
   const title = ' LimitRelay ';
   const end = cols >= 60 ? ' used · time to reset ' : '';
-  const top = `${edge('╭─')}${ansi('1;36', title)}${edge('─'.repeat(Math.max(cols - 5 - title.length - end.length, 0)))}${ansi(2, end)}${edge('─╮')}`;
-  return [top, ...framed, edge(`╰${'─'.repeat(Math.max(cols - 3, 0))}╯`)];
+  const top = `${edge('╭─')}${ansi('1;36', title)}${edge('─'.repeat(Math.max(cols - 5 - title.length - end.length - at.edge, 0)))}${ansi(2, end)}${' '.repeat(at.edge)}${edge('─╮')}`;
+  return framedWith(at.clock, [top, ...framed, edge(`╰${'─'.repeat(Math.max(cols - 3, 0))}╯`)]);
 }
 
 /** The same box Claude Code shows, drawn in the lines under any other CLI: every AI, where to go and which keys. */
@@ -266,19 +300,22 @@ export function box(rows, tool, cols, keys, height) {
   };
   const warn = warnings(rows.filter((r) => r.active !== false))[0];
   const v = available();
-  const facts = warn || summary(rows).join('   ·   ') || 'Waiting for the first reading…';
+  const out_ = stops(rows)[0];
+  const facts = out_ || warn || summary(rows).join('   ·   ') || 'Waiting for the first reading…';
   const note = v ? `⬆ ${v} is out: limitrelay update   ${facts}` : facts;
   const tight = (t) => t.slice(0, Math.max(inner, 0));
   const chips = fit([piece('Ctrl+] then', ansi('1;36', 'Ctrl+] then')), ...['a', 'r', 'b', 'c', 'n', 'd', 'm', '1', '2', '3', '4', '5', '6', '7', '8', '9', '?'].flatMap((x) => keys.filter((k) => k.key === x)).map((k) => chip(k.key, k.label))], inner + 1, piece(' '));
   const body = height - 2;
-  const list = shown.slice(0, Math.max(body - 2, 0)).map(line);
+  let list = shown.slice(0, Math.max(body - 2, 0)).map(line);
   while (list.length < body - 2) list.push(piece(''));
-  const framed = [...list, piece(tight(note), ansi(warn ? 33 : 36, tight(note))), chips]
+  const at = placeClock(list, height, cols, inner);
+  list = withWorked(list, shown, inner - at.room);
+  const framed = [...list, piece(tight(note), ansi(out_ || warn ? 33 : 36, tight(note))), chips]
     .map((p) => `${ansi(2, '│')} ${p.painted}${' '.repeat(Math.max(inner - p.plain.length, 0))} ${ansi(2, '│')}`);
   const mineNow = shown.find((r) => r.provider === tool && r.active !== false && r.label);
-  const title = (mineNow ? ` LimitRelay · this window: ${name({ provider: tool })} account "${mineNow.label}" ` : ' LimitRelay by WasiAxis · used % and reset time ').slice(0, Math.max(cols - 4, 0));
-  const top = `${ansi(2, '╭─')}${ansi('1;36', title)}${ansi(2, `${'─'.repeat(Math.max(cols - 4 - title.length, 0))}╮`)}`;
-  return [top, ...framed, ansi(2, `╰${'─'.repeat(Math.max(cols - 3, 0))}╯`)];
+  const title = (mineNow ? ` LimitRelay · this window: ${name({ provider: tool })} account "${mineNow.label}" ` : ' LimitRelay by WasiAxis · used % and reset time ').slice(0, Math.max(cols - 5 - at.edge, 0));
+  const top = `${ansi(2, '╭─')}${ansi('1;36', title)}${ansi(2, `${'─'.repeat(Math.max(cols - 5 - title.length - at.edge, 0))}${' '.repeat(at.edge)}─╮`)}`;
+  return framedWith(at.clock, [top, ...framed, ansi(2, `╰${'─'.repeat(Math.max(cols - 3, 0))}╯`)]);
 }
 
 const short = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n));

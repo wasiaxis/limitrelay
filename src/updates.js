@@ -44,14 +44,16 @@ export async function askNow(ask = latest) {
 export function standing() {
   const v = available();
   const { seen, asked, failed, latest: known } = readJson(file(), {});
-  if (v) return { title: `Update to ${v}`, sub: `You have ${VERSION}. Your settings are kept.`, ready: true, asked };
+  if (v) return { title: `Update to ${v}`, sub: `You have ${VERSION}. Your settings are kept.`, line: `LimitRelay ${v} is ready`, ready: true, asked };
   const at = seen && new Date(seen * 1000);
   const when = at && (at.toDateString() === new Date().toDateString()
     ? at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
     : at.toLocaleDateString([], { day: 'numeric', month: 'short' }));
   const sub = failed ? 'Could not reach GitHub. Check your connection and try again.'
     : when ? `You have ${VERSION}${newer(known) ? '' : ', the newest'}  ·  checked ${when}` : `You have ${VERSION}`;
-  return { title: 'Check for updates', sub, ready: false, asked };
+  // the short form, for the line on the first page
+  const line = failed ? 'Could not reach GitHub' : when && !newer(known) ? `\u2713 Up to date  ·  checked ${when}` : `LimitRelay ${VERSION}`;
+  return { title: 'Check for updates', sub, line, ready: false, asked };
 }
 
 /** The newer version, if the last check found one. */

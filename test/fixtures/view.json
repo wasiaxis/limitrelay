@@ -1,5 +1,46 @@
 {
-  "switcher": [{"tool":"claude","title":"Claude","rows":[{"title":"home","sub":"In use  ·  72% used","on":true,"add":false,"run":"switch claude main"},{"title":"work","sub":"Click to switch  ·  9% used","on":false,"add":false,"run":"switch claude work"},{"title":"Add another account…","sub":"","on":false,"add":true,"run":"add claude"}]},{"tool":"antigravity","title":"Antigravity","rows":[{"title":"Sign in with another account…","sub":"It keeps one account at a time","on":false,"add":true,"run":"profile antigravity main switch"}]}],
+ "switcher": [
+  {
+   "tool": "claude",
+   "title": "Claude",
+   "rows": [
+    {
+     "title": "home",
+     "sub": "In use  ·  72% used",
+     "on": true,
+     "add": false,
+     "run": "switch claude main"
+    },
+    {
+     "title": "work",
+     "sub": "Click to switch  ·  9% used",
+     "on": false,
+     "add": false,
+     "run": "switch claude work"
+    },
+    {
+     "title": "Add another account…",
+     "sub": "",
+     "on": false,
+     "add": true,
+     "run": "add claude"
+    }
+   ]
+  },
+  {
+   "tool": "antigravity",
+   "title": "Antigravity",
+   "rows": [
+    {
+     "title": "Sign in with another account…",
+     "sub": "It keeps one account at a time",
+     "on": false,
+     "add": true,
+     "run": "profile antigravity main switch"
+    }
+   ]
+  }
+ ],
  "look": {
   "theme": "dark",
   "rgb": [
@@ -22,7 +63,7 @@
  "level": "warn",
  "left": 72,
  "title": "Claude work 72% used",
- "summary": "Most room: Copilot  \u00b7  Claude work resets in 2h 40m",
+ "summary": "Most room: Copilot  ·  Claude work resets in 2h 40m",
  "bar": {
   "provider": "claude",
   "name": "Claude work",
@@ -43,7 +84,7 @@
   {
    "id": "claude|",
    "live": true,
-   "name": "Claude work  \u2713",
+   "name": "Claude work  ✓",
    "provider": "claude",
    "left": 72,
    "level": "warn",
@@ -104,7 +145,7 @@
   },
   {
    "id": "codex|",
-   "name": "ChatGPT Plus \u00b7 Codex",
+   "name": "ChatGPT Plus · Codex",
    "provider": "codex",
    "left": 8,
    "level": "ok",
@@ -226,11 +267,17 @@
   }
  ],
  "problems": [],
- "version": {"title": "Check for updates", "sub": "You have 0.14.1, the newest  ·  checked 14:05", "ready": false}, "update": null,
+ "version": {
+  "title": "Check for updates",
+  "sub": "You have 0.15.0, the newest  ·  checked 14:05",
+  "ready": false,
+  "line": "✓ Up to date  ·  checked 14:05"
+ },
+ "update": null,
  "atLogin": false,
  "best": "Copilot",
  "owner": "WasiAxis",
- "credit": "\u00a9 WasiAxis \u00b7 LimitRelay",
+ "credit": "© WasiAxis · LimitRelay",
  "links": {
   "support": "https://github.com/wasiaxis/limitrelay",
   "star": "https://github.com/wasiaxis/limitrelay",
@@ -253,6 +300,70 @@
    "emails": [
     null,
     null
+   ],
+   "usage": [
+    {
+     "limits": [
+      {
+       "group": "",
+       "tag": "5-hour",
+       "left": 72,
+       "level": "warn",
+       "resets": "in 2h 40m",
+       "at": "5:00pm"
+      },
+      {
+       "group": "",
+       "tag": "weekly",
+       "left": 31,
+       "level": "ok",
+       "resets": "in 4d 6h",
+       "at": "Fri 1 Jan 9:00pm"
+      }
+     ],
+     "chip": "72%",
+     "said": "5-hour 72%  ·  weekly 31%",
+     "note": "Last worked 2:14pm",
+     "short": [
+      "5h 72%  ↻ 5:00pm",
+      "week 31%  ↻ Fri 1 Jan"
+     ],
+     "lines": [
+      "5-hour 72%  ↻ 5:00pm",
+      "weekly 31%  ↻ Fri 1 Jan 9:00pm"
+     ]
+    },
+    {
+     "limits": [
+      {
+       "group": "",
+       "tag": "5-hour",
+       "left": 9,
+       "level": "ok",
+       "resets": "in 2h 40m",
+       "at": "5:00pm"
+      },
+      {
+       "group": "",
+       "tag": "weekly",
+       "left": 12,
+       "level": "ok",
+       "resets": "in 4d 6h",
+       "at": "Fri 1 Jan 9:00pm"
+      }
+     ],
+     "chip": "12%",
+     "said": "5-hour 9%  ·  weekly 12%",
+     "note": "Last worked 2:14pm",
+     "short": [
+      "5h 9%  ↻ 5:00pm",
+      "week 12%  ↻ Fri 1 Jan"
+     ],
+     "lines": [
+      "5-hour 9%  ↻ 5:00pm",
+      "weekly 12%  ↻ Fri 1 Jan 9:00pm"
+     ]
+    }
    ]
   },
   {
@@ -267,6 +378,39 @@
    "name": "Codex",
    "emails": [
     null
+   ],
+   "usage": [
+    {
+     "limits": [
+      {
+       "group": "",
+       "tag": "5-hour",
+       "left": 8,
+       "level": "ok",
+       "resets": "in 2h 40m",
+       "at": "5:00pm"
+      },
+      {
+       "group": "",
+       "tag": "weekly",
+       "left": 19,
+       "level": "ok",
+       "resets": "in 4d 6h",
+       "at": "Fri 1 Jan 9:00pm"
+      }
+     ],
+     "chip": "19%",
+     "said": "5-hour 8%  ·  weekly 19%",
+     "note": "Last worked 2:14pm",
+     "short": [
+      "5h 8%  ↻ 5:00pm",
+      "week 19%  ↻ Fri 1 Jan"
+     ],
+     "lines": [
+      "5-hour 8%  ↻ 5:00pm",
+      "weekly 19%  ↻ Fri 1 Jan 9:00pm"
+     ]
+    }
    ]
   }
  ],
@@ -276,7 +420,18 @@
    "title": "OpenCode",
    "names": [
     "main"
-   ]
+   ],
+   "usage": [
+    {
+     "limits": [],
+     "chip": "",
+     "said": "",
+     "note": "No limits read for this account yet",
+     "short": [],
+     "lines": []
+    }
+   ],
+   "app": false
   }
  ],
  "desktop": [
@@ -288,13 +443,76 @@
      "name": "main",
      "label": "work",
      "open": true,
-     "ready": true
+     "ready": true,
+     "usage": {
+      "limits": [
+       {
+        "group": "",
+        "tag": "5-hour",
+        "left": 72,
+        "level": "warn",
+        "resets": "in 2h 40m",
+        "at": "5:00pm"
+       },
+       {
+        "group": "",
+        "tag": "weekly",
+        "left": 31,
+        "level": "ok",
+        "resets": "in 4d 6h",
+        "at": "Fri 1 Jan 9:00pm"
+       }
+      ],
+      "chip": "72%",
+      "said": "5-hour 72%  ·  weekly 31%",
+      "note": "Last worked 2:14pm",
+      "from": "As read from the terminal account of this name",
+      "short": [
+       "5h 72%  ↻ 5:00pm",
+       "week 31%  ↻ Fri 1 Jan"
+      ],
+      "lines": [
+       "5-hour 72%  ↻ 5:00pm",
+       "weekly 31%  ↻ Fri 1 Jan 9:00pm"
+      ]
+     }
     },
     {
      "name": "home",
      "label": "home",
      "open": false,
-     "ready": true
+     "ready": true,
+     "usage": {
+      "limits": [
+       {
+        "group": "",
+        "tag": "5-hour",
+        "left": 9,
+        "level": "ok",
+        "resets": "in 2h 40m",
+        "at": "5:00pm"
+       },
+       {
+        "group": "",
+        "tag": "weekly",
+        "left": 12,
+        "level": "ok",
+        "resets": "in 4d 6h",
+        "at": "Fri 1 Jan 9:00pm"
+       }
+      ],
+      "chip": "12%",
+      "said": "5-hour 9%  ·  weekly 12%",
+      "note": "Last worked 2:14pm",
+      "short": [
+       "5h 9%  ↻ 5:00pm",
+       "week 12%  ↻ Fri 1 Jan"
+      ],
+      "lines": [
+       "5-hour 9%  ↻ 5:00pm",
+       "weekly 12%  ↻ Fri 1 Jan 9:00pm"
+      ]
+     }
     }
    ]
   },
@@ -306,7 +524,38 @@
      "name": "main",
      "label": "main",
      "open": false,
-     "ready": true
+     "ready": true,
+     "usage": {
+      "limits": [
+       {
+        "group": "",
+        "tag": "5-hour",
+        "left": 8,
+        "level": "ok",
+        "resets": "in 2h 40m",
+        "at": "5:00pm"
+       },
+       {
+        "group": "",
+        "tag": "weekly",
+        "left": 19,
+        "level": "ok",
+        "resets": "in 4d 6h",
+        "at": "Fri 1 Jan 9:00pm"
+       }
+      ],
+      "chip": "19%",
+      "said": "5-hour 8%  ·  weekly 19%",
+      "note": "Last worked 2:14pm",
+      "short": [
+       "5h 8%  ↻ 5:00pm",
+       "week 19%  ↻ Fri 1 Jan"
+      ],
+      "lines": [
+       "5-hour 8%  ↻ 5:00pm",
+       "weekly 19%  ↻ Fri 1 Jan 9:00pm"
+      ]
+     }
     }
    ]
   }
@@ -412,7 +661,7 @@
   },
   {
    "id": "codex|",
-   "name": "ChatGPT Plus \u00b7 Codex",
+   "name": "ChatGPT Plus · Codex",
    "shown": true
   },
   {
@@ -423,21 +672,28 @@
  ],
  "warn": 70,
  "crit": 90,
- "resume": {"tool": "claude", "title": "Continue Claude when free", "sub": "Waits until 3:40pm, then reopens your chat"},
- "move": true, "offer": 50,
- "switches": [{
+ "resume": {
   "tool": "claude",
-  "account": "home",
-  "title": "Switch Claude to home",
-  "sub": "For new windows: 92% left, not 28%"
- }],
+  "title": "Continue Claude when free",
+  "sub": "Waits until 3:40pm, then reopens your chat"
+ },
+ "move": true,
+ "offer": 50,
+ "switches": [
+  {
+   "tool": "claude",
+   "account": "home",
+   "title": "Switch Claude to home",
+   "sub": "For new windows: 92% left, not 28%"
+  }
+ ],
  "usage": {
   "ready": true,
   "total": "4.2M",
   "projects": [
    {
     "title": "shop",
-    "sub": "Claude 3.1M  \u00b7  ChatGPT 400k  \u00b7  about $12.40"
+    "sub": "Claude 3.1M  ·  ChatGPT 400k  ·  about $12.40"
    },
    {
     "title": "blog",
@@ -450,5 +706,18 @@
     "sub": "about $12.40 at API prices"
    }
   ]
- }
+ },
+ "read": "2:14pm",
+ "missing": [
+  {
+   "id": "antigravity",
+   "title": "Antigravity",
+   "url": "https://antigravity.google/download"
+  },
+  {
+   "id": "cursor",
+   "title": "Cursor",
+   "url": "https://cursor.com/download"
+  }
+ ]
 }

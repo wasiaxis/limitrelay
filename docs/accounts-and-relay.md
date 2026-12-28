@@ -57,7 +57,7 @@ Limits are read per account for Claude and Codex. Copilot's figure is that of yo
 | `lmr open claude work` | Opens this one window on that account; other windows stay as they are |
 | `lmr account here claude work` | This project folder always uses that account |
 | `lmr profile add opencode work` | A second OpenCode, Copilot, Qwen Code or Pi login |
-| `lmr app claude work` | The Claude, ChatGPT or Antigravity desktop app on that account, in its own window |
+| `lmr app claude work` | The Claude, ChatGPT, Antigravity or Cursor desktop app on that account, in its own window |
 
 The widget does the same with a click, under **Accounts**.
 
@@ -69,16 +69,20 @@ lmr relay codex
 
 LimitRelay writes a handoff file and starts the next AI with an instruction to read it. The file contains:
 
-1. your last 14 messages
-2. the last 4 replies
-3. uncommitted changes, the size of the diff and recent commits
-4. your note, if you added one
+1. the conversation in order, newest in full: your messages, the replies, and each command or edit with its result
+2. what you asked first, and the AI's own summary of the earlier part, if it made one
+3. the plan and how far it is, and the files changed in the chat
+4. where it stopped: an unanswered message, or the middle of a step
+5. the project's own rules (`AGENTS.md`, `CLAUDE.md` and others), uncommitted changes and recent commits
+6. your note, if you added one
+
+Beside it is a second file with the **whole** conversation, which the next AI searches when it needs a detail. This works from Claude Code, Codex, Antigravity, OpenCode, Copilot, Cursor, Qwen Code and Pi, to any AI that LimitRelay can start.
 
 Files are kept in `~/.limitrelay/handoffs/` (the newest 20), readable only by you. Nothing is committed or pushed to your repository.
 
 The next AI is a different provider, so **this text is sent to them**. Common key and token formats are removed automatically, but no filter catches everything. Do not relay conversations containing material that provider must not see.
 
-A relay is a new conversation with a briefing, not a copy of the old one. Long, detailed context may need restating.
+A relay is a new conversation with a briefing, not a copy of the old one. Pictures, and the AI's hidden thinking, do not come along; Antigravity's and Cursor's results of commands are not in their chat files. Between two accounts of Claude Code or of Codex, the conversation itself carries on.
 
 ## Automatic switching
 

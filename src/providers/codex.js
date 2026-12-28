@@ -25,6 +25,15 @@ export function used(account, day = new Date()) {
   try { return Math.max(0, ...readdirSync(dir).map((f) => (statSync(path.join(dir, f), { throwIfNoEntry: false })?.mtimeMs ?? 0) / 1000)); } catch { return 0; }
 }
 
+/** The same, looking back over the last month. */
+export function lastUsed(account, today = new Date()) {
+  for (let back = 0; back < 31; back++) {
+    const at = used(account, new Date(today.getFullYear(), today.getMonth(), today.getDate() - back));
+    if (at) return at;
+  }
+  return 0;
+}
+
 /** A short talk with `codex app-server`: `work` gets `call(method, params)`. Null when Codex cannot answer. */
 export async function appServer(exe, env, work) {
   let child;

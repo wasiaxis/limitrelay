@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -68,4 +68,38 @@ test('go starts the AI with most room, else one that reports no limit', async ()
   assert.equal(pick(rows, ['codex', 'claude'], ['codex', 'claude']), 'claude');
   assert.equal(pick([row(100, 10)], ['codex', 'opencode'], ['codex', 'opencode']), 'opencode');
   assert.equal(pick([row(100, 10)], ['codex'], ['codex']), null);
+});
+
+test('the next AI gets the whole story: what was asked, done, planned and left', async () => {
+  const { slug, writeHandoff, transcript } = await import('../src/handoff.js');
+  const cwd = realpathSync(mkdtempSync(path.join(tmpdir(), 'lr-story-')));
+  writeFileSync(path.join(cwd, 'CLAUDE.md'), 'rules');
+  const was = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = mkdtempSync(path.join(tmpdir(), 'lr-claude-'));
+  const dir = path.join(process.env.CLAUDE_CONFIG_DIR, 'projects', slug(cwd));
+  mkdirSync(dir, { recursive: true });
+  const said = (type, content, more) => JSON.stringify({ type, message: { role: type, content }, ...more });
+  const mine = [said('user', 'Build the login page, and use blue'),
+    ...Array.from({ length: 60 }, (_, n) => said('assistant', [{ type: 'text', text: `step ${n} ${'x'.repeat(900)}` }])),
+    said('assistant', [{ type: 'tool_use', id: 'p', name: 'TodoWrite', input: { todos: [{ content: 'form', status: 'completed' }, { content: 'tests', status: 'in_progress' }] } }]),
+    said('assistant', [{ type: 'tool_use', id: 'e', name: 'Edit', input: { file_path: path.join(cwd, 'login.js') } }]),
+    said('assistant', [{ type: 'tool_use', id: 't', name: 'Bash', input: { command: 'npm test' } }]),
+    said('user', [{ type: 'tool_result', tool_use_id: 't', is_error: true, content: [{ type: 'text', text: 'login fails: token=abcdefgh12345' }] }]),
+    said('user', 'now fix that test')].join('\n');
+  writeFileSync(path.join(dir, 'this-chat.jsonl'), mine);
+  writeFileSync(path.join(dir, 'other-chat.jsonl'), said('user', 'something else'));
+  utimesSync(path.join(dir, 'this-chat.jsonl'), 1, 1); // the other window spoke last
+  try {
+    const t = await transcript('claude', cwd, 0, 'main', 'this-chat');
+    assert.equal(t.id, 'this-chat');
+    assert.equal(t.turns.at(-1)[1], 'now fix that test');
+    const file = await writeHandoff('claude', 'codex', cwd, { chat: 'this-chat' });
+    const text = readFileSync(file, 'utf8');
+    for (const part of [/What was asked first\n> Build the login page, and use blue/, /\[x\] form/, /\[ \] tests  ← in progress/, /- login\.js/, /\*did\* Bash: npm test\n  failed: login fails/, /not been answered yet: do it now\.\n> now fix that test/, /read `CLAUDE\.md`/]) assert.match(text, part);
+    assert.doesNotMatch(text, /abcdefgh12345/);
+    assert.ok(text.length < 45000);
+    const whole = readFileSync(file.replace(/\.md$/, '.full.txt'), 'utf8');
+    assert.match(whole, /step 0 /);
+    assert.doesNotMatch(whole, /abcdefgh12345/);
+  } finally { if (was === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = was; }
 });

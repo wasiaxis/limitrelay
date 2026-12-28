@@ -15,11 +15,16 @@
 | The screen looks broken after a crash | Run `reset`. |
 | A second account shows the first one | Sign out in the browser, then run `lmr account add` again. |
 | Per-model figures are empty for Codex | Newer Codex versions keep history in their own database. |
+| The clock in the panel is small, or missing | The large one needs a wide window (about 130 to 170 columns, depending on what is shown). `lmr clock off` hides it. |
 | You want the plain CLI once | `command codex` |
 | A timer ends without a sound | Check the volume, and that `"sound"` is not `false` in the configuration. On Linux one of `paplay`, `pw-play` or `canberra-gtk-play` is needed. |
 | No desktop note on macOS | System Settings, Notifications: allow **Script Editor**. |
 | Two widgets, or an old version keeps opening | LimitRelay may be installed twice. `lmr copies` lists them, and `lmr copies remove` keeps this one. |
-| No card for a new version | It shows while the widget runs, and not for a day after **Later**. Check now with **Settings, Check for updates** in the widget, or `lmr up --check`. |
+| No card for a new version | It shows while the widget runs, and not for a day after **Later**. Press **Check for updates** in the widget, or `lmr up --check`. |
+| The phone does not reach the computer | Tailscale must be on, on both, with the same account, and the computer awake. `lmr remote status` shows the address. |
+| A chat on the phone says "Reopen to see it" | It was opened before this version. Close it and open it again. |
+| The widget looks wrong or stuck | Press **Refresh** under the summary. If that does not help: **Settings, Restart the widget**, or `lmr widget restart`. |
+| A desktop app is not listed | LimitRelay knows Claude, ChatGPT, Antigravity and Cursor, on macOS and Windows. For another install folder, [tell us where it is](https://github.com/wasiaxis/limitrelay/issues/new?template=bug_report.md). |
 | Windows warns about the setup file | It is not code signed yet: **More info**, then **Run anyway**. You can check it against `SHA256SUMS`. |
 
 ## Removing LimitRelay

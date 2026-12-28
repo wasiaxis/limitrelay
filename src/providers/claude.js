@@ -49,7 +49,9 @@ export function record(given, source, account, { chat, mark } = {}) {
   if (!news && t - (saved.t ?? 0) < (source === 'panel' ? 60 : Infinity)) return;
   const chats = id ? { ...saved.chats, [id]: { t, mark, windows, old: [...(before?.old ?? []), ...(before ? [{ mark: before.mark, windows: before.windows }] : [])].filter((o) => o.mark !== mark).slice(-8) } } : saved.chats;
   const kept = chats && Object.fromEntries(Object.entries(chats).sort((a, b) => b[1].t - a[1].t).slice(0, 40));
-  writeJson(file(account), { windows: next, t, source, ...(kept ? { chats: kept } : {}) });
+  // when this account last answered a chat: a figure that only came in again is not use
+  const used = live ? t : saved.used;
+  writeJson(file(account), { windows: next, t, source, ...(used ? { used } : {}), ...(kept ? { chats: kept } : {}) });
 }
 
 /** The `rate_limits` object Claude Code hands to a status line. */
@@ -97,6 +99,6 @@ export function read() {
   return names('claude').map((account) => {
     const saved = readJson(file(account), null);
     const hint = account === 'main' ? 'no reading yet: run `limitrelay setup` (or `limitrelay --probe`)' : 'no reading yet: chat on this account once';
-    return { provider: 'claude', label: '', account, windows: saved?.windows || {}, t: saved?.t ?? null, note: saved ? '' : hint };
+    return { provider: 'claude', label: '', account, windows: saved?.windows || {}, t: saved?.t ?? null, used: saved?.used ?? (saved?.t && now() - saved.t > 600 ? saved.t : null), note: saved ? '' : hint };
   });
 }

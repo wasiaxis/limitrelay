@@ -350,6 +350,42 @@ test('a desktop app gets a folder of its own for each extra account, and loses i
   assert.deepEqual(JSON.parse(out.trim()), [['-n', '-a', '/A/ChatGPT.app'], true, ['CODEX_ELECTRON_USER_DATA_PATH', 'CODEX_HOME'], 'ag.exe', 1, ['main', 'side'], true, false]);
 });
 
+test('Windows apps are found in their folder or as a package, and a second account starts inside the package', async () => {
+  const d = await import('../src/desktop.js');
+  const local = temp();
+  const was = { local: process.env.LOCALAPPDATA, apps: process.env.LIMITRELAY_APPS };
+  process.env.LOCALAPPDATA = local;
+  delete process.env.LIMITRELAY_APPS;
+  try {
+    assert.deepEqual(d.missing('win32').map((a) => a.id), ['claude', 'codex', 'antigravity', 'cursor']);
+    mkdirSync(path.join(local, 'Packages', 'OpenAI.Codex_2p2nqsd0c76g0'), { recursive: true });
+    mkdirSync(path.join(local, 'Packages', 'Claude_pzs8sxrjxfjjc'));
+    assert.equal(d.find('codex', 'win32'), 'package:OpenAI.Codex_2p2nqsd0c76g0');
+    assert.equal(d.find('claude', 'win32'), 'package:Claude_pzs8sxrjxfjjc');
+    mkdirSync(path.join(local, 'AnthropicClaude'));
+    writeFileSync(path.join(local, 'AnthropicClaude', 'claude.exe'), '');
+    assert.match(d.find('claude', 'win32'), /claude\.exe$/, 'the plain install is simpler to start');
+    assert.deepEqual(d.missing('win32').map((a) => a.id), ['antigravity', 'cursor']);
+    assert.deepEqual(d.missing('linux'), []);
+  } finally {
+    for (const [k, v] of [['LOCALAPPDATA', was.local], ['LIMITRELAY_APPS', was.apps]]) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+  }
+  const main = d.command('codex', 'main', { platform: 'win32', app: 'package:Fam_x' });
+  const script = Buffer.from(main.args.at(-1), 'base64').toString('utf16le');
+  assert.match(script, /shell:AppsFolder\\Fam_x!\$\(\$a\.Id\)/);
+  const second = d.packaged('Fam_x', ["--user-data-dir=C:\\It's here\\one"], { CODEX_HOME: 'C:\\two' });
+  assert.match(second, /Invoke-CommandInDesktopPackage/);
+  assert.match(second, /\$env:CODEX_HOME = ''C:\\two''/);
+  if (process.platform === 'win32') {
+    // PowerShell itself reads both scripts without a mistake
+    for (const text of [script, second]) {
+      const file = path.join(temp(), 'open.ps1');
+      writeFileSync(file, text);
+      assert.equal(execFileSync('powershell', ['-NoProfile', '-Command', `$e = $null; [void][Management.Automation.Language.Parser]::ParseFile('${file}', [ref]$null, [ref]$e); @($e).Count`], { encoding: 'utf8', timeout: 60000 }).trim(), '0');
+    }
+  }
+});
+
 test('two names on one ChatGPT login are noticed', async () => {
   const code = `const a = await import(${JSON.stringify(new URL('../src/accounts.js', import.meta.url).href)});
     const fs = await import('node:fs');
@@ -468,6 +504,29 @@ test('one chat open in two windows does not make its figure jump', async () => {
   say(5, '2.3'); assert.equal(shown(), 5, 'a reply that tells of an early reset still counts');
 });
 
+test('each account shows its own limits, and an AI says when it last worked and when it ran out', async () => {
+  const { usageOf } = await import('../src/widget.js');
+  const { track } = await import('../src/insights.js');
+  const { now } = await import('../src/core.js');
+  const { halted, worked } = await import('../src/render.js');
+  const t = now();
+  const rows = [{ provider: 'claude', account: 'work', label: 'work', used: t - 7200, windows: { five_hour: { pct: 72, resets: t + 9600 }, seven_day: { pct: 31, resets: t + 400000 } } }, { provider: 'claude', account: 'main', label: 'home', windows: {} }];
+  const u = usageOf(rows, 'claude', 'work');
+  assert.deepEqual([u.chip, u.said, u.limits[0].resets], ['72%', '5-hour 72%  ·  weekly 31%', 'in 2h 40m']);
+  assert.match(u.note, /^Last worked /);
+  assert.equal(usageOf(rows, 'claude', 'work', 'left').limits[0].left, 28);
+  assert.match(usageOf(rows, 'claude', 'main').note, /No limits read/);
+  assert.match(usageOf(rows, 'opencode', 'main').note, /cannot be read/);
+  const see = (pct, at = now()) => track([{ provider: 'claude', account: 'full', label: 'full', t: at, windows: { five_hour: { pct, resets: t + 3600 } } }], () => {})[0];
+  see(98, t - 200);
+  const full = see(100);
+  assert.equal(full.stopped.k, 'five_hour');
+  assert.match(halted(full), /^5-hour limit reached .*, back .*\(in 1h 0m\)$/);
+  assert.equal(worked(full), 'working now', 'the figure has just gone up');
+  assert.equal(see(100).stopped.at, full.stopped.at, 'since the first time it was full');
+  assert.equal(see(3).stopped, null);
+});
+
 test('checking by hand brings back a card that was missed, and says when GitHub could not be asked', async () => {
   const u = await import('../src/updates.js');
   const { setConfig, stateDir } = await import('../src/core.js');
@@ -526,7 +585,12 @@ test('the Windows taskbar widget draws its panel and its strip', { skip: process
   assert.match(said, /choices=5/); // Back, two accounts, a way to add one, and Antigravity signing in again
   const settings = png.replace(/\.png$/, '-settings.png');
   const set = execFileSync('powershell', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', script, '-Node', process.execPath, '-Cli', bin, '-Once', '-View', view, '-Show', 'settings', '-Png', settings], { encoding: 'utf8', timeout: 90000 });
-  assert.match(set, /choices=6/); // Back, and five settings with "Check for updates" among them
+  assert.match(set, /choices=8/); // Back, and seven settings with "Check for updates", the phone and "Restart" among them
+  const apps = execFileSync('powershell', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', script, '-Node', process.execPath, '-Cli', bin, '-Once', '-View', view, '-Show', 'desktop', '-Png', png.replace(/\.png$/, '-desktop.png')], { encoding: 'utf8', timeout: 90000 });
+  assert.match(apps, /choices=8/); // Back, three accounts, one more for each app, and two apps to get
+  const own = png.replace(/\.png$/, '-account.png');
+  const its = execFileSync('powershell', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', script, '-Node', process.execPath, '-Cli', bin, '-Once', '-View', view, '-Show', 'account:claude:work', '-Png', own], { encoding: 'utf8', timeout: 90000 });
+  assert.match(its, /choices=7/); // its limits are read, not pressed
   // with a newer version out: the line under the name, and the card in the corner
   const told = path.join(temp(), 'update.json');
   writeFileSync(told, JSON.stringify({ ...JSON.parse(readFileSync(view, 'utf8')), update: '9.9.9', current: '9.9.8', nudge: true }));

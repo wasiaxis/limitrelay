@@ -1,10 +1,10 @@
 export type Win = { pct: number; resets: number | null; full?: number | null }
-export type Row = { provider: string; label: string; windows: { five_hour?: Win; seven_day?: Win; month?: Win }; t: number | null; note: string; account?: string; called?: string; active?: boolean; selected?: boolean }
-export type Info = { warn: number; crit: number; offer?: number; thin?: boolean; update?: string | null; version?: string; elsewhere?: { tool: string; title: string; now: string; list: { name: string; label: string }[] }[]; targets: { id: string; name: string }[] }
+export type Row = { provider: string; label: string; windows: { five_hour?: Win; seven_day?: Win; month?: Win }; t: number | null; note: string; account?: string; called?: string; active?: boolean; selected?: boolean; used?: number | null; stopped?: { k: string; at: number; resets: number | null } | null }
+export type Info = { warn: number; crit: number; offer?: number; thin?: boolean; clock?: '12' | '24' | null; cols?: number | null; update?: string | null; version?: string; elsewhere?: { tool: string; title: string; now: string; list: { name: string; label: string }[] }[]; targets: { id: string; name: string }[] }
 export type Open = { [id: string]: string[] }
 
 declare module 'claude-code' {
   interface PluginState {
-    limitrelay: { rows: Shaped<Row[] | null>; open: Shaped<Open>; folded: Shaped<boolean>; info: Shaped<Info>; said: Shaped<string>; beat: Shaped<number> }
+    limitrelay: { rows: Shaped<Row[] | null>; open: Shaped<Open>; folded: Shaped<boolean>; info: Shaped<Info>; said: Shaped<string>; beat: Shaped<number>; time: Shaped<number> }
   }
 }

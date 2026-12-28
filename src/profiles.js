@@ -40,7 +40,7 @@ export function rename(tool, name, raw) {
 export const folder = (tool, name) => path.join(accountsDir(), `${tool}-${name}`);
 
 /** The tools on this computer, for the widget. */
-export const installed = () => Object.keys(TOOLS).filter(exeOf).map((t) => ({ tool: t, title: TOOLS[t].title, names: names(t), labels: names(t).map((n) => label(t, n)), selected: selected(t), more: Boolean(TOOLS[t].variable) }));
+export const installed = () => Object.keys(TOOLS).filter(exeOf).map((t) => ({ tool: t, title: TOOLS[t].title, names: names(t), labels: names(t).map((n) => label(t, n)), selected: selected(t), more: Boolean(TOOLS[t].variable), app: Boolean(TOOLS[t].app) }));
 
 /** From what a tool answers when asked who is signed in: the email, '' for nobody, null when it does not say. */
 export const whoIn = (status, text) => (status === 0 ? /not logged in/i.test(text) ? '' : /(?:signed|logged) in as (\S+@[^\s()]+)/i.exec(text)?.[1] ?? null : status === 1 ? '' : null);
