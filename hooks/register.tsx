@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
-import type { Info, Open, Row, Win } from '../types'
+import type { Desk, Info, Open, Row, Win } from '../types'
 
 const rows = atom({ plugin: 'limitrelay', key: 'rows' } as const, null as Row[] | null, { shape: 'rows-1' })
 const open = atom({ plugin: 'limitrelay', key: 'open' } as const, {} as Open, { shape: 'open-1' })
@@ -13,6 +13,8 @@ const beat = atom({ plugin: 'limitrelay', key: 'beat' } as const, 0, { shape: 'b
 const time = atom({ plugin: 'limitrelay', key: 'time' } as const, 0, { shape: 'time-1' })
 // the live dot: it breathes, so that the account in use is found at a glance
 const PULSE = ['●', '●', '◉', '○', '◉']
+const hears = atom({ plugin: 'limitrelay', key: 'hears' } as const, { what: '' } as Desk, { shape: 'hears-1' })
+const renewing = atom({ plugin: 'limitrelay', key: 'renewing' } as const, false, { shape: 'renewing-1' })
 const said = atom({ plugin: 'limitrelay', key: 'said' } as const, '', { shape: 'said-1' })
 
 const NAMES: { [k: string]: string } = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', deepseek: 'DeepSeek', copilot: 'Copilot' }
@@ -71,7 +73,7 @@ async function figures($: any): Promise<string> {
   try {
     const home = (await $.env.get('HOME')) ?? (await $.env.get('USERPROFILE'))
     const files = await $.fs.list((await $.env.get('LIMITRELAY_HOME')) ?? `${home}/.limitrelay`)
-    return files.filter((f: any) => /^(claude.*|rows|antigravity|copilot|accounts|profiles)\.json$/.test(f.name)).map((f: any) => f.name + f.mtimeMs).join()
+    return files.filter((f: any) => /^(claude.*|rows|antigravity|copilot|accounts|profiles|desk)\.json$/.test(f.name)).map((f: any) => f.name + f.mtimeMs).join()
   } catch {
     return ''
   }
@@ -122,6 +124,51 @@ async function act($: any, args: string[]) {
   return out
 }
 
+// Speak and Picture: the command line tool does them in the background. In a window opened through LimitRelay it types what
+// came of it into the box itself; elsewhere it is asked for here every second and put there.
+let asked = ''
+let since = 0
+async function desk($: any, kind: 'speak' | 'picture') {
+  const now = await read($, hears)
+  if (now.what || (await read($, info)).desk?.what) {
+    if (kind === 'speak') await cli($, ['speak', '--toggle'])
+    return
+  }
+  await update($, hears, () => ({ what: kind === 'speak' ? 'Opening the microphone…' : 'Choosing a picture…' }))
+  asked = (await chat($))[0]?.slice(7) || 'here'
+  since = Date.now()
+  await cli($, [kind, '--toggle', `--for=${asked}`])
+}
+let looking = false
+async function answer($: any) {
+  if (!asked || looking) return
+  looking = true
+  try {
+    const out = await cli($, ['speak', `--result=${asked}`])
+    if (!out?.startsWith('{')) return
+    const now = JSON.parse(out) as { what: string; live?: boolean; at?: number; text: string }
+    if (!now.what && !now.text && Date.now() - since < 3000) return // it is only starting
+    await update($, hears, () => ({ what: now.what, live: now.live, at: now.at }))
+    if (now.what) return
+    asked = ''
+    if (now.text) await $.prompt.fill({ text: now.text, mode: 'insert' })
+  } finally {
+    looking = false
+  }
+}
+
+// every account is asked now, also those no chat is using
+async function again($: any) {
+  if (await read($, renewing)) return
+  await update($, renewing, () => true)
+  try {
+    await cli($, ['refresh', '--now'])
+    await tick($)
+  } finally {
+    await update($, renewing, () => false)
+  }
+}
+
 async function toggle($: any, r: Row) {
   const id = `${r.provider}|${r.label}`
   if ((await read($, open))[id]) {
@@ -150,10 +197,14 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({ name: 'limits', description: 'Show or hide the AI limits panel' })
     await $.command.register({ name: 'switch', description: 'Continue this chat on another Claude account: /switch work' })
+    await $.command.register({ name: 'lmr', description: 'Any LimitRelay command: /lmr remote, /lmr best, /lmr help' })
     await $.command.register({ name: 'relay', description: 'Move this work to another AI: /relay codex' })
     void tick($)
     $.clock.every(15000, () => void tick($))
     $.clock.every(1000, () => void watch($))
+    await update($, hears, () => ({ what: '' }))
+    await update($, renewing, () => false)
+    $.clock.every(1000, () => void answer($))
     $.clock.every(1000, () => void (async () => {
       if ((await read($, info)).clock && (await read($, rows))?.length) await update($, time, () => Math.floor(Date.now() / 1000))
     })())
@@ -176,6 +227,13 @@ export const register: Register = on => {
     return { text: out?.trim() || 'No other Claude account to switch to. Add one: limitrelay switch add claude' }
   })
 
+  // in a window opened through LimitRelay the terminal panel takes these before Claude sees them; this is for the others
+  on('command.run', { command: 'lmr' }, async ($, e) => {
+    const words = String((e as any).args ?? '').trim().split(/\s+/).filter(Boolean)
+    const out = await act($, words.length ? words : ['help'])
+    return { text: out?.trim() || 'Done.' }
+  })
+
   on('command.run', { command: 'relay' }, async ($, e) => {
     const to = String((e as any).args ?? '').trim().split(/\s+/)[0]
     const out = await act($, to ? ['relay', to] : ['relay'])
@@ -195,6 +253,8 @@ export const register: Register = on => {
     const shown = await read($, open)
     const about = await read($, info)
     const message = await read($, said)
+    const mic = await read($, hears)
+    const await_ = await read($, renewing)
     const colour = shade(about)
     const many = (r: Row) => !!r.account && list.some(o => o.provider === r.provider && o.account !== r.account)
     const mine = list.find(r => r.provider === 'claude' && r.active && many(r))
@@ -243,6 +303,14 @@ export const register: Register = on => {
       )
     }
 
+    // every name gets the same room, so that the figures stay in line: as much as the longest needs, where the window has it
+    const used = (r: Row) => (many(r) && r.active ? ` ${r === mine ? dot : '●'}` : '')
+    const room = Math.max(26, Math.min((about.cols ?? 0) - 92, 40, 3 + Math.max(...list.map(r => title(r).length + used(r).length))))
+    const named = (r: Row, open?: boolean) => {
+      const most = room - 3 - used(r).length, name = title(r)
+      return `${open ? '▾' : '▸'} ${name.length > most ? `${name.slice(0, most - 1)}…` : name}${used(r)}`.padEnd(room)
+    }
+
     const facts = summary(list).join('   ·   ')
     // large digits beside the first three lines, where the window is known to be wide enough for both
     const large = Boolean(now && about.cols && about.cols >= Math.max(facts.length, 62) + 35 + 8)
@@ -251,6 +319,9 @@ export const register: Register = on => {
         <Text bold color="claude">LimitRelay <Text dimColor>by WasiAxis · used % and reset time</Text></Text>
         <Button key="fold" plain onPress={() => update($, folded, () => true)}>
           <Text dimColor>hide ▴</Text>
+        </Button>
+        <Button key="refresh" plain onPress={() => again($)}>
+          <Text dimColor>{(await_ ? 'asking…' : '↻ refresh')}</Text>
         </Button>
       </Box>
     )
@@ -263,13 +334,30 @@ export const register: Register = on => {
       </Box>
     )
 
+    // on the right of the head
+    const doing = mic.what ? mic : about.desk
+    const tools = doing?.what ? (
+      <Box flexDirection="row" gap={1} flexShrink={0}>
+        <Text color={doing.live ? 'error' : 'warning'} bold>{`${doing.live ? '● ' : ''}${doing.what}${doing.live && mic.at ? ` ${Math.max(0, Math.round((Date.now() - mic.at) / 1000))}s` : ''}`}</Text>
+        {doing.live && <Button key="speak" onPress={() => desk($, 'speak')}><Text>done</Text></Button>}
+      </Box>
+    ) : (
+      <Box flexDirection="row" gap={1} flexShrink={0}>
+        <Button key="speak" onPress={() => desk($, 'speak')}><Text>speak</Text></Button>
+        <Button key="picture" onPress={() => desk($, 'picture')}><Text>picture</Text></Button>
+      </Box>
+    )
+
     return (
       <Box flexDirection="column" borderStyle="round" borderColor="promptBorder" paddingX={1}>
         {large ? (
-          <Box flexDirection="row" justifyContent="space-between">
-            <Box flexDirection="column">
+          <Box flexDirection="row" justifyContent="space-between" gap={3}>
+            <Box flexDirection="column" flexGrow={1}>
               {heading}
-              {using ?? <Text dimColor>{self ? worked(self) || ' ' : ' '}</Text>}
+              <Box flexDirection="row" justifyContent="space-between" gap={2}>
+                {using ?? <Text dimColor>{self ? worked(self) || ' ' : ' '}</Text>}
+                {tools}
+              </Box>
               <Text color="claude">{facts}</Text>
             </Box>
             <Box flexDirection="column" flexShrink={0}>
@@ -287,14 +375,19 @@ export const register: Register = on => {
             {small}
           </Box>
         )}
-        {!large && using}
+        {!large && (
+          <Box flexDirection="row" justifyContent="space-between" gap={2}>
+            {using ?? <Text> </Text>}
+            {tools}
+          </Box>
+        )}
         {list.map((r, i) => {
           const id = `${r.provider}|${r.label}`
           return (
             <Box flexDirection="column">
               <Box flexDirection="row" gap={1}>
                 <Button key={id} plain hotkey={String(i + 1)} onPress={() => toggle($, r)}>
-                  <Text bold color={r === mine ? 'success' : undefined}>{`${shown[id] ? '▾' : '▸'} ${title(r)}${many(r) && r.active ? ` ${r === mine ? dot : '●'}` : ''}`.padEnd(26)}</Text>
+                  <Text bold color={r === mine ? 'success' : undefined}>{named(r, shown[id])}</Text>
                   {r.note ? <Text dimColor>{r.note}</Text> : r.windows.month ? cell('month', r.windows.month, true) : cell('5h', r.windows.five_hour, false)}
                   {r.note || r.windows.month ? <Text> </Text> : cell('week', r.windows.seven_day, true)}
                 </Button>

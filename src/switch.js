@@ -78,7 +78,7 @@ export function move(windows, account) {
 // ---- what the widget draws ----
 
 /** One group for each AI on this computer, ready to draw: its accounts, then a way to add one. `run` follows `limitrelay widget`. */
-export const groups = (rows, figures = 'used') => ['claude', 'codex', 'antigravity', 'copilot', 'opencode', 'cursor', 'qwen', 'pi'].filter(installed).map((tool) => {
+export const groups = (rows, figures = 'used') => ['claude', 'codex', 'antigravity', 'copilot', 'opencode', 'cursor', 'qwen', 'kimi', 'pi'].filter(installed).map((tool) => {
   const kind = how(tool);
   if (kind === 'signin') return { tool, title: title(tool), rows: [{ title: 'Sign in with another account…', sub: 'It keeps one account at a time', on: false, add: true, run: `profile ${tool} main switch` }] };
   const now = selected(tool);

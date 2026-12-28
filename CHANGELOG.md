@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.17.0
+
+- **Every command works inside every AI chat.** Type `/lmr` and any command in the chat box, such as `/lmr switch`, `/lmr remote` or `/lmr relay codex`, in Claude Code, Codex, Antigravity, OpenCode, Copilot CLI, Cursor CLI, Qwen Code, Kimi Code, DeepSeek, Pi or an AI you added. LimitRelay takes it before the AI sees it, so it costs no tokens and works when that AI is out. `Ctrl+]` then `l` does the same.
+- **Be told when an AI needs you.** A card in the corner names the AI and the project and shows the question; a click opens that very chat, not just the terminal. It goes away when you answer, and does not come when you are already looking at the chat. `lmr alerts all|asks|off|test`.
+- `lmr jump` goes to the chat that asks you something.
+- **Speak and add pictures at the computer too.** On the right of the panel, in every AI: Ctrl+] then `v` or `p`, or `lmr speak` and `lmr picture`. The words and pictures go into the message box, to read over before you send. Your computer writes down what you say, in any language; the sound goes to no company.
+- **Refresh, also for accounts you are not using.** A button in the panels, `lmr refresh`, and by itself every ten minutes. Claude accounts no chat is using now show their real figures; it costs no tokens.
+- Fixed: long account names pushed the figures of Claude Code's panel out of line.
+- **Kimi Code** joins the list: the panel, second accounts, remote control, and moving work to and from it.
+- Fixed: after a crash or a killed window, the terminal panel could stay running unseen.
+- Fixed: remote control showed a finished chat as still working.
+- **For supporters:** a full phone app, with whole conversations, pictures, speech, a web link without Tailscale, the whole computer on your phone, several computers in one app and notifications. [How to get it](SPONSORS.md#for-supporters). Remote control as it was stays free.
+
 ## 0.16.0
 
 - **Remote control.** `lmr remote` shows a code; scan it, and your phone sees every open AI chat from anywhere: who is working, waiting or asking. Answer, write, stop, move the chat to another account or AI, or start a new one. It runs on your own computer over your own Tailscale network, with no server of ours, and is off until you turn it on. [How it works](docs/remote.md).

@@ -185,6 +185,16 @@ function other(row) {
 
 const chip = (key, label) => (thin() ? piece(`${key} ${label}  `, `${ansi('1;36', key)} ${ansi(2, label)}  `) : piece(` ${key}  ${label}`, `${ansi('7;1', ` ${key} `)} ${ansi(2, label)}`));
 
+/** Speak and picture, on the right of the panel's head; or what is going on with them. */
+function desk(keys, room) {
+  const own = keys.filter((k) => k.key === 'v' || k.key === 'p');
+  const now = own.find((k) => k.now)?.now;
+  if (!own.length) return piece('');
+  const all = now ? [` ${now.live ? '● ' : ''}${now.what}${now.live ? ' · Ctrl+] v when done' : ''} `, ` ${now.live ? '● Ctrl+] v ends' : now.what} `] : [' Ctrl+] v speak · p picture ', ' ^] v speak · p picture '];
+  const text = all.find((t) => t.length <= room);
+  return text ? piece(text, ansi(now?.live ? '1;31' : now ? '33' : '1;35', text)) : piece('');
+}
+
 /** The two panel lines shown under a running CLI. */
 export function bar(rows, tool, cols, keys = []) {
   const shown = rows.filter((r) => r.active !== false || r.provider === tool)
@@ -201,8 +211,9 @@ export function bar(rows, tool, cols, keys = []) {
   const account = keys.find((k) => k.key === 'a');
   const v = available();
   const notice = current_?.stopped ? stops([{ ...current_, active: true }])[0] : low ? `${alert()} only ${Math.round(100 - low.c.pct)}% of your ${low.tag === '5h' ? '5-hour limit' : 'week'} left` : warn || (v ? `⬆ ${v} is out: limitrelay update` : '');
-  const first = notice ? [piece(notice, ansi(low || warn || current_?.stopped ? '1;33' : '1;32', notice))] : [];
-  const chips = [piece('Ctrl+]', ansi('1;36', 'Ctrl+]')), ...(account ? [chip('a', account.label)] : []), ...(move ? [chip('r', move.label)] : []),
+  const talk = keys.find((k) => k.key === 'v'), busy = talk?.now;
+  const first = [...(busy ? [piece(`${busy.live ? '● ' : ''}${busy.what}`, ansi(busy.live ? '1;31' : 33, `${busy.live ? '● ' : ''}${busy.what}`))] : []), ...(notice ? [piece(notice, ansi(low || warn || current_?.stopped ? '1;33' : '1;32', notice))] : [])];
+  const chips = [piece('Ctrl+]', ansi('1;36', 'Ctrl+]')), ...(account ? [chip('a', account.label)] : []), ...(move ? [chip('r', move.label)] : []), ...(talk ? [chip('v', busy?.live ? 'done' : 'speak'), chip('p', 'picture')] : []),
     ...(keys.length ? [chip('d', 'details'), ...(move ? [] : [chip('1', 'other AI')]), chip('?', 'support')] : [piece('menu', ansi(2, 'menu'))])];
   const left = fit([...first, ...chips], cols, piece('  '));
   const brand = 'by WasiAxis';
@@ -260,7 +271,7 @@ function thinBox(rows, tool, cols, keys, height) {
   const out_ = stops(rows)[0];
   const facts = out_ || warn || summary(rows).join('   ·   ') || 'Waiting for the first reading…';
   const note = (v ? `↑ ${v} is out: limitrelay update   ${facts}` : facts).slice(0, Math.max(inner, 0));
-  const chips = fit([piece('Ctrl+] then  ', `${ansi(2, 'Ctrl+] then')}  `), ...['a', 'r', 'b', 'c', 'n', 'd', 'm', '1', '2', '3', '4', '5', '6', '7', '8', '9', '?'].flatMap((x) => keys.filter((k) => k.key === x)).map((k) => chip(k.key, k.label))], inner + 1, piece(''));
+  const chips = fit([piece('Ctrl+] then  ', `${ansi(2, 'Ctrl+] then')}  `), ...['a', 'r', 'f', 'l', 'b', 'c', 'n', 'd', 'm', '1', '2', '3', '4', '5', '6', '7', '8', '9', '?'].flatMap((x) => keys.filter((k) => k.key === x)).map((k) => chip(k.key, k.label))], inner + 1, piece(''));
   let list = shown.slice(0, Math.max(height - 4, 0)).map(line);
   while (list.length < height - 4) list.push(piece(''));
   const at = placeClock(list, height, cols, inner);
@@ -270,7 +281,8 @@ function thinBox(rows, tool, cols, keys, height) {
     .map((p) => `${edge('│')} ${p.painted}${' '.repeat(Math.max(inner - p.plain.length, 0))} ${edge('│')}`);
   const title = ' LimitRelay ';
   const end = cols >= 60 ? ' used · time to reset ' : '';
-  const top = `${edge('╭─')}${ansi('1;36', title)}${edge('─'.repeat(Math.max(cols - 5 - title.length - end.length - at.edge, 0)))}${ansi(2, end)}${' '.repeat(at.edge)}${edge('─╮')}`;
+  const talk = desk(keys, cols - 7 - title.length - end.length - at.edge);
+  const top = `${edge('╭─')}${ansi('1;36', title)}${edge('─'.repeat(Math.max(cols - 5 - title.length - end.length - at.edge - talk.plain.length, 0)))}${talk.painted}${ansi(2, end)}${' '.repeat(at.edge)}${edge('─╮')}`;
   return framedWith(at.clock, [top, ...framed, edge(`╰${'─'.repeat(Math.max(cols - 3, 0))}╯`)]);
 }
 
@@ -304,7 +316,7 @@ export function box(rows, tool, cols, keys, height) {
   const facts = out_ || warn || summary(rows).join('   ·   ') || 'Waiting for the first reading…';
   const note = v ? `⬆ ${v} is out: limitrelay update   ${facts}` : facts;
   const tight = (t) => t.slice(0, Math.max(inner, 0));
-  const chips = fit([piece('Ctrl+] then', ansi('1;36', 'Ctrl+] then')), ...['a', 'r', 'b', 'c', 'n', 'd', 'm', '1', '2', '3', '4', '5', '6', '7', '8', '9', '?'].flatMap((x) => keys.filter((k) => k.key === x)).map((k) => chip(k.key, k.label))], inner + 1, piece(' '));
+  const chips = fit([piece('Ctrl+] then', ansi('1;36', 'Ctrl+] then')), ...['a', 'r', 'f', 'l', 'b', 'c', 'n', 'd', 'm', '1', '2', '3', '4', '5', '6', '7', '8', '9', '?'].flatMap((x) => keys.filter((k) => k.key === x)).map((k) => chip(k.key, k.label))], inner + 1, piece(' '));
   const body = height - 2;
   let list = shown.slice(0, Math.max(body - 2, 0)).map(line);
   while (list.length < body - 2) list.push(piece(''));
@@ -314,7 +326,8 @@ export function box(rows, tool, cols, keys, height) {
     .map((p) => `${ansi(2, '│')} ${p.painted}${' '.repeat(Math.max(inner - p.plain.length, 0))} ${ansi(2, '│')}`);
   const mineNow = shown.find((r) => r.provider === tool && r.active !== false && r.label);
   const title = (mineNow ? ` LimitRelay · this window: ${name({ provider: tool })} account "${mineNow.label}" ` : ' LimitRelay by WasiAxis · used % and reset time ').slice(0, Math.max(cols - 5 - at.edge, 0));
-  const top = `${ansi(2, '╭─')}${ansi('1;36', title)}${ansi(2, `${'─'.repeat(Math.max(cols - 5 - title.length - at.edge, 0))}${' '.repeat(at.edge)}─╮`)}`;
+  const talk = desk(keys, cols - 7 - title.length - at.edge);
+  const top = `${ansi(2, '╭─')}${ansi('1;36', title)}${ansi(2, '─'.repeat(Math.max(cols - 5 - title.length - at.edge - talk.plain.length, 0)))}${talk.painted}${ansi(2, `${' '.repeat(at.edge)}─╮`)}`;
   return framedWith(at.clock, [top, ...framed, ansi(2, `╰${'─'.repeat(Math.max(cols - 3, 0))}╯`)]);
 }
 

@@ -59,6 +59,15 @@ export async function readAll(only, maxAge = 0) {
   return decorate(rows, only);
 }
 
+/** Asks every account of every AI now, also those no chat is using. */
+export async function refreshAll(maxAge = 15) {
+  mkdirSync(stateDir(), { recursive: true });
+  writeFileSync(path.join(stateDir(), 'asked-all'), ''); // when it was last asked for
+  const [rows] = await Promise.all([readAll(), claude.askIdle(maxAge)]);
+  return [...claudeRows(rows), ...rows.filter((r) => r.provider !== 'claude')];
+}
+const claudeRows = (rows) => { const fresh = decorate([...claude.read(), ...rows.filter((r) => r.provider !== 'claude')]); return fresh.filter((r) => r.provider === 'claude'); };
+
 /** Asks one quick tool again and puts its answer among the others. */
 export async function refreshOne(tool) {
   const got = await providers[tool].read();
@@ -72,7 +81,7 @@ export function refreshBehind(tool) {
   try { if (Date.now() - statSync(lock).mtimeMs < (tool ? 5000 : 20000)) return; } catch { /* none running */ }
   mkdirSync(stateDir(), { recursive: true });
   writeFileSync(lock, '');
-  const child = spawn(process.execPath, [fileURLToPath(new URL('../bin/limitrelay.js', import.meta.url)), 'refresh', ...(tool ? [tool] : [])], { stdio: 'ignore', detached: true, windowsHide: true });
+  const child = spawn(process.execPath, [fileURLToPath(new URL('../bin/limitrelay.js', import.meta.url)), 'refresh', ...(tool ? [tool] : ['--quiet'])], { stdio: 'ignore', detached: true, windowsHide: true });
   child.on('error', () => {});
   child.unref();
 }

@@ -104,10 +104,19 @@ export function draw(text) {
   const g = qr(text);
   const on = (x, y) => g[y]?.[x] ?? false;
   const lines = [];
-  for (let y = -2; y < g.length + 2; y += 2) {
+  // exact black on white with a wide edge: some themes tint their black and white, and an iPhone then cannot read it
+  for (let y = -4; y < g.length + 4; y += 2) {
     let line = '';
-    for (let x = -2; x < g.length + 2; x++) line += on(x, y) ? (on(x, y + 1) ? '█' : '▀') : on(x, y + 1) ? '▄' : ' ';
-    lines.push(`\x1b[30;107m${line}\x1b[0m`);
+    for (let x = -4; x < g.length + 4; x++) line += on(x, y) ? (on(x, y + 1) ? '█' : '▀') : on(x, y + 1) ? '▄' : ' ';
+    lines.push(`\x1b[38;5;16;48;5;231m${line}\x1b[0m`);
   }
   return lines.join('\n');
+}
+
+/** The same as a picture. */
+export function picture(text) {
+  const g = qr(text);
+  const size = g.length + 8;
+  const dots = g.flatMap((row, y) => row.map((on, x) => (on ? `M${x + 4} ${y + 4}h1v1h-1z` : ''))).join('');
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges"><path fill="#fff" d="M0 0h${size}v${size}H0z"/><path d="${dots}"/></svg>`;
 }

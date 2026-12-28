@@ -9,6 +9,7 @@ import * as swap from './switch.js';
 import { config, current as window, mainDir, now, openUrl, readJson, start, stateDir, SUPPORT, which, writeJson } from './core.js';
 import { prompt, transcript, writeHandoff } from './handoff.js';
 import { readAll, readNow } from './index.js';
+import { watch, whereabouts } from './attention.js';
 import { notify } from './insights.js';
 import { name, table } from './render.js';
 import { rank } from './advice.js';
@@ -28,7 +29,7 @@ export const TOOLS = {
     subs: ['exec', 'e', 'review', 'login', 'logout', 'mcp', 'plugin', 'app-server', 'remote-control', 'app', 'completion', 'update', 'doctor', 'sandbox', 'debug', 'archive', 'delete', 'unarchive', 'exec-server', 'features', 'help'] },
   antigravity: { exe: 'agy', name: 'Antigravity', prompt: (p) => ['-i', p], resume: () => ['--continue'], print: PRINT,
     subs: ['usage', 'models', 'login', 'logout', 'mcp', 'plugin', 'plugins', 'update', 'help', 'changelog', 'install', 'agent', 'agents', 'acp', 'server', 'conversations', 'mic-serve', 'remote-control'] },
-  opencode: { exe: 'opencode', name: 'OpenCode', prompt: (p) => ['--prompt', p], print: [],
+  opencode: { exe: 'opencode', name: 'OpenCode', prompt: (p) => ['--prompt', p], resume: (id) => (id ? ['--session', id] : ['--continue']), print: [],
     subs: ['upgrade', 'update', 'uninstall', 'acp', 'api', 'debug', 'auth', 'mcp', 'plugin', 'migrate', 'models', 'stats', 'run', 'session', 'service', 'reload', 'pair', 'serve'] },
   copilot: { exe: 'copilot', name: 'Copilot CLI', prompt: (p) => ['-i', p], resume: (id) => (id ? [`--resume=${id}`] : ['--continue']), print: PRINT,
     // AWS also ships a `copilot`: its commands pass through untouched
@@ -36,6 +37,9 @@ export const TOOLS = {
   cursor: { exe: 'cursor-agent', name: 'Cursor CLI', prompt: (p) => [p], resume: () => ['--continue'], print: PRINT, subs: ['login', 'logout', 'status', 'mcp', 'update', 'ls', 'resume', 'models', 'whoami', 'help', 'install-shell-integration'] },
   qwen: { exe: 'qwen', name: 'Qwen Code', prompt: (p) => ['-i', p], resume: (id) => (id ? ['--resume', id] : ['--continue']), print: PRINT, subs: ['mcp', 'extensions', 'auth', 'hooks', 'skills'] },
   pi: { exe: 'pi', name: 'Pi', prompt: (p) => [p], resume: () => ['--continue'], print: PRINT, subs: ['install', 'remove', 'uninstall', 'update', 'list', 'config', 'auth', 'mcp'] },
+  // takes no first message when it starts: the panel types it once the message box is there
+  kimi: { exe: 'kimi', name: 'Kimi Code', prompt: () => [], types: 'context:', resume: (id) => (id ? ['--session', id] : ['--continue']), print: PRINT,
+    subs: ['login', 'acp', 'web', 'doctor', 'export', 'migrate', 'import-sessions', 'update', 'upgrade', 'help', 'mcp', 'plugin'] },
   deepseek: { exe: 'deepseek', name: 'DeepSeek', prompt: (p) => [p], print: PRINT, subs: ['login', 'logout', 'doctor', 'update'] },
 };
 
@@ -43,6 +47,11 @@ export const TOOLS = {
 for (const [id, c] of Object.entries(config().custom)) {
   TOOLS[id] ??= { exe: c.command, name: c.name, print: PRINT, subs: [], prompt: (p) => (c.flag === 'positional' ? [p] : c.flag ? [c.flag, p] : []) };
 }
+
+// AIs whose own phone app can show a terminal chat, and how to ask for that
+export const PHONE = { claude: ['--remote-control'], antigravity: ['--remote-control'] };
+/** The same arguments with the phone app's added. Last, because Claude would take a prompt after it for its name. */
+export const withPhone = (tool, args) => (!PHONE[tool] || args.includes('--') || args.some((a) => /^--(remote-control|rc)(=|$)/.test(a)) ? args : [...args, ...PHONE[tool]]);
 
 export const toolFor = (word) => Object.keys(TOOLS).find((k) => k === word || TOOLS[k].exe === word) ?? null;
 export const installed = () => Object.keys(TOOLS).filter((k) => !config().hidden.includes(k) && which(TOOLS[k].exe));
@@ -79,6 +88,7 @@ export function request(data) {
   const file = process.env.LIMITRELAY_SUPERVISOR;
   if (!file) return false;
   writeJson(file, data);
+  if (['switch', 'relay'].includes(data.action)) process.send?.({ moved: true }); // asked from the chat box: src/inside.js
   return true;
 }
 
@@ -104,7 +114,7 @@ function launch(cmd, args, tool, env, requestFile) {
   const py = wanted ? python() : null;
   const ps = wanted ? powershellExe() : null;
   const rows = tool === 'claude' && panelInClaude() ? 0 : panelHeight();
-  const opts = { rows, request: requestFile, dir: stateDir(), bar: [process.execPath, bin, 'bar', `--tool=${tool ?? ''}`] };
+  const opts = { rows, request: requestFile, dir: stateDir(), inside: [process.execPath, bin, 'inside'], bar: [process.execPath, bin, 'bar', `--tool=${tool ?? ''}`, '--desk'], desk: [process.execPath, bin] };
   if (ps) return spawn(ps, bridgeArgs(opts, cmd, args), { stdio: 'inherit', env });
   if (!py) {
     // no panel here (Windows, or no python3): show where the limits stand before the CLI takes the screen
@@ -127,7 +137,9 @@ async function waitForRoom(tool) {
 }
 
 /** `chosen` pins this window to one account, whatever new windows use. */
-const READS = { claude: '--add-dir', copilot: '--add-dir' };
+const READS = { claude: '--add-dir', copilot: '--add-dir', kimi: '--add-dir' };
+/** What the panel types for an AI that takes no first message. */
+const saying = (tool, text) => (TOOLS[tool]?.types && text ? { LIMITRELAY_SAY: text, LIMITRELAY_READY: TOOLS[tool].types } : {});
 
 export async function supervise(word, args = [], first = null, chosen = null) {
   let tool = toolFor(word);
@@ -140,6 +152,8 @@ export async function supervise(word, args = [], first = null, chosen = null) {
     return new Promise((resolve) => child.on('close', (code) => resolve(code ?? 1)));
   }
   checkBehind();
+  // remote control was on when the computer went down: it comes back with the first chat
+  if (readJson(path.join(stateDir(), 'remote.json'), {}).wanted) import('./plus.js').then(async (p) => (await p.plus())?.revive()).catch(() => {});
   // a word before a long task, when this AI is nearly used up
   const low = tool && warnLow(readNow(), tool);
   if (low && process.stdout.isTTY) console.log(low);
@@ -153,8 +167,14 @@ export async function supervise(word, args = [], first = null, chosen = null) {
   for (const sig of ['SIGTERM', 'SIGHUP']) process.on(sig, () => { closing = true; child?.kill(sig); });
   let exe = cmd;
   const opened = now();
+  const ours = process.env.LIMITRELAY_OWN === '1'; // its terminal window was opened for this chat alone
+  delete process.env.LIMITRELAY_OWN;
+  let phone = args.some((a) => /^--(remote-control|rc)(=|$)/.test(a)); // in the AI's own phone app; stays so through every change
+  let say = first; // the message this run starts with
   let runArgs = first ? [...args, ...TOOLS[tool].prompt(first)] : args;
   let account = tool && swap.how(tool) ? (chosen ?? swap.now(tool)) : 'main';
+  const where = whereabouts();
+  const unwatch = process.stdout.isTTY ? watch(() => ({ tool, account, cwd: process.cwd(), request: requestFile, pid: process.pid, where }), (t) => TOOLS[t]?.name ?? word) : () => {};
   for (;;) {
     rmSync(requestFile, { force: true });
     rmSync(`${requestFile}.stop`, { force: true });
@@ -162,10 +182,13 @@ export async function supervise(word, args = [], first = null, chosen = null) {
     const started = now();
     if (account !== 'main' && accounts.TOOLS[tool]) accounts.share(tool, account);
     const own = tool ? swap.start(tool, account) : { env: process.env, args: [] };
-    const env = { ...own.env, LIMITRELAY_SUPERVISOR: requestFile, LIMITRELAY_TOOL: tool ?? '', LIMITRELAY_ACCOUNT: account, LIMITRELAY_BAR: process.platform === 'win32' ? '' : '1' };
+    const env = { ...own.env, LIMITRELAY_SUPERVISOR: requestFile, LIMITRELAY_TOOL: tool ?? '', LIMITRELAY_ACCOUNT: account, LIMITRELAY_BAR: process.platform === 'win32' ? '' : '1', ...saying(tool, say) };
+    say = null;
     if (tool && swap.names(tool).length > 1 && process.stdout.isTTY) console.log(`LimitRelay: ${TOOLS[tool].name} · account "${swap.label(tool, account)}"${accounts.TOOLS[tool] && accounts.pinned(tool) === account ? ' (tied to this project)' : ''}`);
-    swap.here({ tool, account, cwd: process.cwd(), request: requestFile });
-    child = launch(exe, [...own.args, ...runArgs], tool, env, requestFile);
+    // `goesOn`: an earlier chat was opened again, so what is on record belongs to this window from the start
+    const goesOn = runArgs.some((a) => /^(--resume(=.*)?|--continue|--session|-c|-r|-s|resume)$/.test(a));
+    swap.here({ tool, account, cwd: process.cwd(), request: requestFile, at: started, goesOn, ours, where, ends: true }); // `ends`: it knows how to close and reopen when asked
+    child = launch(exe, [...own.args, ...(phone || config().phoneApps ? withPhone(tool, runArgs) : runArgs)], tool, env, requestFile);
     let asked = null;
     let checking = false;
     let told = false;
@@ -211,16 +234,24 @@ export async function supervise(word, args = [], first = null, chosen = null) {
     clearInterval(poll);
     clearInterval(auto);
     rmSync(requestFile, { force: true });
-    if (closing || !asked || !tool) {
+    if (closing || !asked || !tool || asked.action === 'close') {
       rmSync(`${requestFile}.chat`, { force: true });
       swap.here(null);
+      unwatch();
       if (!closing && process.stdout.isTTY && config().goodbye) console.log(farewell(readNow(), opened));
       // updating waits until the session is over, so nothing changes under a running AI
       const v = available();
       if (v && !closing && process.stdout.isTTY) console.log(config().updates === 'auto' ? await update() : `LimitRelay ${v} is out · run: limitrelay update`);
-      return code;
+      return asked?.action === 'close' ? 0 : code;
     }
 
+    // turned on inside the chat with /remote-control
+    if (tool === 'claude' && !phone) phone = Boolean((await transcript(tool, process.cwd(), started, account, chat()))?.phone);
+    if (asked.action === 'reopen') {
+      const t = await transcript(tool, process.cwd(), started, account, chat());
+      runArgs = t && (goesOn || t.mtime >= started) ? (TOOLS[tool].resume?.(t.id) ?? []) : goesOn ? (TOOLS[tool].resume?.() ?? []) : [];
+      continue;
+    }
     if (asked.action === 'switch' && swap.how(tool) === 'signin') {
       const t = await transcript(tool, process.cwd(), started, account, chat());
       console.log(`\nLimitRelay: sign in to ${TOOLS[tool].name} with the other account. Your conversation reopens afterwards.`);
@@ -237,7 +268,8 @@ export async function supervise(word, args = [], first = null, chosen = null) {
       swap.use(tool, name);
       console.log(`\nLimitRelay: ${TOOLS[tool].name} account ${swap.label(tool, account)} → ${swap.label(tool, name)}${file ? `\nHandoff: ${file}` : ''}`);
       account = name;
-      runArgs = file ? [...TOOLS[tool].prompt(prompt(file, `my other ${TOOLS[tool].name} account`)), ...(READS[tool] ? [READS[tool], path.dirname(file)] : [])] : [];
+      say = file ? prompt(file, `my other ${TOOLS[tool].name} account`) : null;
+      runArgs = file ? [...TOOLS[tool].prompt(say), ...(READS[tool] ? [READS[tool], path.dirname(file)] : [])] : [];
       continue;
     }
     if (asked.action === 'switch') {
@@ -263,7 +295,8 @@ export async function supervise(word, args = [], first = null, chosen = null) {
     tool = to;
     exe = which(TOOLS[tool].exe);
     account = !accounts.TOOLS[tool] ? swap.selected(tool) : hasRoom(rows, tool, accounts.chosen(tool)) ? accounts.chosen(tool) : (spare(rows, tool, null) ?? accounts.chosen(tool));
-    runArgs = TOOLS[tool].prompt(prompt(file, from));
+    say = prompt(file, from);
+    runArgs = TOOLS[tool].prompt(say);
     // the briefing is outside the project: let the next AI read it without stopping to ask
     if (READS[tool]) runArgs = [...runArgs, READS[tool], path.dirname(file)];
   }

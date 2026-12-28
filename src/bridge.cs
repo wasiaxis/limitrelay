@@ -72,6 +72,120 @@ namespace LimitRelay
             Screen.Flush();
         }
 
+        // "/lmr ..." typed in the chat box is for LimitRelay. The line, as far as it can be known: null after a key that may
+        // change it unseen. The same rules as in bridge.py.
+        static readonly Regex Token = new Regex("\x1b\\][^\\x07\x1b]*(?:\\x07|\x1b\\\\)|\x1b[P_^][^\x1b]*\x1b\\\\|\x1b\\[M[\\s\\S]{3}|\x1b\\[[<=>?]?[0-9;:]*[ -/]*[@-~]|\x1bO.|\x1b[\\s\\S]|[\\s\\S]");
+        static readonly Regex Key = new Regex("^\x1b\\[(\\d+)(?::(\\d*))?(?::\\d*)?(?:;(\\d*)(?::(\\d))?)?(?:;[\\d:]*)?u$");
+        static readonly Regex Ours = new Regex("^\\w{0,3}(/(?:lmr|limitrelay)(?:\\s.*)?)$");
+        static readonly Regex Mode = new Regex("\x1b\\[\\?([\\d;]+)([hl])");
+        static readonly int[] InputModes = { 1, 1000, 1002, 1003, 1004, 1006, 1015, 2004, 2031 };
+        static string Line = "";
+        static bool Pasting = false;
+
+        /// where Enter was pressed on such a line, or -1
+        static int Feed(string data, out string command)
+        {
+            command = null;
+            foreach (Match m in Token.Matches(data))
+            {
+                string t = m.Value;
+                Match key = Key.Match(t);
+                if (key.Success)
+                {
+                    int code = int.Parse(key.Groups[1].Value);
+                    string mods = key.Groups[3].Value == "" ? "1" : key.Groups[3].Value;
+                    if (key.Groups[4].Value == "3" || (code >= 57344 && code <= 63743)) continue;
+                    if (mods == "5" && (code == 99 || code == 117)) t = "\x03";
+                    else if ((code == 13 || code == 127) && mods == "1") t = ((char)code).ToString();
+                    else if ((mods == "1" || mods == "2") && code >= 32 && code != 127 && code < 0xd800)
+                        t = ((char)(mods == "2" && key.Groups[2].Value != "" ? int.Parse(key.Groups[2].Value) : code)).ToString();
+                }
+                if (t == "\x1b[200~" || t == "\x1b[201~") Pasting = t == "\x1b[200~";
+                else if ((t == "\r" || t == "\n") && Pasting) Line = null;
+                else if (t == "\r")
+                {
+                    Match hit = Ours.Match(Line ?? "");
+                    Line = "";
+                    if (hit.Success) { command = hit.Groups[1].Value; return m.Index; }
+                }
+                else if (t == "\x03" || t == "\x15") Line = "";
+                else if (t == "\x7f" || t == "\b") { if (!string.IsNullOrEmpty(Line)) Line = Line.Substring(0, Line.Length - 1); }
+                else if (t[0] == '\x1b')
+                {
+                    if (t.Length == 1 && Line == "") continue; // stops the AI
+                    if (t.Length > 2 && ("]P_^".IndexOf(t[1]) >= 0 || (t[1] == '[' && ("cRnytIOMm".IndexOf(t[t.Length - 1]) >= 0 || "?<M".IndexOf(t[2]) >= 0 || (t[t.Length - 2] == '3' && t.IndexOf(':') >= 0))))) continue;
+                    Line = null;
+                }
+                else if (t[0] < ' ') Line = null;
+                else if (Line != null) Line += t;
+            }
+            return -1;
+        }
+
+        // The whole screen, lent to a LimitRelay command. The CLI goes on meanwhile; what it writes is shown afterwards.
+        [DllImport("kernel32.dll")] static extern bool SetConsoleCtrlHandler(CtrlHandler handler, bool add);
+        [DllImport("kernel32.dll")] static extern bool FlushConsoleInputBuffer(IntPtr handle);
+        delegate bool CtrlHandler(uint kind);
+        static readonly CtrlHandler KeepOn = kind => Lent && kind < 2; // Ctrl+C is for the command there
+        static readonly Dictionary<int, bool> Modes = new Dictionary<int, bool>();
+        static readonly StringBuilder Held = new StringBuilder();
+        static volatile bool Lent = false;
+        static bool Alternate = false;
+        static string Inside = null, InsideArgs = "";
+        static System.Diagnostics.Process Command = null;
+        static uint OldIn, OldOut, RawIn, RawOut;
+
+        static void Show(string data)
+        {
+            foreach (Match m in Mode.Matches(data))
+                foreach (string n in m.Groups[1].Value.Split(';')) { int mode; if (int.TryParse(n, out mode)) Modes[mode] = m.Groups[2].Value == "h"; }
+            if (Lent) Held.Append(data); else Out(data);
+        }
+
+        static bool On(int mode) { bool on; return Modes.TryGetValue(mode, out on) && on; }
+        static bool Off(int mode) { bool on; return Modes.TryGetValue(mode, out on) && !on; }
+
+        /// runs on the thread that reads the keys, so that nothing else reads them meanwhile
+        static void Lend(string line)
+        {
+            lock (Lock)
+            {
+                Alternate = On(47) || On(1047) || On(1049);
+                var b = new StringBuilder(Alternate ? "" : "\x1b[?1049h");
+                foreach (int n in InputModes) if (On(n)) b.Append("\x1b[?" + n + "l");
+                Out(b.Append("\x1b[r\x1b[?7h\x1b[?25h\x1b[0m\x1b[2J\x1b[H").ToString());
+                Lent = true;
+                if (IsConsole) { SetConsoleMode(GetStdHandle(-10), OldIn); SetConsoleMode(GetStdHandle(-11), OldOut | 0x1 | 0x4); }
+            }
+            try
+            {
+                var start = new System.Diagnostics.ProcessStartInfo(Inside, InsideArgs);
+                start.UseShellExecute = false;
+                start.EnvironmentVariables["LIMITRELAY_LINE"] = line;
+                Command = System.Diagnostics.Process.Start(start);
+                Command.WaitForExit();
+            }
+            catch (Exception) { }
+            lock (Lock) Back();
+        }
+
+        static void Back()
+        {
+            if (!Lent) return;
+            Lent = false;
+            Command = null;
+            if (IsConsole) { SetConsoleMode(GetStdHandle(-10), RawIn); SetConsoleMode(GetStdHandle(-11), RawOut); FlushConsoleInputBuffer(GetStdHandle(-10)); }
+            var b = new StringBuilder("\x1b[0m" + (Alternate ? "\x1b[2J" : "\x1b[?1049l"));
+            foreach (int n in InputModes) if (On(n)) b.Append("\x1b[?" + n + "h");
+            if (Off(7)) b.Append("\x1b[?7l");
+            if (Off(25)) b.Append("\x1b[?25l");
+            Measure();
+            b.Append(Keep > 0 ? "\x1b\x37\x1b[1;" + Height + "r\x1b\x38" : "\x1b\x37\x1b[r\x1b\x38");
+            Out(b.ToString() + (Alternate ? "" : Held.ToString()));
+            Held.Length = 0;
+            Repaint();
+        }
+
         static void Measure()
         {
             SCREEN info;
@@ -178,11 +292,12 @@ namespace LimitRelay
             ToChild.Flush();
         }
 
-        static void Typed(string data)
+        /// the LimitRelay command that was typed, if any
+        static string Typed(string data)
         {
-            lock (Lock)
+            lock (Typing) lock (Lock)
             {
-                if (Overlay) { Overlay = false; Out("\x1b[2J"); Repaint(); return; }
+                if (Overlay) { Overlay = false; Out("\x1b[2J"); Repaint(); return null; }
                 if (Armed != DateTime.MinValue)
                 {
                     Armed = DateTime.MinValue;
@@ -192,20 +307,32 @@ namespace LimitRelay
                         foreach (var k in Keys)
                         {
                             if (data.Length == 0 || k[0] != data.Substring(0, 1)) continue;
-                            if (k[0] == "d" || k[0] == "m") { Overlay = true; ShowList(k[0] == "d" ? Details : More); return; }
+                            if (k[0] == "l") { if (Keep == 0) Repaint(); return Inside == null ? null : ""; }
+                            if (k[0] == "v" || k[0] == "p" || k[0] == "f") { Desk(k[0] == "v" ? "\"speak\" \"--toggle\"" : k[0] == "p" ? "\"picture\" \"--toggle\"" : "\"refresh\" \"--now\""); break; }
+                            if (k[0] == "d" || k[0] == "m") { Overlay = true; ShowList(k[0] == "d" ? Details : More); return null; }
                             File.WriteAllText(Request, k[1], new UTF8Encoding(false));
                         }
                     }
                     Dirty = true;
                     if (Keep == 0) Repaint();
-                    return;
+                    return null;
                 }
                 int at = data.IndexOf('\x1d');
-                if (at < 0) { Send(data); return; }
+                string command;
+                int ours = Feed(at < 0 ? data : data.Substring(0, at), out command);
+                if (ours >= 0 && Inside != null)
+                {
+                    Send(data.Substring(0, ours));
+                    // one by one: some CLIs take several at once for one key
+                    foreach (char c in command) { Thread.Sleep(8); Send("\x7f"); }
+                    return command;
+                }
+                if (at < 0) { Send(data); return null; }
                 if (at > 0) Send(data.Substring(0, at));
                 Armed = DateTime.Now;
                 Dirty = true;
                 LastOutput = DateTime.MinValue;
+                return null;
             }
         }
 
@@ -226,18 +353,20 @@ namespace LimitRelay
                     if (n <= 0) break;
                     count = decoder.GetChars(bytes, 0, n, chars, 0);
                 }
-                if (count > 0) try { Typed(new string(chars, 0, count)); } catch (IOException) { break; }
+                if (count > 0) try { string command = Typed(new string(chars, 0, count)); if (command != null) Lend(command); } catch (IOException) { break; }
             }
         }
 
-        // Remote control, only while it is on: what the CLI writes is kept in a file in the user's own folder, and what was
+        // Remote control and alerts, only while one is on: what the CLI writes is kept in a file in the user's own folder, and what was
         // typed on the phone comes in another. src/remote.js is at the other end.
         static FileStream Far = null;
+
+        static bool Fresh(string name) { return (DateTime.UtcNow - File.GetLastWriteTimeUtc(Path.Combine(Folder, name))).TotalSeconds < 30; }
 
         static void Forget()
         {
             if (Far != null) { Far.Dispose(); Far = null; }
-            foreach (string f in new[] { Request + ".out", Request + ".keys" }) { try { File.Delete(f); } catch (Exception) { } }
+            foreach (string f in Done ? new[] { Request + ".out", Request + ".keys", Request + ".said", Request + ".put" } : new[] { Request + ".out", Request + ".keys", Request + ".said" }) { try { File.Delete(f); } catch (Exception) { } }
         }
 
         /// from the start, on an empty screen: the CLI is asked to paint itself again
@@ -247,7 +376,7 @@ namespace LimitRelay
             try
             {
                 Far = new FileStream(Request + ".out", FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete, 1);
-                byte[] head = Encoding.ASCII.GetBytes(Cols + " " + Height + "\n");
+                byte[] head = Encoding.ASCII.GetBytes(Cols + " " + Height + " say\n");
                 Far.Write(head, 0, head.Length);
                 Far.Flush();
                 Repaint();
@@ -255,20 +384,98 @@ namespace LimitRelay
             catch (Exception) { Far = null; }
         }
 
+        // A whole message from the phone. What is half written in the box here is taken out first and put back afterwards;
+        // keys pressed here wait for that long. The same steps as in bridge.py.
+        static readonly object Typing = new object();
+        static volatile bool Delivering = false;
+
+        static void Deliver(string text)
+        {
+            string word = "ok";
+            lock (Typing)
+            {
+                string draft = Line;
+                if (draft == null || draft.Length > 500 || (draft != "" && text.StartsWith("/", StringComparison.Ordinal))) word = "draft";
+                else
+                {
+                    foreach (char c in draft) { Send("\x7f"); Thread.Sleep(10); }
+                    Thread.Sleep(100);
+                    Send(text);
+                    Thread.Sleep(text.IndexOf("\x1b[200~", StringComparison.Ordinal) >= 0 ? 1500 : 250); // a picture takes a moment to be read
+                    Send("\r");
+                    Thread.Sleep(400);
+                    if (draft != "") Send(On(2004) ? "\x1b[200~" + draft + "\x1b[201~" : draft);
+                }
+            }
+            File.WriteAllText(Request + ".said.new", word, new UTF8Encoding(false));
+            File.Delete(Request + ".said");
+            File.Move(Request + ".said.new", Request + ".said");
+        }
+
+        /// speech or a picture, asked for at this computer: src/desk.js does it, in the background
+        static void Desk(string what)
+        {
+            int at = InsideArgs.LastIndexOf("\"inside\"", StringComparison.Ordinal);
+            if (Inside == null || at < 0) return;
+            try
+            {
+                var info = new System.Diagnostics.ProcessStartInfo(Inside, InsideArgs.Substring(0, at) + what);
+                info.UseShellExecute = false;
+                info.CreateNoWindow = true;
+                System.Diagnostics.Process.Start(info);
+            }
+            catch (Exception) { }
+        }
+
+        /// what came of it goes into the box, for you to send
+        static void Put()
+        {
+            string file = Request + ".put";
+            if (Lent || Overlay || Delivering || First.Length > 0 || !File.Exists(file)) return;
+            try
+            {
+                string text = File.ReadAllText(file, Encoding.UTF8);
+                File.Delete(file);
+                lock (Typing)
+                {
+                    string command;
+                    Feed(text, out command);
+                    if (text.IndexOf("pictures", StringComparison.Ordinal) >= 0) Line = null; // shown as something else: its length is not known
+                    Send(On(2004) ? text : text.Replace("\x1b[200~", "").Replace("\x1b[201~", ""));
+                }
+            }
+            catch (IOException) { }
+        }
+
         static void Remote()
         {
+            Put();
             // kept fresh by the server, so that nothing is recorded after a crash
-            bool wanted = Folder.Length > 0 && (DateTime.UtcNow - File.GetLastWriteTimeUtc(Path.Combine(Folder, "remote.on"))).TotalSeconds < 30;
+            bool wanted = Folder.Length > 0 && (Fresh("remote.on") || Fresh("alerts.on"));
             if (wanted != (Far != null)) { if (wanted) Record(); else Forget(); }
             else if (Far != null && Far.Length > 2000000) Record();
-            if (Far == null || !File.Exists(Request + ".keys")) return;
+            if (Far == null || Delivering || !File.Exists(Request + ".keys")) return;
             try
             {
                 string typed = File.ReadAllText(Request + ".keys", Encoding.UTF8);
                 File.Delete(Request + ".keys");
-                Send(typed);
+                if (!typed.StartsWith("\0say\n", StringComparison.Ordinal)) { Send(typed); return; }
+                Delivering = true;
+                Start(new Thread(() => { try { Deliver(typed.Substring(5)); } catch (Exception) { } finally { Delivering = false; } }));
             }
             catch (IOException) { }
+        }
+
+        // a first message for a CLI that takes none when it starts: typed once its message box is there
+        static string First = "", Ready = "", Tail = "";
+
+        static void Say()
+        {
+            if (First.Length == 0 || Lent || (DateTime.Now - LastOutput).TotalMilliseconds < 700 || Tail.IndexOf(Ready, StringComparison.Ordinal) < 0) return;
+            if (First == "\r") { Send(First); First = ""; return; }
+            Send(On(2004) ? "\x1b[200~" + First + "\x1b[201~" : First.Replace("\n", " "));
+            First = "\r";
+            LastOutput = DateTime.Now;
         }
 
         static void ReadOutput(Stream from)
@@ -293,7 +500,8 @@ namespace LimitRelay
                 {
                     if (Far != null) { try { byte[] copy = Encoding.UTF8.GetBytes(data); Far.Write(copy, 0, copy.Length); Far.Flush(); } catch (Exception) { Far = null; } }
                     if (Keep > 0) data = Regex.Replace(data, "\x1b\\[(0?;0?)?r", "\x1b[1;" + Height + "r");
-                    Out(data);
+                    Show(data);
+                    if (First.Length > 0) { Tail += data; if (Tail.Length > 8192) Tail = Tail.Substring(Tail.Length - 8192); }
                     LastOutput = DateTime.Now;
                     Dirty = true;
                 }
@@ -309,7 +517,7 @@ namespace LimitRelay
             try
             {
                 if (Folder.Length > 0) foreach (string f in Directory.GetFiles(Folder, "*.json"))
-                    if (Regex.IsMatch(Path.GetFileName(f), @"^(claude.*|rows|antigravity|copilot|accounts|profiles)\.json$")) all.Append(f).Append(File.GetLastWriteTimeUtc(f).Ticks);
+                    if (Regex.IsMatch(Path.GetFileName(f), @"^(claude.*|rows|antigravity|copilot|accounts|profiles|desk)\.json$")) all.Append(f).Append(File.GetLastWriteTimeUtc(f).Ticks);
             }
             catch (Exception) { }
             return all.ToString();
@@ -367,6 +575,10 @@ namespace LimitRelay
             Request = Text(o[1]);
             string barFile = Text(o[2]), barArgs = Text(o[3]), command = Text(o[4]);
             if (o.Length > 5) Folder = Text(o[5]);
+            if (o.Length > 7) { Inside = Text(o[6]); InsideArgs = Text(o[7]); }
+            First = Environment.GetEnvironmentVariable("LIMITRELAY_SAY") ?? "";
+            Ready = Environment.GetEnvironmentVariable("LIMITRELAY_READY") ?? "";
+            Environment.SetEnvironmentVariable("LIMITRELAY_SAY", null);
             string stopFile = Request + ".stop";
             Screen = System.Console.OpenStandardOutput();
 
@@ -400,6 +612,9 @@ namespace LimitRelay
                 SetConsoleOutputCP(65001);
                 SetConsoleMode(stdIn, (inMode & ~(uint)(0x1 | 0x2 | 0x4 | 0x40)) | 0x200 | 0x80); // raw keys as escape sequences
                 SetConsoleMode(stdOut, outMode | 0x1 | 0x4 | 0x8);
+                OldIn = inMode; OldOut = outMode;
+                GetConsoleMode(stdIn, out RawIn); GetConsoleMode(stdOut, out RawOut);
+                SetConsoleCtrlHandler(KeepOn, true);
             }
             int code = 127;
             try
@@ -425,6 +640,9 @@ namespace LimitRelay
                     if (File.Exists(stopFile)) { TerminateProcess(child.Process, 1); continue; }
                     lock (Lock)
                     {
+                        if (++looked % 3 == 0) Remote();
+                        Say();
+                        if (Lent) continue;
                         int rows = Rows, cols = Cols;
                         Measure();
                         if (rows != Rows || cols != Cols)
@@ -434,7 +652,6 @@ namespace LimitRelay
                             Dirty = true;
                             if (Far != null) Record();
                         }
-                        if (++looked % 3 == 0) Remote();
                         if (Armed != DateTime.MinValue && (DateTime.Now - Armed).TotalSeconds > 8) { Armed = DateTime.MinValue; Dirty = true; }
                         if (Dirty && !Overlay && (DateTime.Now - LastOutput).TotalMilliseconds > 40) { Dirty = false; Draw(); }
                         else if (!Overlay && (DateTime.Now - LastOutput).TotalMilliseconds > 40 && (DateTime.Now - Ticked).TotalMilliseconds >= 95) Tick();
@@ -451,7 +668,9 @@ namespace LimitRelay
             finally
             {
                 Done = true;
-                lock (Lock) Forget();
+                var last = Command;
+                if (last != null) try { last.Kill(); } catch (Exception) { }
+                lock (Lock) { Back(); Forget(); }
                 var tail = new StringBuilder("\x1b\x37\x1b[r");
                 for (int i = 0; i < Keep; i++) tail.Append("\x1b[" + (Height + 1 + i) + ";1H\x1b[2K");
                 Out(tail.Append("\x1b\x38").ToString());

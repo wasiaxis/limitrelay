@@ -81,19 +81,30 @@ export async function folder(text) {
   return call(which('zenity'), ['--file-selection', '--directory', `--title=${text}`]);
 }
 
-/** A new terminal window in `cwd` running this program with `words`. Null when none could be opened. */
-export function terminal(cli, words, cwd) {
+/** A new terminal window in `cwd` running this program with `words`. Null when none could be opened.
+ * `ours`: the window is for this chat alone, and goes when the chat is closed. `tab`: the macOS Terminal tab it had
+ * before, used again when nothing runs in it. */
+export function terminal(cli, words, cwd, ours = false, tab = '') {
   const all = [process.execPath, cli, ...words];
   if (process.platform === 'darwin') {
     const sh = (t) => `'${t.replace(/'/g, "'\\''")}'`;
-    return call('/usr/bin/osascript', ['-e', 'on run argv', '-e', 'tell application "Terminal"', '-e', 'activate', '-e', 'do script (item 1 of argv)', '-e', 'end tell', '-e', 'end run', `cd ${sh(cwd)} && clear && ${all.map(sh).join(' ')}`]);
+    return call('/usr/bin/osascript', ['-e', 'on run argv', '-e', 'tell application "Terminal"', '-e', 'activate', '-e', 'if (item 2 of argv) is not "" then', '-e', 'repeat with w in windows', '-e', 'try', '-e', 'repeat with x in tabs of w', '-e', 'try', '-e', 'if tty of x is (item 2 of argv) and busy of x is false then', '-e', 'do script (item 1 of argv) in x', '-e', 'set selected of x to true', '-e', 'return', '-e', 'end if', '-e', 'end try', '-e', 'end repeat', '-e', 'end try', '-e', 'end repeat', '-e', 'end if', // a closed window stays in the list, without tabs
+
+      '-e', 'do script (item 1 of argv)', '-e', 'end tell', '-e', 'end run', `cd ${sh(cwd)} && clear && ${ours ? 'LIMITRELAY_OWN=1 ' : ''}${all.map(sh).join(' ')}`, /^ttys\d+$/.test(tab) ? `/dev/${tab}` : '']);
   }
   if (process.platform === 'win32') {
     const ps = (t) => `'${t.replace(/'/g, "''")}'`;
-    return call(which('powershell') ?? 'powershell', ['-NoProfile', '-Command', `Start-Process powershell -WorkingDirectory ${ps(cwd)} -ArgumentList '-NoExit', '-Command', ${ps(`& ${all.map(ps).join(' ')}`)}`]);
+    return call(which('powershell') ?? 'powershell', ['-NoProfile', '-Command', `Start-Process powershell -WorkingDirectory ${ps(cwd)} -ArgumentList '-NoExit', '-Command', ${ps(`${ours ? "$env:LIMITRELAY_OWN = '1'; " : ''}& ${all.map(ps).join(' ')}${ours ? '; if ($LASTEXITCODE -eq 0) { exit }' : ''}`)}`]);
   }
+  if (ours) process.env.LIMITRELAY_OWN = '1';
+  const env = { ...process.env };
+  delete process.env.LIMITRELAY_OWN;
   const found = [['x-terminal-emulator', '-e'], ['gnome-terminal', '--'], ['konsole', '-e'], ['xterm', '-e']].find(([e]) => which(e));
   if (!found || !(process.env.DISPLAY || process.env.WAYLAND_DISPLAY)) return Promise.resolve(null);
-  execFile(which(found[0]), [found[1], ...all], { cwd }, () => {});
+  execFile(which(found[0]), [found[1], ...all], { cwd, env }, () => {});
   return Promise.resolve('');
 }
+
+/** Closes the macOS Terminal window on `tty`, when nothing runs in it any more and it has no other tab. */
+export const shut = (tty) => (process.platform === 'darwin' && /^ttys\d+$/.test(tty) ? call('/usr/bin/osascript', ['-e', 'on run argv', '-e', 'tell application "Terminal"', '-e', 'repeat with w in windows',
+  '-e', 'try', '-e', 'if (count of tabs of w) is 1 and tty of tab 1 of w is (item 1 of argv) and busy of tab 1 of w is false then', '-e', 'close w', '-e', 'return', '-e', 'end if', '-e', 'end try', '-e', 'end repeat', '-e', 'end tell', '-e', 'end run', `/dev/${tty}`]) : Promise.resolve(null));

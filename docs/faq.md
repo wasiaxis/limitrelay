@@ -44,7 +44,7 @@ Press `Ctrl+]` then `a`, or type `lmr sw`. Claude Code and Codex carry on the sa
 
 ### Can I control Claude Code or Codex from my phone?
 
-Yes. Run `lmr remote` and scan the code. You see every open chat, whichever AI it is, can answer its questions and write to it, and can move it to another AI. It needs Tailscale (free for personal use) on the computer and the phone. [How it works](remote.md).
+Yes. Run `lmr remote` and scan the code. You see every open chat, whichever AI it is, can answer its questions and write to it, and can move it to another AI. It needs Tailscale (free for personal use) on the computer and the phone. [Supporters](../SPONSORS.md#for-supporters) get a fuller phone app. [How it works](remote.md).
 
 ### How do I see when an AI last worked?
 
@@ -54,7 +54,7 @@ The panel and the widget say **last worked** with the time, and when a limit is 
 
 ### Is it free?
 
-Yes, and open source under Apache 2.0. [Sponsors](../SPONSORS.md) keep it going.
+Yes. LimitRelay is free and open source under Apache 2.0, and what is free today stays free. The full phone app is a separate thank-you for [people who support the work](../SPONSORS.md#for-supporters).
 
 ### Does it send my code, chats or logins anywhere?
 

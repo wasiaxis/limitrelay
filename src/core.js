@@ -11,10 +11,10 @@ export function readJson(file, fallback) {
   try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return fallback; }
 }
 
-export function writeJson(file, data) {
+export function writeJson(file, data, mode) {
   mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify(data, null, 2) + '\n');
+  writeFileSync(tmp, JSON.stringify(data, null, 2) + '\n', mode ? { mode } : {});
   // Windows refuses for the moment in which another of our processes has the file open
   for (let left = 40; ; left--) {
     try { return renameSync(tmp, file); } catch (e) {
@@ -92,8 +92,8 @@ export function mainDir(tool) {
 }
 
 export const DEFAULTS = {
-  theme: 'default', warn: 70, crit: 90, sound: true, offer: 50, cap5h: 97, capweek: 98, auto: 'off', notify: true, bar: true, tips: true, goodbye: true, updates: 'notify', counts: false, webhook: '', panel: 'full', clock: '12', hidden: [], custom: {}, status: true, checkpoint: true, teamDir: '', teamName: '',
-  order: ['claude', 'codex', 'antigravity', 'opencode', 'copilot', 'cursor', 'qwen', 'pi'],
+  theme: 'default', warn: 70, crit: 90, sound: true, offer: 50, cap5h: 97, capweek: 98, auto: 'off', notify: true, alerts: 'all', bar: true, tips: true, goodbye: true, updates: 'notify', counts: false, phoneApps: false, webhook: '', panel: 'full', clock: '12', hidden: [], custom: {}, status: true, checkpoint: true, teamDir: '', teamName: '',
+  order: ['claude', 'codex', 'antigravity', 'opencode', 'copilot', 'cursor', 'qwen', 'kimi', 'pi'],
 };
 const configFile = () => path.join(stateDir(), 'config.json');
 export function config() {

@@ -17,10 +17,66 @@ import tty
 
 PREFIXES = (b"\x1d", b"\x1b[93;5u", b"\x1b[27;5;93~")  # Ctrl+], plain and in the two extended keyboard modes
 REGION_RESET = re.compile(rb"\x1b\[(?:0?;0?)?r")
-FIGURES = re.compile(r"(claude.*|rows|antigravity|copilot|accounts|profiles)\.json$")
+FIGURES = re.compile(r"(claude.*|rows|antigravity|copilot|accounts|profiles|desk)\.json$")
 UNFINISHED = re.compile(rb"\x1b(?:\[[0-9;?<>=:]*)?$")
 TTY_RESET = (b"\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1004l\x1b[?1006l\x1b[?1015l\x1b[?2004l\x1b[?1049l"
              b"\x1b[>4;0m\x1b[<u\x1b[?25h\x1b[0m")
+
+# What can arrive from a keyboard: answers of the terminal itself, keys, and plain text
+TOKEN = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[P_^][^\x1b]*\x1b\\|\x1b\[M[\s\S]{3}|\x1b\[[<=>?]?[0-9;:]*[ -/]*[@-~]|\x1bO.|\x1b[\s\S]|[\s\S]")
+KEY = re.compile(r"\x1b\[(\d+)(?::(\d*))?(?::\d*)?(?:;(\d*)(?::(\d))?)?(?:;[\d:]*)?u$")
+OURS = re.compile(r"^\w{0,3}(/(?:lmr|limitrelay)(?:\s.*)?)$")  # a "1" before it answered a question, and is not in the box
+MODE = re.compile(rb"\x1b\[\?([\d;]+)([hl])")
+INPUT_MODES = (1, 1000, 1002, 1003, 1004, 1006, 1015, 2004, 2031)
+ALTERNATE = (47, 1047, 1049)
+MESSAGE = b"\0say\n"  # before a whole message from the phone; anything else there is typed as it is
+
+
+class Typed:
+    """The line being typed in the chat box, as far as it can be known: None after a key that may change it unseen."""
+
+    def __init__(self):
+        self.text, self.paste = "", False
+
+    def feed(self, data):
+        """Where in data Enter was pressed on a "/lmr ..." line, and that line. None when there is no such thing."""
+        for m in TOKEN.finditer(data):
+            t = m.group()
+            key = KEY.match(t) if t[0] == "\x1b" else None
+            if key:
+                code, shifted, mods, event = int(key.group(1)), key.group(2), key.group(3) or "1", key.group(4)
+                if event == "3" or 57344 <= code <= 63743:  # let go of a key, or a key such as Shift alone
+                    continue
+                if mods == "5" and code in (99, 117):
+                    t = "\x03"
+                elif code in (13, 127) and mods == "1":
+                    t = chr(code)
+                elif mods in ("1", "2") and code >= 32 and code != 127:
+                    t = chr(int(shifted or code)) if mods == "2" else chr(code)
+            if t == "\x1b[200~" or t == "\x1b[201~":
+                self.paste = t == "\x1b[200~"
+            elif t in "\r\n" and self.paste:
+                self.text = None
+            elif t == "\r":
+                hit, self.text = OURS.match(self.text or ""), ""
+                if hit:
+                    return m.start(), hit.group(1)
+            elif t in ("\x03", "\x15"):  # both empty the box
+                self.text = ""
+            elif t in ("\x7f", "\x08"):
+                self.text = self.text and self.text[:-1]
+            elif t[0] == "\x1b":
+                if t == "\x1b" and not self.text:  # stops the AI
+                    continue
+                if len(t) > 2 and (t[1] in "]P_^" or t[1] == "[" and (t[-1] in "cRnytIOMm" or t[2] in "?<M" or t[-2:-1] == "3" and ":" in t)):
+                    continue  # an answer of the terminal, the mouse, or a key let go
+                self.text = None
+            elif t < " ":
+                self.text = None
+            elif self.text is not None:
+                self.text += t
+        return None
+
 
 DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
@@ -65,6 +121,9 @@ def main():
     def out(data):
         while data:
             data = data[os.write(1, data):]
+
+    # a first message for a CLI that takes none when it starts: typed once its message box is there
+    first, box = os.environ.pop("LIMITRELAY_SAY", ""), os.environ.pop("LIMITRELAY_READY", "").encode()
 
     lines, cols, height, keep = layout()
     if keep:
@@ -156,19 +215,62 @@ def main():
             buf += b"\x1b[%d;1H\x1b[0m\x1b[2K %s" % (i + 1, (lines[i] if i < len(lines) else "").encode())
         out(buf + b"\x1b[%d;1H\x1b[7m press any key to go back \x1b[0m\x1b8" % height)
 
+    # The whole screen, lent to a LimitRelay command. The CLI goes on meanwhile; what it writes is shown afterwards.
+    lent = {"process": None, "held": [], "modes": {}, "other": b"", "alternate": False}
+
+    def show(data):
+        for m in MODE.finditer(data):
+            for n in m.group(1).split(b";"):
+                if n:
+                    lent["modes"][int(n)] = m.group(2) == b"h"
+        for m in re.finditer(rb"\x1b\[>4;?(\d*)m", data):
+            lent["other"] = m.group(1)
+        if lent["process"]:
+            lent["held"].append(data)
+        else:
+            out(data)
+
+    def lend(line):
+        modes = lent["modes"]
+        lent["alternate"] = any(modes.get(n) for n in ALTERNATE)
+        out((b"" if lent["alternate"] else b"\x1b[?1049h") + b"".join(b"\x1b[?%dl" % n for n in INPUT_MODES if modes.get(n))
+            + b"\x1b[r\x1b[?7h\x1b[?25h\x1b[>4;0m\x1b[>0u\x1b[0m\x1b[2J\x1b[H")
+        termios.tcsetattr(0, termios.TCSAFLUSH, old)
+        try:
+            lent["process"] = subprocess.Popen(opts["inside"], env={**os.environ, "LIMITRELAY_LINE": line})
+        except (OSError, KeyError):
+            back()
+
+    def back():
+        lent["process"] = None
+        modes, held = lent["modes"], b"".join(lent["held"])
+        lent["held"] = []
+        tty.setraw(0, termios.TCSAFLUSH)
+        out(b"\x1b[<u\x1b[0m" + (b"\x1b[2J" if lent["alternate"] else b"\x1b[?1049l")
+            + b"".join(b"\x1b[?%dh" % n for n in INPUT_MODES if modes.get(n))
+            + (b"\x1b[>4;%sm" % lent["other"] if lent["other"] not in (b"", b"0") else b"")
+            + (b"\x1b[?7l" if modes.get(7) is False else b"") + (b"\x1b[?25l" if modes.get(25) is False else b""))
+        state.update(resized=True)
+        if lent["alternate"]:
+            repaint()
+        else:
+            _, _, height, keep = layout()
+            out((b"\x1b7\x1b[1;%dr\x1b8" % height if keep else b"\x1b7\x1b[r\x1b8") + held)
+
     def stop(*_):
         state["stop"] = True
 
-    # Remote control, only while it is on: what the CLI writes is kept in a file that the owner alone can read, and what
+    # Remote control and alerts, only while one is on: what the CLI writes is kept in a file that the owner alone can read, and what
     # was typed on the phone comes in another. src/remote.js is at the other end.
     far = {"file": None, "size": 0, "looked": 0.0}
-    said, typed, switch = opts["request"] + ".out", opts["request"] + ".keys", os.path.join(opts.get("dir", ""), "remote.on")
+    said, typed, told, switch = opts["request"] + ".out", opts["request"] + ".keys", opts["request"] + ".said", os.path.join(opts.get("dir", ""), "remote.on")
+    alerts = os.path.join(opts.get("dir", ""), "alerts.on")
 
     def forget():
         if far["file"]:
             far["file"].close()
             far["file"] = None
-        for name in (said, typed):
+        for name in (said, typed, told) + ((opts["request"] + ".put",) if state["stop"] else ()):
             try:
                 os.unlink(name)
             except OSError:
@@ -179,34 +281,90 @@ def main():
         _, cols, height, _ = layout()
         try:
             far["file"] = os.fdopen(os.open(said, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb", 0)
-            far["file"].write(b"%d %d\n" % (cols, height))
+            far["file"].write(b"%d %d say\n" % (cols, height))  # "say": whole messages are understood here
             far["size"] = 0
             repaint()
         except OSError:
             far["file"] = None
 
+    # A whole message from the phone. What is half written in the box here is taken out first and put back afterwards;
+    # keys pressed here wait for that long.
+    job = {}
+
+    def answer(word):
+        try:
+            with open(told + ".new", "w", encoding="utf-8") as fh:
+                fh.write(word)
+            os.replace(told + ".new", told)
+        except OSError:
+            pass
+
+    def pasted(text):
+        return b"\x1b[200~" + text + b"\x1b[201~"
+
+    def deliver():
+        """The next part of a message, when it is time for it: (what to type, how many letters to take out)."""
+        since, step = time.time() - job["at"], job["step"]
+        if since < (0, 0.1, 1.5 if b"\x1b[200~" in job["text"] else 0.25, 0.4)[step]:  # a picture takes a moment to be read
+            return b"", 0
+        job.update(step=step + 1, at=time.time())
+        if step == 0:
+            return b"", len(job["draft"].decode())
+        if step == 1:
+            return job["text"], 0
+        if step == 2:
+            return b"\r", 0
+        draft = job["draft"]
+        job.clear()
+        answer("ok")
+        return pasted(draft) if draft and lent["modes"].get(2004) else draft, 0
+
     def remote():
         """Looked at a few times a second. What was typed on the phone, if anything."""
         far["looked"] = time.time()
-        try:  # kept fresh by the server, so that nothing is recorded after a crash
-            wanted = time.time() - os.path.getmtime(switch) < 30
-        except OSError:
-            wanted = False
+        wanted = False
+        for name in (switch, alerts):  # kept fresh by the server and src/attention.js, so that nothing is recorded after a crash
+            try:
+                wanted = wanted or time.time() - os.path.getmtime(name) < 30
+            except OSError:
+                pass
         if wanted != bool(far["file"]):
             record() if not far["file"] else forget()
         elif far["file"] and far["size"] > 2000000:
             record()
-        if not far["file"]:
+        if not far["file"] or job:
             return b""
         try:
             with open(typed, "rb") as fh:
                 data = fh.read(65536)
             os.unlink(typed)
-            return data
+            if not data.startswith(MESSAGE):
+                return data
+            text, draft = data[len(MESSAGE):], line.text
+            # only what is surely in the box can be taken out and put back; a command may open a menu that would get it
+            if draft is None or len(draft) > 500 or (draft and text.startswith(b"/")):
+                answer("draft")
+            else:
+                job.update(text=text, draft=draft.encode(), step=0, at=0.0)
+            return b""
         except OSError:
             return b""
 
+    def put():
+        """Speech or a picture asked for at this computer (src/desk.js): into the box, for you to send."""
+        try:
+            with open(opts["request"] + ".put", "rb") as fh:
+                data = fh.read(65536)
+            os.unlink(opts["request"] + ".put")
+        except OSError:
+            return b""
+        line.feed(data.decode("utf-8", "replace"))
+        if b"pictures" in data:  # the AI shows it as something else, so its length is not known
+            line.text = None
+        return data if lent["modes"].get(2004) else data.replace(b"\x1b[200~", b"").replace(b"\x1b[201~", b"")
+
     signal.signal(signal.SIGWINCH, lambda *_: state.update(resized=True))
+    signal.signal(signal.SIGINT, lambda *_: None)  # only while the screen is lent: it is for the command there
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGHUP, stop)
 
@@ -215,6 +373,7 @@ def main():
     threading.Thread(target=fetch, daemon=True).start()
     carry, pending, last_output, killed_at, status = b"", b"", 0.0, 0.0, None
     parent = os.getppid()
+    line, erase, erased, tail = Typed(), 0, 0.0, b""
     try:
         while True:
             if os.getppid() != parent:  # LimitRelay itself was killed
@@ -222,11 +381,21 @@ def main():
             if state["stop"] and not killed_at:
                 killed_at = time.time()
                 os.kill(pid, signal.SIGHUP)
+            if lent["process"] and (state["stop"] or lent["process"].poll() is not None):
+                if lent["process"].poll() is None:
+                    lent["process"].terminate()
+                back()
             if killed_at and time.time() - killed_at > 4:
                 os.kill(pid, signal.SIGKILL)
             if time.time() - far["looked"] > 0.15 and not state["stop"]:
                 pending += remote()
-            if state["resized"]:
+                if not (lent["process"] or job or erase or pending or first or state["overlay"]):
+                    pending += put()
+            if erase and not pending and time.time() - erased > 0.008:  # one by one: some CLIs take several at once for one key
+                pending, erase, erased = b"\x7f", erase - 1, time.time()
+            if job and not pending and not erase and not first and not state["stop"]:
+                pending, erase = deliver()
+            if state["resized"] and not lent["process"]:
                 state.update(resized=False, dirty=True)
                 lines, cols, height, keep = layout()
                 out(b"\x1b7\x1b[1;%dr\x1b8" % height if keep else b"\x1b7\x1b[r\x1b8")
@@ -235,8 +404,8 @@ def main():
                 if far["file"]:
                     record()
             try:
-                ready, writable, _ = select.select([master] if state["stop"] else [0, master],
-                                                   [master] if pending else [], [], 0.05)
+                ready, writable, _ = select.select([master] if state["stop"] else [0, master][bool(lent["process"] or job):],
+                                                   [master] if pending else [], [], 0.01 if erase or job else 0.05)
             except InterruptedError:
                 continue
             if writable:
@@ -256,6 +425,17 @@ def main():
                         u = re.match(rb"\x1b\[(\d+)(?:;1)?u", data)
                         key = chr(int(u.group(1))) if u else data[:1].decode("latin1")
                         hit = next((k for k in bar["keys"] if k["key"] == key), None)
+                        if hit and hit["key"] == "l":
+                            disarm()
+                            lend("")
+                            continue
+                        if hit and hit["key"] in ("v", "p", "f"):
+                            disarm()
+                            try:
+                                subprocess.Popen(opts["desk"] + {"v": ["speak", "--toggle"], "p": ["picture", "--toggle"], "f": ["refresh", "--now"]}[hit["key"]], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                            except (OSError, KeyError):
+                                pass
+                            continue
                         if hit and hit["key"] in ("d", "m"):
                             state.update(overlay=True, armed=0.0)
                             details("details" if hit["key"] == "d" else "more")
@@ -266,7 +446,12 @@ def main():
                     disarm()
                 else:
                     at = next((data.find(p) for p in PREFIXES if p in data), -1)
-                    if at < 0:
+                    ours = line.feed((data if at < 0 else data[:at]).decode("utf-8", "replace"))
+                    if ours and opts.get("inside"):
+                        pending += data.decode("utf-8", "replace")[:ours[0]].encode()
+                        erase = len(ours[1])
+                        lend(ours[1])
+                    elif at < 0:
                         pending += data
                     else:
                         pending += data[:at]
@@ -290,13 +475,22 @@ def main():
                         forget()
                 if layout()[3]:
                     data = REGION_RESET.sub(b"\x1b[1;%dr" % height, data)
-                out(data)
+                show(data)
+                tail = (tail + data)[-8192:] if first else b""
                 last_output = time.time()
                 state["dirty"] = True
             quiet = time.time() - last_output
             if carry and quiet > 0.2:
-                out(carry)
+                show(carry)
                 carry = b""
+            if first and quiet > 0.7 and box in tail and not lent["process"]:
+                if first != "\r":
+                    pending += b"\x1b[200~" + first.encode() + b"\x1b[201~" if lent["modes"].get(2004) else first.replace("\n", " ").encode()
+                    first, last_output = "\r", time.time()
+                else:
+                    pending, first = pending + b"\r", ""
+            if lent["process"]:
+                continue
             if state["armed"] and time.time() - state["armed"] > 8:
                 disarm()
             if state["dirty"] and not state["overlay"] and quiet > 0.04 and not carry:
@@ -307,11 +501,25 @@ def main():
                 tick()
     finally:
         state["stop"] = True
+        if lent["process"]:
+            lent["process"].terminate()
+            back()
         forget()
-        try:
-            _, status = os.waitpid(pid, 0)
-        except OSError:
-            pass
+        # never wait for a CLI that nobody can see any more: after an error here, or a window that is gone
+        for sig, wait in ((0, 0.5), (signal.SIGHUP, 3), (signal.SIGKILL, 2)):
+            try:
+                if sig:
+                    os.kill(pid, sig)
+                until = time.time() + wait
+                done = 0
+                while not done and time.time() < until:
+                    done, status = os.waitpid(pid, os.WNOHANG)
+                    if not done:
+                        time.sleep(0.02)
+                if done:
+                    break
+            except OSError:
+                break
         lines, cols, height, keep = layout()
         if killed_at:
             out(TTY_RESET)
