@@ -145,7 +145,7 @@ export function handoffs([action = 'list', which_]) {
   const file = files[Number(which_ ?? 1) - 1];
   if (!file) throw new Error('no handoff with that number; see: limitrelay handoffs');
   if (action === 'show') return readFileSync(path.join(dir, file), 'utf8').trimEnd();
-  if (action === 'remove') { for (const f of [file, file.replace(/\.md$/, '.full.txt')]) rmSync(path.join(dir, f), { force: true }); return `Deleted ${file}`; }
+  if (action === 'remove') { for (const f of [file, file.replace(/\.md$/, '.full.txt'), file.replace(/\.md$/, '.log.json')]) rmSync(path.join(dir, f), { force: true }); return `Deleted ${file}`; }
   throw new Error('use: limitrelay handoffs list|show <n>|remove <n>|clear');
 }
 

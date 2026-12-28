@@ -3,6 +3,20 @@
   "site": "https://www.wasiaxis.com/",
   "email": "info@wasiaxis.com",
   "whatsapp": "https://wa.me/923156877105",
+  "pay": [
+    {
+      "id": "bank",
+      "name": "Bank transfer",
+      "details": [
+        ["Bank", "Faysal Bank Limited"],
+        ["Account name", "WASIAXIS"],
+        ["Account number", "3398499000008797"],
+        ["IBAN", "PK09FAYS3398499000008797"],
+        ["SWIFT code", "FAYSPKKA"],
+        ["Branch", "IBB Commercial Area Satellite (code 3398)"]
+      ]
+    }
+  ],
   "madeIn": "Pakistan",
   "flag": "🇵🇰",
   "footer": "© {year} {owner} · LimitRelay {version} · Made with {love} in {madeIn} {flag}"

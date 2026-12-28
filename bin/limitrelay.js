@@ -21,6 +21,7 @@ import * as counts from '../src/counts.js';
 import * as copies from '../src/copies.js';
 import { card } from '../src/card.js';
 import * as dialogs from '../src/dialogs.js';
+import { whereabouts } from '../src/attention.js';
 import * as clock from '../src/clock.js';
 import { notify } from '../src/insights.js';
 import { config, openUrl, readJson, setConfig, stateDir, SUPPORT, writeJson } from '../src/core.js';
@@ -119,6 +120,9 @@ async function relay(target, note) {
   const to = target ? toolFor(target) : null;
   if (target && !to) throw new Error(`unknown AI: ${target}`);
   if (request({ action: 'relay', target: to, note, why: 'you asked' })) return console.log(`Moving to ${to ? TOOLS[to].name : 'the next AI with room'}…`);
+  // an AI that runs its commands from a service of its own, as OpenCode does, does not say which window it is in: the only chat open here is meant
+  const near = process.stdin.isTTY || process.env.CLAUDECODE ? [] : swap.open().filter((w) => w.tool && w.tool !== to && w.cwd === process.cwd());
+  if (near.length === 1) { writeJson(near[0].request, { action: 'relay', target: to, note, why: 'you asked' }); return console.log(`Moving to ${to ? TOOLS[to].name : 'the next AI with room'}, in the same window…`); }
   const rows = await readAll(undefined, 30);
   // from a plain terminal: the AI that was used last in this folder
   const talks = await Promise.all(Object.keys(TOOLS).map(async (t) => [t, (await transcript(t, process.cwd()))?.mtime ?? 0]));
@@ -170,6 +174,9 @@ async function switchAccount(first, second, { chat, all }) {
     return switchAccount(pick.tool, pick.run.split(' ')[2], { all });
   }
   const kind = swap.how(tool);
+  // typed in the chat box of another AI: this chat moves there, on that account. The buttons of Claude's panel only choose for new windows
+  const on = name && kind ? swap.idOf(tool, name) : undefined;
+  if (mine && tool !== mine && process.send && kind !== 'signin' && (on || !name) && request({ action: 'relay', target: tool, account: on, why: 'you asked' })) return console.log(`Moving this chat to ${TOOLS[tool].name}${on ? ` on "${swap.label(tool, on)}"` : ''}, in the same window…`);
   if (!kind) throw new Error(`${TOOLS[tool]?.name ?? tool} keeps one account; move the work instead: ${cli()} relay`);
   const account = name ? swap.idOf(tool, name) : tool === mine || kind === 'signin' ? undefined : swap.others(rows, tool, at(tool))[0]?.name;
   if (name && !account) throw new Error(`no ${tool} account called "${name}" (have: ${swap.names(tool).map((n) => swap.label(tool, n)).join(', ')})`);
@@ -184,7 +191,7 @@ async function switchAccount(first, second, { chat, all }) {
     const words = ['open', tool, to, ...(/^[\w-]{8,}$/.test(chat ?? '') ? ['--resume', chat] : ['--continue'])];
     swap.use(tool, to);
     accounts.outside();
-    if (await dialogs.terminal(realCli, words, cwd) !== null) return console.log(`This conversation opens as "${swap.label(tool, to)}" in a new window. Close this one, so that only one of them writes to it.`);
+    if (await dialogs.terminal(realCli, words, cwd) !== null) return console.log(`This conversation opens as "${swap.label(tool, to)}" in a new tab or window. Close this one, so that only one of them writes to it.`);
     return console.log(`New windows use "${swap.label(tool, to)}". Close this chat, then continue it with: ${cli()} ${words.join(' ')}`);
   }
   if (kind === 'signin') {
@@ -499,11 +506,25 @@ async function main(typed) {
     // from a menu that has closed, there is nowhere else to answer; a new version has its card
     if (flags.has('--check') && flags.has('--notify') && !available()) notify(result);
     if (result.startsWith('Updated:') && !manage.widgetComesBack() && widget.restart()) console.log('The widget was restarted with the new version.');
+    // opened by the widget only for this: it goes by itself, and stays when there is something to read
+    if (flags.has('--close')) {
+      if (!/^(Updated:|Version:)/.test(result)) {
+        process.exitCode = 1;
+        // Linux terminals close with their program: wait until it was read
+        if (process.platform === 'linux' && process.stdin.isTTY) { console.log('\nPress Enter to close.'); await new Promise((r) => process.stdin.once('data', r)); process.stdin.pause(); }
+        return;
+      }
+      if (result.startsWith('Updated:')) notify(`LimitRelay ${/LimitRelay ([\d.]+)/.exec(result)?.[1] ?? ''} is installed`);
+      console.log('\nThis window closes by itself.');
+      await new Promise((r) => setTimeout(r, 3000));
+      dialogs.leave(whereabouts().tty);
+    }
     return;
   }
   if (command === 'completion') return console.log(manage.completion(target));
   if (command === 'about') return console.log(about());
   if (command === 'version') return console.log(VERSION);
+  if (command === 'supporter' && target === 'pay') return (await import('../src/shop.js')).pay(extra);
   if (command === 'supporter') return console.log(await (await import('../src/features.js')).command(target, extra));
   if (command === 'jump') return console.log(await (await import('../src/attention.js')).jump(target, (t) => TOOLS[t]?.name ?? 'Terminal'));
   if (command === 'alerts') {

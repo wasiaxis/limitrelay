@@ -1,7 +1,8 @@
 // The part for supporters: the full phone app. It is not in this repository. A supporter gets it as one signed file and
 // puts it in with `limitrelay supporter <file>`; it lives beside the settings and uses the program that is installed here.
 import { createPublicKey, verify } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gunzipSync } from 'node:zlib';
@@ -37,6 +38,16 @@ export const missing = (id) => (!supporter() ? '' : !where() ? `You have a suppo
   : id === 'pc' && !withPcs() ? 'Your key is in, but the app file here is an older one, from before this feature. Ask us for the new file, then: limitrelay supporter <file>' : '');
 /** The app file here is new enough to use other computers. */
 export const withPcs = () => Boolean(where() && existsSync(path.join(where(), 'far.js')));
+
+/** What the file is called that goes with this version. */
+export const fileName = () => `limitrelay-plus-${minor(VERSION)}.lrp`;
+/** Looks for that file where downloads and copied files land, and puts it in. The version, or null when there is none that fits. */
+export function bring(folders = [path.join(homedir(), 'Downloads'), path.join(homedir(), 'Desktop'), ...(process.env.OneDrive ? [path.join(process.env.OneDrive, 'Desktop')] : [])], pub = PUBLIC) {
+  const found = folders.flatMap((at) => { try { return readdirSync(at).filter((f) => /^limitrelay-plus.*\.lrp$/i.test(f)).map((f) => path.join(at, f)); } catch { return []; } })
+    .map((f) => { try { return [f, statSync(f).mtimeMs]; } catch { return [f, 0]; } }).sort((a, b) => b[1] - a[1]);
+  for (const [f] of found) { try { return putIn(f, pub); } catch { /* for another version, or not ours */ } }
+  return null;
+}
 
 /** Puts in the file a supporter got from us. Only what we signed is taken. `pub` is given only by the tests. */
 export function putIn(file, pub = PUBLIC) {

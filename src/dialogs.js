@@ -1,6 +1,7 @@
 // Small native windows for the widget, so that nobody is sent to a terminal. Text is handed over as an
 // argument or a variable, never built into a script.
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { credit, SUPPORT, which } from './core.js';
 import { ACCENTS, look } from './look.js';
@@ -77,8 +78,11 @@ export async function file(text) {
 
 export function copy(text) {
   const [exe, args] = process.platform === 'darwin' ? ['/usr/bin/pbcopy', []] : process.platform === 'win32' ? ['clip', []] : which('wl-copy') ? ['wl-copy', []] : ['xclip', ['-selection', 'clipboard']];
-  const child = execFile(exe, args, () => {});
-  child.stdin?.end(text);
+  return new Promise((resolve) => { // whether it was copied; xclip stays behind to hold the text, so its end is not waited for
+    const child = execFile(exe, args, () => {});
+    child.on('error', () => resolve(false)).on('exit', (code) => resolve(code === 0));
+    child.stdin?.on('error', () => resolve(false)).end(text);
+  });
 }
 
 /** A project folder, or null when cancelled. */
@@ -88,20 +92,64 @@ export async function folder(text) {
   return call(which('zenity'), ['--file-selection', '--directory', `--title=${text}`]);
 }
 
-/** A new terminal window in `cwd` running this program with `words`. Null when none could be opened.
- * `ours`: the window is for this chat alone, and goes when the chat is closed. `tab`: the macOS Terminal tab it had
- * before, used again when nothing runs in it. */
-export function terminal(cli, words, cwd, ours = false, tab = '') {
-  const all = [process.execPath, cli, ...words];
+const running = (name) => new Promise((resolve) => { execFile('pgrep', ['-x', name], (error, out) => resolve(!error && Boolean(out.trim()))); });
+const sh = (t) => `'${t.replace(/'/g, "'\\''")}'`;
+const ITERM = ['on run argv', 'tell application id "com.googlecode.iterm2"', 'if (count of windows) is 0 then', 'create window with default profile', 'else', 'tell current window to create tab with default profile', 'end if',
+  'tell current session of current window to write text (item 1 of argv)', 'activate', 'end tell', 'return "ok"', 'end run'].flatMap((l) => ['-e', l]);
+// Linux: the terminals that can add a tab to a window that is open, by the name they run under
+const TABS = [['gnome-terminal-', 'gnome-terminal', (cwd, all) => ['--tab', `--working-directory=${cwd}`, '--', ...all]], ['konsole', 'konsole', (cwd, all) => ['--new-tab', '--workdir', cwd, '-e', ...all]],
+  ['xfce4-terminal', 'xfce4-terminal', (cwd, all) => ['--tab', `--working-directory=${cwd}`, '-x', ...all]], ['ptyxis', 'ptyxis', (cwd, all) => ['--tab', '-d', cwd, '--', ...all]]];
+
+/** GNOME Terminal adds a tab only when told which of its windows is meant: one of the shells in it knows. */
+async function screen() {
+  const server = await call('pgrep', ['-x', 'gnome-terminal-']);
+  const shells = (server && await call('pgrep', ['-P', server.split('\n')[0]]))?.split('\n').reverse() ?? [];
+  for (const pid of shells) {
+    try {
+      const its = Object.fromEntries(readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0').filter((l) => /^GNOME_TERMINAL_S/.test(l)).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]));
+      if (its.GNOME_TERMINAL_SCREEN) return its;
+    } catch { /* not ours to read */ }
+  }
+  return {};
+}
+
+/** The same in a new tab of a terminal that is open already. Null when there is none, or it cannot do that. */
+async function newTab(all, cwd, ours) {
   if (process.platform === 'darwin') {
-    const sh = (t) => `'${t.replace(/'/g, "'\\''")}'`;
+    const line = `cd ${sh(cwd)} && clear && ${ours ? 'LIMITRELAY_OWN=1 ' : ''}${all.map(sh).join(' ')}`;
+    const mac = await running('Terminal');
+    if (mac && await call('/usr/bin/osascript', ['-l', 'JavaScript', fileURLToPath(new URL('./tab.js', import.meta.url)), line]) === 'ok') return '';
+    return !mac && await running('iTerm2') ? call('/usr/bin/osascript', [...ITERM, line]) : null;
+  }
+  if (process.platform === 'win32' || !(process.env.DISPLAY || process.env.WAYLAND_DISPLAY)) return null;
+  for (const [name, exe, args] of TABS) {
+    if (!which(exe) || !await running(name)) continue;
+    // the window's own program starts it, so what it must know goes along in the command
+    const own = ['env', ...(ours ? ['LIMITRELAY_OWN=1'] : []), ...(process.env.LIMITRELAY_HOME ? [`LIMITRELAY_HOME=${process.env.LIMITRELAY_HOME}`] : []), ...all];
+    const env = { ...process.env, ...(exe === 'gnome-terminal' ? await screen() : {}) };
+    return new Promise((resolve) => { const child = execFile(which(exe), args(cwd, own), { cwd, env }, (error) => resolve(error ? null : '')); setTimeout(() => resolve(''), 3000).unref(); child.on('error', () => resolve(null)); });
+  }
+  return null;
+}
+
+/** A new terminal tab, or a window when none is open, in `cwd` running this program with `words`. Null when none could be opened.
+ * `ours`: the tab or window is for this chat alone, and goes when the chat is closed. `tab`: the macOS Terminal tab it had
+ * before, used again when nothing runs in it. */
+export async function terminal(cli, words, cwd, ours = false, tab = '') {
+  const all = [process.execPath, cli, ...words];
+  if (!tab && await newTab(all, cwd, ours) !== null) return '';
+  if (process.platform === 'darwin') {
     return call('/usr/bin/osascript', ['-e', 'on run argv', '-e', 'tell application "Terminal"', '-e', 'activate', '-e', 'if (item 2 of argv) is not "" then', '-e', 'repeat with w in windows', '-e', 'try', '-e', 'repeat with x in tabs of w', '-e', 'try', '-e', 'if tty of x is (item 2 of argv) and busy of x is false then', '-e', 'do script (item 1 of argv) in x', '-e', 'set selected of x to true', '-e', 'return', '-e', 'end if', '-e', 'end try', '-e', 'end repeat', '-e', 'end try', '-e', 'end repeat', '-e', 'end if', // a closed window stays in the list, without tabs
 
       '-e', 'do script (item 1 of argv)', '-e', 'end tell', '-e', 'end run', `cd ${sh(cwd)} && clear && ${ours ? 'LIMITRELAY_OWN=1 ' : ''}${all.map(sh).join(' ')}`, /^ttys\d+$/.test(tab) ? `/dev/${tab}` : '']);
   }
   if (process.platform === 'win32') {
     const ps = (t) => `'${t.replace(/'/g, "''")}'`;
-    return call(which('powershell') ?? 'powershell', ['-NoProfile', '-Command', `Start-Process powershell -WorkingDirectory ${ps(cwd)} -ArgumentList '-NoExit', '-Command', ${ps(`${ours ? "$env:LIMITRELAY_OWN = '1'; " : ''}& ${all.map(ps).join(' ')}${ours ? '; if ($LASTEXITCODE -eq 0) { exit }' : ''}`)}`]);
+const inside = `${ours ? "$env:LIMITRELAY_OWN = '1'; " : ''}Set-Location -LiteralPath ${ps(cwd)}; & ${all.map(ps).join(' ')}${ours ? '; if ($LASTEXITCODE -eq 0) { exit }' : ''}`;
+    const window = `Start-Process powershell -WorkingDirectory ${ps(cwd)} -ArgumentList '-NoExit', '-EncodedCommand', '${Buffer.from(inside, 'utf16le').toString('base64')}'`;
+    const tabs = `Start-Process wt.exe -ArgumentList '-w', '0', 'new-tab', 'powershell', '-NoExit', '-EncodedCommand', '${Buffer.from(inside, 'utf16le').toString('base64')}' -ErrorAction Stop`;
+    // Windows Terminal is open: a tab in it
+    return call(which('powershell') ?? 'powershell', ['-NoProfile', '-Command', `if ((Get-Process WindowsTerminal -ErrorAction SilentlyContinue) -and (Get-Command wt.exe -ErrorAction SilentlyContinue)) { try { ${tabs}; exit 0 } catch { } }; ${window}`]);
   }
   if (ours) process.env.LIMITRELAY_OWN = '1';
   const env = { ...process.env };
@@ -112,6 +160,11 @@ export function terminal(cli, words, cwd, ours = false, tab = '') {
   return Promise.resolve('');
 }
 
+const SHUT = (tty) => ['-e', 'on run argv', '-e', 'delay (item 2 of argv)', '-e', 'tell application "Terminal"', '-e', 'repeat with w in windows',
+  '-e', 'try', '-e', 'if (count of tabs of w) is 1 and tty of tab 1 of w is (item 1 of argv) and busy of tab 1 of w is false then', '-e', 'close w', '-e', 'return', '-e', 'end if', '-e', 'end try', '-e', 'end repeat', '-e', 'end tell', '-e', 'end run', `/dev/${tty}`];
 /** Closes the macOS Terminal window on `tty`, when nothing runs in it any more and it has no other tab. */
-export const shut = (tty) => (process.platform === 'darwin' && /^ttys\d+$/.test(tty) ? call('/usr/bin/osascript', ['-e', 'on run argv', '-e', 'tell application "Terminal"', '-e', 'repeat with w in windows',
-  '-e', 'try', '-e', 'if (count of tabs of w) is 1 and tty of tab 1 of w is (item 1 of argv) and busy of tab 1 of w is false then', '-e', 'close w', '-e', 'return', '-e', 'end if', '-e', 'end try', '-e', 'end repeat', '-e', 'end tell', '-e', 'end run', `/dev/${tty}`]) : Promise.resolve(null));
+export const shut = (tty) => (process.platform === 'darwin' && /^ttys\d+$/.test(tty) ? call('/usr/bin/osascript', [...SHUT(tty), '0']) : Promise.resolve(null));
+/** The same for the window this program runs in, just after it ends. Elsewhere the window goes with its program. */
+export function leave(tty) {
+  if (process.platform === 'darwin' && /^ttys\d+$/.test(tty)) spawn('/usr/bin/osascript', [...SHUT(tty), '1.5'], { detached: true, stdio: 'ignore' }).unref();
+}

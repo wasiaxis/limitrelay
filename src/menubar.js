@@ -242,18 +242,18 @@ const pcsPage = { title: 'Computers', rows: (v) => (v.pcs || []).map((c) => ({ t
   { title: 'Let another PC use this one…', sub: 'Shows a line of words to type there', icon: 'rectangle.connected.to.line.below', run: ['terminal', ' pc share'] },
 ]) };
 // what supporters get: an open one is used, a locked one says what it is and how to ask for it
-const supporterPage = { title: 'For supporters', rows: (v) => v.supporters.items.map((o) => ({ title: o.title, sub: o.does, icon: o.locked ? 'lock.fill' : 'checkmark.circle.fill',
-  run: o.locked ? ['behind', `unlock ${o.id}`] : o.id === 'pc' ? ['page', pcsPage] : ['terminal', ' remote'] })).concat(v.supporters.on ? [] : [
-  { title: 'I have a key…', icon: 'key', run: ['behind', 'unlock key'] },
-  { title: 'How to support', icon: 'heart', run: ['visit', v.links.support] },
-]) };
+const supporterPage = { title: 'For supporters', rows: (v) => (v.supporters.on ? [] : [
+  { title: v.supporters.left ? 'One step left: the app file…' : 'I have a key…', sub: v.supporters.left ? 'Your key is in' : 'Put it in here, and everything opens', icon: 'key', run: ['behind', 'unlock key'] },
+  { title: 'How to pay', sub: 'Bank details to copy, and where to send the receipt', icon: 'creditcard', run: ['behind', 'unlock pay'] },
+]).concat(v.supporters.items.map((o) => ({ title: o.title, sub: o.does, icon: o.locked ? 'lock.fill' : 'checkmark.circle.fill',
+  run: o.locked ? ['behind', `unlock ${o.id}`] : o.id === 'pc' ? ['page', pcsPage] : ['terminal', ' remote'] }))) };
 let CHECKING = false; // while GitHub is being asked
 let READING = false; // while the limits are being read
 const settingsPage = { title: 'Settings', rows: (v) => [
   { title: `Offer to switch:  ${offered(v.offer)}`, icon: 'arrow.left.arrow.right', more: true, run: ['page', offerPage] },
   { title: 'Start at login', icon: 'power', on: v.atLogin, run: ['login'] },
   { title: 'Refresh now', icon: 'arrow.clockwise', run: ['refresh'] },
-  { title: v.version.title, sub: CHECKING ? 'Asking GitHub…' : v.version.sub, icon: 'arrow.down.circle', run: v.version.ready ? ['terminal', ' update'] : ['check'] },
+  { title: v.version.title, sub: CHECKING ? 'Asking GitHub…' : v.version.sub, icon: 'arrow.down.circle', run: v.version.ready ? ['terminal', ' update --close'] : ['check'] },
   { title: 'Control from your phone', sub: 'See and answer your open chats, anywhere', icon: 'iphone', run: ['terminal', ' remote'] },
   ...(v.pcs ? [{ title: 'Computers', sub: 'Use your other PCs from here', icon: 'desktopcomputer', more: true, run: ['page', pcsPage] }] : []),
   { title: 'For supporters', sub: v.supporters.sub, icon: v.supporters.on ? 'heart.fill' : 'lock.fill', more: true, run: ['page', supporterPage] },
@@ -671,7 +671,7 @@ function build(v, tallest, page, wideAs, tight = 0) {
       put(box, 8, newAt, width - 16, 30);
       text(`⬆  LimitRelay ${v.update} is ready`, font(12, 0.4), rgb(...NEW), 20, newAt + 7, width - 130);
       text('Update now', font(11.5, 0.4), P.ink, width - 94, newAt + 7, 84);
-      targets.push({ box, key: 'u', x: 8, at: newAt, w: width - 16, h: 30, framed: false, fill: rgb(...NEW, 0.16), hover: rgb(...NEW, 0.3), run: ['terminal', ' update'] });
+      targets.push({ box, key: 'u', x: 8, at: newAt, w: width - 16, h: 30, framed: false, fill: rgb(...NEW, 0.16), hover: rgb(...NEW, 0.3), run: ['terminal', ' update --close'] });
       top += 36;
     } else if (v.version) {
       // always in sight: read the limits again, and ask for a new version
@@ -810,7 +810,7 @@ function build(v, tallest, page, wideAs, tight = 0) {
     if (v.move) rows.push({ title: 'Move work to another AI…', icon: 'arrowshape.turn.up.right', run: ['behind', 'move'] });
     if (v.resume) rows.push({ title: v.resume.title, sub: v.resume.sub, icon: 'clock.arrow.circlepath', run: ['behind', `continue ${v.resume.tool}`] });
     rows.push({ title: 'History and usage', icon: 'chart.bar', run: ['page', historyPage], more: true });
-    if (!v.supporters.on) rows.push({ title: 'For supporters', sub: v.supporters.sub, icon: 'lock.fill', run: ['page', supporterPage], more: true });
+    if (!v.supporters.on) rows.push({ title: v.supporters.title, sub: v.supporters.sub, icon: 'lock.fill', run: v.supporters.left ? ['behind', 'unlock key'] : ['page', supporterPage], more: !v.supporters.left });
     (v.problems || []).forEach((p) => rows.push({ title: `${p.name}: ${p.text}`, icon: 'exclamationmark.triangle.fill', run: ['visit', p.url] }));
     if (v.best) rows.push({ title: `Start work in ${v.best}`, icon: 'play.fill', run: ['terminal', ' go'], key: 's' });
     rows.push({ title: 'Open LimitRelay', icon: 'macwindow', run: ['terminal', ''], key: 'o' });
@@ -1459,7 +1459,7 @@ function run(argv) {
       'mouseExited:': { types: ['void', ['id']], implementation: () => { if (panel) light(-1); } },
       'mouseEntered:': { types: ['void', ['id']], implementation: () => {} },
       'refresh:': { types: ['void', ['id']], implementation: () => refresh() },
-      'updateNow:': { types: ['void', ['id']], implementation: () => { putOff(); inTerminal(' update'); } },
+      'updateNow:': { types: ['void', ['id']], implementation: () => { putOff(); inTerminal(' update --close'); } },
       'updateLater:': { types: ['void', ['id']], implementation: () => putOff() },
       'updateNotes:': { types: ['void', ['id']], implementation: () => $.NSWorkspace.sharedWorkspace.openURL($.NSURL.URLWithString(releasePage(v))) },
       // a choice made in Customize shows at once

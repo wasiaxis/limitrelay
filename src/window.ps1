@@ -20,7 +20,7 @@ $hotRed = if ($light) { Rgb 252 220 220 } else { Rgb 92 42 46 }
 $brands = @{ 'Claude Code' = Rgb 217 119 87 }
 $brands["ChatGPT $([char]0x00B7) Codex"] = Rgb 16 163 127
 # Segoe MDL2 glyphs for the names the other side uses
-$glyphs = @{ 'checkmark.circle' = 0xE73E; 'macwindow' = 0xE8A7; 'pin' = 0xE718; 'pencil' = 0xE70F; 'arrow.clockwise' = 0xE72C; 'rectangle.portrait.and.arrow.right' = 0xF3B1; 'trash' = 0xE74D; 'message' = 0xE8BD; 'envelope' = 0xE715; 'heart' = 0xEB52; 'key' = 0xE8D7; 'folder' = 0xE8B7 }
+$glyphs = @{ 'checkmark.circle' = 0xE73E; 'macwindow' = 0xE8A7; 'pin' = 0xE718; 'pencil' = 0xE70F; 'arrow.clockwise' = 0xE72C; 'rectangle.portrait.and.arrow.right' = 0xF3B1; 'trash' = 0xE74D; 'message' = 0xE8BD; 'envelope' = 0xE715; 'heart' = 0xEB52; 'key' = 0xE8D7; 'folder' = 0xE8B7; 'creditcard' = 0xE8C7; 'doc.on.doc' = 0xE8C8; 'iphone' = 0xE8EA; 'terminal' = 0xE756; 'desktopcomputer' = 0xE7F4 }
 
 $scale = [System.Drawing.Graphics]::FromHwnd([IntPtr]::Zero).DpiX / 96
 function S($n) { [int]($n * $scale) }

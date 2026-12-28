@@ -82,6 +82,7 @@ export const GROUPS = [
     ['offer <percent|always|never>', 'when the widget offers to switch (50% used to begin with)', '', ['offer 70', 'offer never']],
     ['warn <percent>', 'where the colour warns you', 'crit <percent> is the stronger warning.', ['warn 70', 'crit 90']],
     ['supporter [<key>|<file>|off]', 'what supporters get, and your supporter key and phone app', 'Both are checked on this computer; nothing is sent. Also in the widget: For supporters.', ['supporter']],
+    ['supporter pay', 'how to pay, with lines to copy, and where to send the receipt', 'From $5 a month. Send your name, email, company if any, the amount and the receipt; we send your key.', ['supporter pay']],
     ['supporter ask [phone|pc|screen|computers|alerts]', 'ask us for a supporter feature on WhatsApp', 'Opens a message that is ready to send; nothing is sent until you press Send.', ['supporter ask pc']],
     ['notify on|off', 'desktop notifications'],
     ['alerts [all|asks|off|test]', 'a card when an AI needs you; a click opens that chat', 'asks: only for questions, not when work is finished. test shows one now.', ['alerts asks', 'alerts test']],

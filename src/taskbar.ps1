@@ -2,7 +2,7 @@
 # Windows has no way to put words inside the taskbar, so a small window of our own is kept over it.
 # The drop-down follows src/menubar.js, the macOS one: change the two together.
 # ASCII only: Windows PowerShell reads a script without a byte order mark in the local code page.
-param([Parameter(Mandatory)][string]$Node, [Parameter(Mandatory)][string]$Cli, [switch]$Once, [string]$Png, [string]$View, [string]$Show, [string]$Half, [string]$Layout, [int]$Tall, [string]$Fit, [string]$Ready, [string]$Log)
+param([Parameter(Mandatory)][string]$Node, [Parameter(Mandatory)][string]$Cli, [switch]$Once, [switch]$Roll, [string]$Png, [string]$View, [string]$Show, [string]$Half, [string]$Layout, [int]$Tall, [string]$Fit, [string]$Ready, [string]$Log)
 $ErrorActionPreference = 'Stop'
 $script:cal = 0 # months away from this one, on the calendar page
 $script:clock = $null
@@ -34,6 +34,8 @@ $script:targets = @()    # everything that can be chosen, in the order the keys 
 $script:current = -1     # the one that is lit
 $script:asked = $null
 $script:face = $null
+$script:places = @{}       # how far down each page is, by how deep it lies
+$script:wheeled = [DateTime]::MinValue; $script:late = $false
 $script:scrolled = 0.0     # how far down the cards are, kept when new figures are drawn
 $script:who = $null         # who the usual login of a tool is; kept here only, never written down
 $script:whoText = ''
@@ -88,7 +90,7 @@ $RELOAD = [string][char]0x21BB
 
 # symbols from Windows' own font, by what they are for
 $ICON = @{ play = 0xE768; open = 0xE8A7; people = 0xE716; palette = 0xE790; gear = 0xE713; up = 0xE74A; warning = 0xE7BA; back = 0xE76B; more = 0xE76C; check = 0xE73E
-  power = 0xE7E8; download = 0xE896; refresh = 0xE72C; quit = 0xE711; eye = 0xE7B3; hidden = 0xED1A; dot = 0xEA3B; circle = 0xEA3A; done = 0xEC61; add = 0xECC8; pin = 0xE718; pencil = 0xE70F; lock = 0xE72E; key = 0xE8D7
+  power = 0xE7E8; download = 0xE896; refresh = 0xE72C; quit = 0xE711; eye = 0xE7B3; hidden = 0xED1A; dot = 0xEA3B; circle = 0xEA3A; done = 0xEC61; add = 0xECC8; pin = 0xE718; pencil = 0xE70F; lock = 0xE72E; pay = 0xE8C7; key = 0xE8D7
   trash = 0xE74D; terminal = 0xE756; desktop = 0xE7F4; figures = 0xE9D2; theme = 0xE793; accent = 0xE790; layout = 0xF0E2; order = 0xE8CB; links = 0xE71B; accounts = 0xE716
   border = 0xE945; taskbar = 0xE75B; picture = 0xE91B; text = 0xE8D2; gauge = 0xEC4A; grid = 0xF0E2; undo = 0xE7A7; dropper = 0xEF3C
   support = 0xEB52; feedback = 0xE76E; star = 0xE735; site = 0xE774; whatsapp = 0xE8BD
@@ -276,10 +278,10 @@ function Invoke-Choice($run) {
   switch ($kind) {
     'tab' { $script:tab = $value; $script:scrolled = 0; $script:current = -1; Show-Content }
     # nothing is lit on arriving: the same place in another list is another action
-    'page' { $script:pages += , $value; $script:current = -1; Show-Content }
+    'page' { $script:pages += , $value; $script:places[$script:pages.Count] = 0; $script:current = -1; Show-Content }
     'back' { $script:pages = @($script:pages | Select-Object -SkipLast 1); $script:current = -1; Show-Content }
     'visit' { Hide-Panel; Start-Process $value }
-    'terminal' { Hide-Panel; Start-Process powershell -ArgumentList '-NoExit', '-Command', "& $(Quote $Node) $(Quote $Cli) $value" }
+    'terminal' { Hide-Panel; Start-Process powershell -ArgumentList '-NoExit', '-Command', "& $(Quote $Node) $(Quote $Cli) $value$(if ($value -like '* --close') { '; if ($LASTEXITCODE -eq 0) { exit }' })" }
     'behind' { Hide-Panel; [void](Start-Node "widget $value") }
     'set' {
       $key, $choice = $value
@@ -319,7 +321,7 @@ function Invoke-Choice($run) {
     'offer' { Wait-Node "widget offer $value"; Request-View -Again }
     'doing' { Wait-Node "widget $value"; Request-View -Again }
     'did' { Wait-Node "widget $value"; $script:pages = @($script:pages | Select-Object -SkipLast 1); $script:current = -1; Request-View -Again; Show-Content }
-    'calendar' { $script:cal = 0; $script:pages += , @('calendar'); $script:current = -1; Show-Content }
+    'calendar' { $script:cal = 0; $script:pages += , @('calendar'); $script:places[$script:pages.Count] = 0; $script:current = -1; Show-Content }
     'month' { $script:cal = if ($value) { $script:cal + $value } else { 0 }; $script:current = -1; Show-Content }
     'quit' { $script:pill.Close(); $script:panel.Close(); $script:app.Shutdown() }
   }
@@ -745,7 +747,7 @@ function Get-Page($where) {
           @{ title = "Offer to switch:  $(Get-Offered $v.offer)"; icon = 'swap'; more = $true; run = @('page', @('offer')) }
           @{ title = 'Start at login'; icon = 'power'; on = [bool]$v.atLogin; run = @('login') }
           @{ title = 'Refresh now'; icon = 'refresh'; run = @('refresh') }
-          @{ title = $v.version.title; sub = $(if ($script:checking) { "Asking GitHub$([char]0x2026)" } else { $v.version.sub }); icon = 'download'; run = $(if ($v.version.ready) { @('terminal', 'update') } else { @('check', '') }) }
+          @{ title = $v.version.title; sub = $(if ($script:checking) { "Asking GitHub$([char]0x2026)" } else { $v.version.sub }); icon = 'download'; run = $(if ($v.version.ready) { @('terminal', 'update --close') } else { @('check', '') }) }
           @{ title = 'Control from your phone'; sub = 'See and answer your open chats, anywhere'; icon = 'terminal'; run = @('terminal', 'remote') }
           $(if ($null -ne $v.pcs) { @{ title = 'Computers'; sub = 'Use your other PCs from here'; icon = 'desktop'; more = $true; run = @('page', @('pcs')) } })
           @{ title = 'For supporters'; sub = $v.supporters.sub; icon = $(if ($v.supporters.on) { 'support' } else { 'lock' }); more = $true; run = @('page', @('supporters')) }
@@ -759,13 +761,14 @@ function Get-Page($where) {
       @{ title = 'Computers'; rows = $rows }
     }
     'supporters' {
-      $rows = @(foreach ($o in @($v.supporters.items | Where-Object { $_ })) {
+      $rows = @()
+      if (-not $v.supporters.on) {
+        $rows += @{ title = $(if ($v.supporters.left) { "One step left: the app file$([char]0x2026)" } else { "I have a key$([char]0x2026)" }); sub = $(if ($v.supporters.left) { 'Your key is in' } else { 'Put it in here, and everything opens' }); icon = 'key'; run = @('behind', 'unlock key') }
+        $rows += @{ title = 'How to pay'; sub = 'Bank details to copy, and where to send the receipt'; icon = 'pay'; run = @('behind', 'unlock pay') }
+      }
+      $rows += @(foreach ($o in @($v.supporters.items | Where-Object { $_ })) {
           @{ title = $o.title; sub = $o.does; icon = $(if ($o.locked) { 'lock' } else { 'check' }); run = $(if ($o.locked) { @('behind', "unlock $($o.id)") } elseif ($o.id -eq 'pc') { @('page', @('pcs')) } else { @('terminal', 'remote') }) }
         })
-      if (-not $v.supporters.on) {
-        $rows += @{ title = "I have a key$([char]0x2026)"; icon = 'key'; run = @('behind', 'unlock key') }
-        $rows += @{ title = 'How to support'; icon = 'support'; run = @('visit', $v.links.support) }
-      }
       @{ title = 'For supporters'; rows = $rows }
     }
     'offer' {
@@ -1071,7 +1074,7 @@ function New-Main($tallest, $tight, $cap) {
     $soft = Paint 52 199 120 0.16
     $ready = Box (Row @('*', 'auto') @((Text "$([char]0x2B06)  LimitRelay $($v.update) is ready" 12 $green 'SemiBold'), (Text 'Update now' 11.5 $script:C.ink 'SemiBold'))) $soft 10
     $ready.Padding = Thick 12 7 12 7; $ready.Margin = Thick 8 0 8 6
-    [void]$page.Children.Add((Target $ready @('terminal', 'update') 'u' $script:C.edge))
+    [void]$page.Children.Add((Target $ready @('terminal', 'update --close') 'u' $script:C.edge))
   } elseif ($v -and $v.version) {
     # always in sight: read the limits again, and ask for a new version
     $dots = [string][char]0x2026
@@ -1142,7 +1145,7 @@ function New-Main($tallest, $tight, $cap) {
   if ($v.move) { $more += @{ icon = 'move'; title = "Move work to another AI$([char]0x2026)"; run = @('behind', 'move') } }
   if ($v.resume) { $more += @{ icon = 'clock'; title = $v.resume.title; sub = $v.resume.sub; run = @('behind', "continue $($v.resume.tool)") } }
   if ($v) { $more += @{ icon = 'chart'; title = 'History and usage'; run = @('page', @('history')) } }
-  if ($v.supporters -and -not $v.supporters.on) { $more += @{ icon = 'lock'; title = 'For supporters'; sub = $v.supporters.sub; run = @('page', @('supporters')) } }
+  if ($v.supporters -and -not $v.supporters.on) { $more += @{ icon = $(if ($v.supporters.left) { 'key' } else { 'lock' }); title = $v.supporters.title; sub = $v.supporters.sub; run = $(if ($v.supporters.left) { @('behind', 'unlock key') } else { @('page', @('supporters')) }) } }
   foreach ($m in $more) {
     $words = Stack
     $words.VerticalAlignment = 'Center'
@@ -1231,6 +1234,11 @@ function New-Content {
   $scroll.VerticalScrollBarVisibility = 'Auto'; $scroll.Focusable = $false
   $scroll.MaxHeight = $tallest - 2
   $scroll.Content = $body
+  # new figures are drawn every few seconds: it stays where it was
+  $scroll.Tag = $script:pages.Count
+  $scroll.Add_ScrollChanged({ param($s, $e) if ($e.OriginalSource -eq $s -and $e.VerticalChange -ne 0) { $script:places[$s.Tag] = $s.VerticalOffset } })
+  if ($script:places[$scroll.Tag]) { $scroll.ScrollToVerticalOffset($script:places[$scroll.Tag]) }
+  $script:paper = $scroll
 
   # solid, not see-through: what is behind must not decide whether its words can be read
   $card = Box $scroll $script:C.back 14
@@ -1429,7 +1437,7 @@ function Invoke-Card($what) {
   if ($what -eq 'notes') { Start-Process "https://github.com/wasiaxis/limitrelay/releases/tag/v$($script:v.update)"; return }
   Wait-Node 'update --later'
   Close-UpdateCard
-  if ($what -eq 'now') { Invoke-Choice @('terminal', 'update') }
+  if ($what -eq 'now') { Invoke-Choice @('terminal', 'update --close') }
 }
 
 function Show-UpdateCard {
@@ -1454,10 +1462,11 @@ function Show-UpdateCard {
 function Set-Menu {
   $script:menu = New-Object Windows.Controls.ContextMenu
   $rows = @()
-  if ($script:v -and $script:v.update) { $rows += , @("Update to $($script:v.update)", @('terminal', 'update')) }
+  if ($script:v -and $script:v.update) { $rows += , @("Update to $($script:v.update)", @('terminal', 'update --close')) }
   else { $rows += , @('Check for updates', @('check', '--notify')) }
   $rows += , @('Refresh', @('refresh'))
   if ($script:v) { $rows += , @($(if ($script:v.atLogin) { 'Stop starting at login' } else { 'Start at login' }), @('login')) }
+  if ($script:v -and $script:v.supporters -and -not $script:v.supporters.on) { $rows += , @($(if ($script:v.supporters.left) { "One step left: the app file$([char]0x2026)" } else { "I have a supporter key$([char]0x2026)" }), @('behind', 'unlock key')) }
   $rows += , @('Quit', @('quit'))
   foreach ($r in $rows) {
     $item = New-Object Windows.Controls.MenuItem
@@ -1607,7 +1616,13 @@ function Set-Place {
   $script:panel.Top = if ($area.Top -gt 0) { $area.Top - $gap } else { [Math]::Max($area.Top - $gap, $area.Bottom - $high + $gap) }
 }
 
+# new figures wait while the wheel is turning
+function Show-Fresh {
+  if (([DateTime]::Now - $script:wheeled).TotalMilliseconds -lt 1200) { $script:late = $true } else { Show-Content }
+}
+
 function Show-Content {
+  $script:late = $false
   # the row under the pointer stays lit
   $at = $script:current
   $content = New-Content
@@ -1622,6 +1637,7 @@ function Show-Content {
 # -Peek is for a resting pointer: the same drop-down, but what one is typing in keeps the keyboard
 function Open-Panel([switch]$Peek) {
   $script:pages = @()
+  $script:places = @{}
   $script:peek = [bool]$Peek
   $script:awaySince = $null
   $script:scrolled = 0
@@ -1726,7 +1742,7 @@ function Receive-Who {
   if (-not $words -or $words -eq $script:whoText) { return }
   try { $script:who = $words | ConvertFrom-Json } catch { return }
   $script:whoText = $words
-  if ($script:panel.IsVisible) { Show-Content }
+  if ($script:panel.IsVisible) { Show-Fresh }
 }
 
 function Receive-View {
@@ -1746,7 +1762,7 @@ function Receive-View {
   try { $script:v = $words | ConvertFrom-Json } catch { return }
   $script:shown = $words
   Show-Pill
-  if ($script:panel.IsVisible) { Show-Content }
+  if ($script:panel.IsVisible) { Show-Fresh }
   Show-UpdateCard
 }
 
@@ -1783,6 +1799,16 @@ if ($Once) {
   # -Half terminal, -Layout wide, -Tall 600: as on a screen that high
   if ($Half) { $script:tab = $Half }
   if ($Layout) { $script:v.look.layout = $Layout }
+  # -Roll: moved down, then drawn again as for new figures; says where it is then
+  if ($Roll) {
+    foreach ($again in 0, 1) {
+      $c = New-Content
+      $c.Measure((New-Object Windows.Size 900, 2000)); $c.Arrange((New-Object Windows.Rect 0, 0, $c.DesiredSize.Width, $c.DesiredSize.Height)); $c.UpdateLayout()
+      if (-not $again) { $script:paper.ScrollToVerticalOffset(60); $c.UpdateLayout() }
+    }
+    Write-Output "rolled=$([int]$script:paper.VerticalOffset)"
+    exit 0
+  }
   $content = New-Content
   $drawn = "$([int](Get-Wide $script:cards))x$([int](Get-Height $script:cards))"
   $pill = New-Pill
@@ -1819,6 +1845,7 @@ $script:away = New-Object Windows.Threading.DispatcherTimer
 $script:away.Interval = [TimeSpan]::FromMilliseconds(100)
 $script:away.Add_Tick({ Test-Away })
 $script:panel.Add_Deactivated({ if (-not ($script:menu -and $script:menu.IsOpen)) { Hide-Panel } })
+$script:panel.Add_PreviewMouseWheel({ $script:wheeled = [DateTime]::Now })
 $script:panel.Add_PreviewKeyDown({ param($s, $e) Invoke-Key $e })
 $script:pill = New-Window
 $script:pill.ShowActivated = $false
@@ -1862,6 +1889,7 @@ $watch.Interval = [TimeSpan]::FromSeconds(1)
 $watch.Add_Tick({
   $script:ticks++
   if ($script:panel.IsVisible) { Update-Clock }
+  if ($script:late -and $script:panel.IsVisible) { Show-Fresh }
   if ($script:panel.IsVisible -and $script:counting -and $script:v.focus) { $script:counting.Text = Say-Left $script:v.focus }
   Receive-Who
   # the Start menu asked for the panel to be seen

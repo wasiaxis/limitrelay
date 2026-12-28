@@ -105,7 +105,7 @@ def show(data):
     for p in data.get('problems', []):
         add(menu, f"⚠  {p['name']}: {p['text']}", lambda _, u=p['url']: webbrowser.open(u))
     if data.get('update'):
-        add(menu, f"⬆  Update to {data['update']}", lambda *_: terminal('update'))
+        add(menu, f"⬆  Update to {data['update']}", lambda *_: terminal('update', '--close'))
     for i in data['items']:
         add(menu, f"{DOTS[i['level']]} {i['name']}   {i['bar']}  {i['left']}%")
         add(menu, f"      {i['detail']}")
@@ -158,8 +158,10 @@ def show(data):
     if extra and not extra.get('on'):
         at = Gtk.MenuItem(label='🔒  For supporters')
         rows = Gtk.Menu()
+        add(rows, 'One step left: the app file…' if extra.get('left') else 'I have a key…', lambda *_: subprocess.Popen([NODE, CLI, 'widget', 'unlock', 'key']) if shutil.which('zenity') else terminal('supporter'))
         for o in extra['items']:
             add(rows, o['title'], lambda *_, o=o: subprocess.Popen([NODE, CLI, 'widget', 'unlock', o['id']]) if shutil.which('zenity') else terminal('supporter'))
+        add(rows, 'How to pay', lambda *_: subprocess.Popen([NODE, CLI, 'widget', 'unlock', 'pay']) if shutil.which('zenity') else terminal('supporter', 'pay'))
         at.set_submenu(rows)
         menu.append(at)
     if data.get('pcs') is not None:
