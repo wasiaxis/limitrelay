@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { KEYS } from '../src/help.js';
 import { words } from '../src/inside.js';
 
 const bin = fileURLToPath(new URL('../bin/limitrelay.js', import.meta.url));
@@ -42,7 +43,7 @@ function place(scripts) {
   const python = spawnSync('python3', ['-c', 'import sys; print(sys.executable)'], { encoding: 'utf8' }).stdout.trim();
   for (const [name, text] of Object.entries({ python3: `#!/bin/sh\nexec "${python}" "$@"\n`, ...scripts })) { writeFileSync(path.join(dir, 'bin', name), text); chmodSync(path.join(dir, 'bin', name), 0o755); }
   const env = { PATH: `${path.join(dir, 'bin')}:/usr/bin:/bin`, HOME: dir, LIMITRELAY_HOME: path.join(dir, 'state'), TERM: 'xterm', LIMITRELAY_NO_NOTIFY: '1', LIMITRELAY_NO_UPDATE_CHECK: '1' };
-  return { dir, run: (steps, args) => { const r = spawnSync(python, [drive, JSON.stringify(steps), process.execPath, ...args], { env, cwd: dir, encoding: 'utf8', timeout: 45000 }); assert.equal(r.status, 0, r.stdout.slice(-1500) + r.stderr); return r.stdout; } };
+  return { dir, env, run: (steps, args) => { const r = spawnSync(python, [drive, JSON.stringify(steps), process.execPath, ...args], { env, cwd: dir, encoding: 'utf8', timeout: 45000 }); assert.equal(r.status, 0, r.stdout.slice(-1500) + r.stderr); return r.stdout; } };
 }
 // an AI that writes down what it is sent
 const ai = (box, log) => `#!${process.execPath}
@@ -89,4 +90,42 @@ writeFileSync(${JSON.stringify(path.join(at.dir, 'answers'))}, readFileSync(base
   if (phone.exitCode === null) await new Promise((r) => phone.on('close', r));
   assert.deepEqual(readFileSync(path.join(at.dir, 'sent'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)[0]), ['from the phone', 'half a sentence', 'quit']);
   assert.match(readFileSync(path.join(at.dir, 'answers'), 'utf8'), /^\d+ \d+ say\|ok\|/);
+});
+
+test('Ctrl+V puts every copied picture into the chat, and is left alone when none was copied', { skip: process.platform === 'win32', timeout: 90000 }, (t) => {
+  const mac = process.platform === 'darwin';
+  const seen = `#!${process.execPath}\nprocess.stdin.setRawMode(true); process.stdout.write('\\x1b[?2004hREADY');\nlet all = ''; process.stdin.on('data', (d) => { all += d; const n = all.split('201~').length - 1; if (String(d).includes('\\x16')) process.stdout.write('PLAIN-KEY'); if (n && String(d).includes('201~')) process.stdout.write('PICTURES-' + n + JSON.stringify(all)); if (String(d) === 'q') process.exit(0); });\n`;
+  const at = place({ opencode: seen, ...(mac ? {} : { xclip: '#!/bin/sh\n[ "$4" = text/uri-list ] && [ -f "$HOME/copied" ] && cat "$HOME/copied"\nexit 0\n' }) });
+  const files = ['one.png', 'a b.png'].map((n) => path.join(at.dir, n));
+  for (const f of files) writeFileSync(f, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
+  const board = `limitrelay-test-${process.pid}`;
+  const copy = (list) => {
+    if (!mac) return writeFileSync(path.join(at.dir, 'copied'), list.map((f) => new URL(`file://${encodeURI(f)}`).href).join('\r\n'));
+    const r = spawnSync('/usr/bin/osascript', ['-l', 'JavaScript', '-e', `ObjC.import('AppKit'); function run([name, ...files]) { const b = $.NSPasteboard.pasteboardWithName($(name)); b.clearContents; if (files.length) b.writeObjects($(files.map((f) => $.NSURL.fileURLWithPath($(f))))); }`, board, ...list], { encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+  };
+  at.env.LIMITRELAY_CLIPBOARD = board;
+  t.after(() => mac && copy([]));
+  copy(files);
+  const out = at.run([['READY', '\x16'], ['PICTURES-2', 'q']], [bin, 'opencode']);
+  assert.equal(out.match(/pictures\/[0-9a-f]{18}\.png/g)?.length >= 2, true, out.slice(-600));
+  copy([]);
+  at.run([['READY', '\x16'], ['PLAIN-KEY', 'q']], [bin, 'opencode']);
+});
+
+test('F2 speaks, F4 adds pictures and Ctrl+] h lists the keys; the AI gets none of them', { skip: process.platform === 'win32', timeout: 60000 }, () => {
+  const at = place({ opencode: ai('READY', 'sent') });
+  const r = spawnSync('python3', ['-B', '-c', `import sys
+sys.path.insert(0, sys.argv[1])
+import bridge
+print(sorted({v[0] for v in bridge.DIRECT.values()}), bridge.DIRECT[b"\\x1bOQ"][0], bridge.DIRECT[b"\\x1bOS"][0])`, src], { encoding: 'utf8' });
+  assert.equal(r.stdout.trim(), "['picture', 'speak'] speak picture", r.stderr);
+  const out = at.run([['READY', '\x1d'], ['', 'h'], ['move to the next AI with room', '\r'], ['\x1b[?1049l', 'quit\r']], [bin, 'opencode']);
+  assert.match(out, /F2 .*speak/);
+  assert.deepEqual(readFileSync(path.join(at.dir, 'sent'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)[0]), ['quit']);
+});
+
+test('the shortcuts page and the list in the terminal name the same keys', () => {
+  const page = readFileSync(new URL('../docs/shortcuts.md', import.meta.url), 'utf8');
+  for (const [, list] of KEYS) for (const [key] of list) for (const k of key.split('  ').flatMap((x) => (/^. . .$/.test(x) ? x.split(' ') : x.split('-')))) assert.ok(page.includes(k), k);
 });

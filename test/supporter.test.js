@@ -43,3 +43,10 @@ test('the supporters’ part is taken only from us, for this version, and never 
   assert.match(lmr('remote', 'screen', 'on').stderr, /support/);
   assert.equal(lmr('remote', 'status').status, 0); // the simple phone page is there for everyone
 });
+
+test('other computers in the widget are only there for supporters', async () => {
+  const { view } = await import('../src/widget.js');
+  const key = process.env.LIMITRELAY_KEY;
+  delete process.env.LIMITRELAY_KEY;
+  try { if (!features.supporter()) assert.equal(view([]).pcs, null); } finally { if (key) process.env.LIMITRELAY_KEY = key; }
+});

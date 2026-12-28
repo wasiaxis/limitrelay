@@ -236,6 +236,11 @@ const BESIDE = [['icon', 'Icon', 'menubar.rectangle'], ['text', 'Text', 'textfor
 const offered = (o) => (o === 'always' ? 'Always' : o === 'never' ? 'Never' : `At ${o}% used`);
 const offerPage = { title: 'Offer to switch', rows: (v) => [50, 70, 80, 90, 'always', 'never']
   .map((o) => ({ title: offered(o), on: v.offer === o, run: ['offer', String(o)] })) };
+// other computers, used from this one: for supporters
+const pcsPage = { title: 'Computers', rows: (v) => (v.pcs || []).map((c) => ({ title: c.name, sub: 'Use it from here', icon: 'desktopcomputer', run: ['behind', `pc ${c.id}`] })).concat([
+  { title: (v.pcs || []).length ? 'All computers, or add one…' : 'Add a computer…', sub: 'Its screen in a window, with your mouse and keyboard', icon: 'plus.circle', run: ['behind', 'pc'] },
+  { title: 'Let another PC use this one…', sub: 'Shows a line of words to type there', icon: 'rectangle.connected.to.line.below', run: ['terminal', ' pc share'] },
+]) };
 let CHECKING = false; // while GitHub is being asked
 let READING = false; // while the limits are being read
 const settingsPage = { title: 'Settings', rows: (v) => [
@@ -244,6 +249,7 @@ const settingsPage = { title: 'Settings', rows: (v) => [
   { title: 'Refresh now', icon: 'arrow.clockwise', run: ['refresh'] },
   { title: v.version.title, sub: CHECKING ? 'Asking GitHub…' : v.version.sub, icon: 'arrow.down.circle', run: v.version.ready ? ['terminal', ' update'] : ['check'] },
   { title: 'Control from your phone', sub: 'See and answer your open chats, anywhere', icon: 'iphone', run: ['terminal', ' remote'] },
+  v.pcs ? { title: 'Computers', sub: 'Use your other PCs from here', icon: 'desktopcomputer', more: true, run: ['page', pcsPage] } : { title: 'Use your other PCs from here', sub: '♥ For supporters', icon: 'desktopcomputer', run: ['visit', v.links.support] },
   { title: 'Restart the widget', sub: 'If something looks wrong or stuck', icon: 'arrow.triangle.2.circlepath', run: ['behind', 'restart'] },
   { title: 'Quit LimitRelay', icon: 'xmark.circle', run: ['quit'] },
 ] };
@@ -801,13 +807,14 @@ function build(v, tallest, page, wideAs, tight = 0) {
     if (v.best) rows.push({ title: `Start work in ${v.best}`, icon: 'play.fill', run: ['terminal', ' go'], key: 's' });
     rows.push({ title: 'Open LimitRelay', icon: 'macwindow', run: ['terminal', ''], key: 'o' });
     if ((v.accounts || []).length || (v.desktop || []).length) rows.push({ title: 'Accounts', icon: 'person.2', run: ['page', everyAccountPage], key: 'm', more: true });
+    if (v.pcs) rows.push({ title: 'Computers', icon: 'desktopcomputer', run: ['page', pcsPage], more: true });
     rows.push({ title: 'Customize', icon: 'paintpalette', run: ['page', customizePage], key: ',', more: true });
     rows.push({ title: 'Settings', icon: 'gearshape', run: ['page', settingsPage], more: true });
   }
 
   // the main actions are one row of buttons; anything that needs saying stays a line of its own above it
   if (iconRow) {
-    const short = { 'Open LimitRelay': 'Open', Accounts: 'Accounts', Customize: 'Style', Settings: 'Settings' };
+    const short = { 'Open LimitRelay': 'Open', Accounts: 'Accounts', Computers: 'PCs', Customize: 'Style', Settings: 'Settings' };
     const few = rows.filter((r) => short[r.title] || r.key === 's' || r.key === 'u');
     const wide = (width - 16) / few.length;
     few.forEach((r, n) => {
@@ -1087,7 +1094,7 @@ function run(argv) {
     }
     themed(null, v.look.theme);
     const main = build(v, 2000);
-    const behindIt = { history: historyPage, calendar: calendarPage, focus: focusPage, tasks: tasksPage, remind: remindPage, switch: switchPage, settings: settingsPage, account: v.accounts[0] && accountPage(v.accounts[0].tool, v.accounts[0].names[0]), terminal: terminalPage, desktop: desktopPage }[argv[3]];
+    const behindIt = { history: historyPage, calendar: calendarPage, focus: focusPage, tasks: tasksPage, remind: remindPage, switch: switchPage, settings: settingsPage, pcs: pcsPage, account: v.accounts[0] && accountPage(v.accounts[0].tool, v.accounts[0].names[0]), terminal: terminalPage, desktop: desktopPage }[argv[3]];
     const built = behindIt ? build(v, 1100, behindIt, main.width) : main;
     const content = $.NSBox.alloc.initWithFrame($.NSMakeRect(0, 0, built.width, built.height));
     content.boxType = 4;

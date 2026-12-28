@@ -31,6 +31,7 @@ These work anywhere the full word does, also with more after them: `lmr sw codex
 | `lmr rc` | `lmr remote` |
 | `lmr rf` | `lmr refresh` |
 | `lmr sp` | `lmr speak` |
+| `lmr k` | `lmr keys` |
 | `lmr pic` | `lmr picture` |
 | `lmr gd` | `lmr guide` |
 | `lmr su` | `lmr setup` |
@@ -94,7 +95,9 @@ LimitRelay takes the line before the AI sees it: it costs no tokens, and works w
 | `lmr speak` | `lmr sp` | Speak instead of typing, in any language. In a chat the words go into the message box |
 | `lmr picture [file...]` | `lmr pic` | Add a copied picture, a screenshot or a file to the chat |
 
-In a chat, use **Ctrl+]** then `v` or `p`, or `/lmr speak` and `/lmr picture`. In the Claude panel, press **speak** or **picture** on the right. Nothing is sent until you press Enter. Speaking needs `lmr voice on` once; it offers this the first time. If it writes the wrong language, set yours: `lmr voice ur`.
+**Paste pictures with Ctrl+V** (on Windows, Alt+V works too) in any AI opened through LimitRelay: a picture you copied, or up to 20 files chosen in the Finder, Explorer or your file manager. On a Mac use Ctrl+V, not Cmd+V: the Terminal passes on only text with that one.
+
+In a chat, press **F2** to speak and **F4** for pictures (on a Mac hold `fn`), or use `/lmr speak` and `/lmr picture`. `lmr keys` shows every key ([shortcuts](shortcuts.md)). In Claude, you can also click 🎤 or 📷 right after your limits under the prompt (in a narrow window they are buttons in the panel). Nothing is sent until you press Enter. Speaking needs `lmr voice on` once; it offers this the first time. If it writes the wrong language, set yours: `lmr voice ur`.
 
 ### Panel keys
 
@@ -107,7 +110,8 @@ Press **Ctrl+]**, then:
 | `a` `b` `c` | Switch to the listed account (Antigravity and Cursor: sign in with another) |
 | `f` | Refresh: ask every account now, also those no chat is using |
 | `v` | Speak: press it again when you are done, and the words are in the chat box |
-| `p` | Add a picture: the one you copied, a screenshot, or a file |
+| `p` | Add pictures: the ones you copied, a screenshot, or files |
+| `h` | Every key on one screen |
 | `l` | Any LimitRelay command, as with `/lmr` |
 | `n` | Add another account, in a window of its own |
 | `?` | Open the repository, to star or get help (your CLI keeps running) |
@@ -164,6 +168,10 @@ See your open AI chats on your phone, answer their questions, write to them, and
 | `lmr remote forget 1` · `lmr remote forget all` | Take a phone out |
 | `lmr voice` · `lmr voice on` · `lmr voice off` · `lmr voice ur` · `lmr voice auto` | Speech to text, written down by this computer: is it on, set it up (one download), remove it, or say which language you speak |
 | `lmr remote screen on\|off` · `lmr remote screen on 4` | ♥ Use the whole computer from your main phone: screen, mouse and keyboard. Off to begin with. With a number, allow or stop another phone |
+| `lmr pc` | ♥ Your other computers in a window on this one: pick one and use it with your mouse and keyboard. Also in the widget, under **Computers** |
+| `lmr pc office` · `lmr pc 1` | ♥ Straight to that one, by its name or number. In a chat: `/lmr pc office` |
+| `lmr pc share` | ♥ On the other computer: let this one use it. It shows a line of words to type here |
+| `lmr pc add <line>` · `lmr pc list` · `lmr pc remove 1` | ♥ Add a computer, list them, or take one out |
 | `lmr remote add <link>` · `lmr remote computers` · `lmr remote drop 1` | ♥ Put another computer in this one's app, list them, or take one out |
 | `lmr remote on --port=47616` | Use another port on this computer |
 | `lmr remote on --host=pc.example.com` | You bring your own private way in, over HTTPS, instead of Tailscale |

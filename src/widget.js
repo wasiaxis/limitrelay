@@ -20,6 +20,8 @@ import { problems } from './status.js';
 import { config, current, home, now, readJson, start as runTool, stateDir, SUPPORT, which, writeJson, credit, BRAND, openUrl } from './core.js';
 import { halted, meter, name, until, when, worked } from './render.js';
 import { installed, preferred, TOOLS } from './run.js';
+import { supporter } from './features.js';
+import { where } from './plus.js';
 import { available, nudge, standing, VERSION } from './updates.js';
 
 // Homebrew keeps each version in a folder of its own and deletes the old one: go through the folder that stays
@@ -27,6 +29,9 @@ const stable = (file) => file.replace(/\/Cellar\/limitrelay\/[^/]+\//, '/opt/lim
 const cli = stable(fileURLToPath(new URL('../bin/limitrelay.js', import.meta.url)));
 const script = (file) => stable(fileURLToPath(new URL(`./${file}`, import.meta.url)));
 const TAGS = { five_hour: '5-hour', seven_day: 'weekly', month: 'monthly' };
+
+/** The computers that can be used from here, for supporters; null for everyone else. */
+const pcs = () => (supporter() && where() ? (readJson(path.join(stateDir(), 'remote.json'), {}).computers ?? []).map(({ id, name: n }) => ({ id, name: n })) : null);
 
 /** The tools that can hold several logins, and which one each new window uses. */
 const accounts = () => Object.keys(logins.TOOLS).filter((t) => which(TOOLS[t].exe))
@@ -192,7 +197,7 @@ export function view(rows) {
   return { warn, crit, turn: turn(rows), focus: focus.status(), reminders: (remind.due(), remind.choices(rows).map((c) => ({ key: c.key, on: c.on, title: c.name, sub: `${c.used}% used · back ${when(c.resets, c.resets - now() > 86400)}` }))), tasks: tasks.load().slice(0, 12).map(({ id, text, done }) => ({ id, text, done: Boolean(done) })), switches: switches(rows), switcher: swap.groups(rows, mine.figures), move: offerMove(rows), offer: config().offer, resume: dialogs.available() ? paused(rows) : null, usage: usage.summary(undefined, undefined, (a) => logins.label('claude', a)), choices: CHOICES, accents: ACCENTS, look: { ...mine, rgb: rgbOf(mine.accent) }, cards: all.map(({ id, name: text }) => ({ id, name: text.replace('  ✓', ''), shown: !mine.hidden.includes(id) })), credit: credit(), accounts: accounts().map((a) => ({ ...a, usage: a.names.map((n) => usageOf(rows, a.tool, n, mine.figures)) })),
     profiles: profiles.installed().map((p) => ({ ...p, usage: p.names.map((n) => usageOf(rows, p.tool, n, mine.figures)) })),
     // Claude's window has a sign-in of its own that cannot be read: its account of the same name stands for it
-    desktop: desktop.installed().map((a) => ({ ...a, profiles: a.profiles.map((p) => ({ ...p, usage: { ...usageOf(rows, a.id, p.name, mine.figures), ...(a.id === 'claude' ? { from: 'As read from the terminal account of this name' } : {}) } })) })), missing: desktop.missing(), read: when(now()), problems: problems(rows), update: available(), nudge: nudge(), current: VERSION, version: standing(), atLogin: isLogin(), best: TOOLS[pick(rows, installed(), preferred())]?.name ?? null, owner: BRAND.owner, links: { support: SUPPORT.sponsor, star: SUPPORT.repo, feedback: SUPPORT.feedback, site: SUPPORT.site, whatsapp: SUPPORT.whatsapp }, summary, left: barred?.left ?? null, level: barred?.level ?? 'ok', title: barred ? `${barred.name} ${barred.left}% ${mine.figures}` : 'no reading yet', bar: barred ? { provider: barred.provider, name: barred.name.replace('  ✓', ''), limits: barred.windows.map(({ short, left, level }) => ({ short, left, level })) } : null, items };
+    desktop: desktop.installed().map((a) => ({ ...a, profiles: a.profiles.map((p) => ({ ...p, usage: { ...usageOf(rows, a.id, p.name, mine.figures), ...(a.id === 'claude' ? { from: 'As read from the terminal account of this name' } : {}) } })) })), missing: desktop.missing(), read: when(now()), pcs: pcs(), problems: problems(rows), update: available(), nudge: nudge(), current: VERSION, version: standing(), atLogin: isLogin(), best: TOOLS[pick(rows, installed(), preferred())]?.name ?? null, owner: BRAND.owner, links: { support: SUPPORT.sponsor, star: SUPPORT.repo, feedback: SUPPORT.feedback, site: SUPPORT.site, whatsapp: SUPPORT.whatsapp }, summary, left: barred?.left ?? null, level: barred?.level ?? 'ok', title: barred ? `${barred.name} ${barred.left}% ${mine.figures}` : 'no reading yet', bar: barred ? { provider: barred.provider, name: barred.name.replace('  ✓', ''), limits: barred.windows.map(({ short, left, level }) => ({ short, left, level })) } : null, items };
 }
 
 /** For SwiftBar, xbar and Argos, for those who already use one. */

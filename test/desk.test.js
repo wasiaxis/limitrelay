@@ -47,8 +47,8 @@ test('the panel shows speak and picture on the right of its head, and what is go
   const rows = [{ provider: 'codex', label: 'a-long-account-name', account: 'x', active: true, t: Date.now() / 1000, windows: { five_hour: { pct: 10, resets: null } } }];
   const plain = (l) => l.replace(/\x1b\[[0-9;]*m|\x1b\]8;;[^\x07]*\x07/g, '');
   const keys = (now) => [{ key: 'v', label: 'speak', now }, { key: 'p', label: 'picture' }];
-  assert.match(plain(box(rows, 'codex', 120, keys(null), 8)[0]), /v speak · p picture +(used · time to reset +)?─╮$/); // Windows names its columns there
-  assert.match(plain(box(rows, 'codex', 120, keys({ what: 'Listening', live: true }), 8)[0]), /● Listening · Ctrl\+\] v when done/);
+  assert.match(plain(box(rows, 'codex', 120, keys(null), 8)[0]), /(🎤 F2  📷 F4|F2 speak · F4 picture)(?:.*all keys)? +(used · time to reset +)?─╮$/); // Windows names its columns there
+  assert.match(plain(box(rows, 'codex', 120, keys({ what: 'Listening', live: true }), 8)[0]), /● Listening · F2 when done/);
   assert.match(plain(bar(rows, 'codex', 120, keys(null))[1]), /v +speak/);
   for (const cols of [40, 60, 76, 90, 120, 200]) for (const now of [null, { what: 'Listening', live: true }, { what: 'The microphone is not allowed: a long story', live: false }]) {
     for (const l of box(rows, 'codex', cols, keys(now), 8)) assert.equal(plain(l).length, cols - 1, `${cols} ${plain(l)}`);

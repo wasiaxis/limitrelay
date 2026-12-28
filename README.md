@@ -131,7 +131,7 @@ sudo dnf install ./limitrelay-*.noarch.rpm
 | bun | `bun add -g ARCHIVE` |
 | npm | `git clone https://github.com/wasiaxis/limitrelay.git && cd limitrelay && npm install -g .` |
 
-`ARCHIVE` is `https://github.com/wasiaxis/limitrelay/archive/refs/tags/v0.17.0.tar.gz`. With npm, keep the cloned folder: the command runs from it.
+`ARCHIVE` is `https://github.com/wasiaxis/limitrelay/archive/refs/tags/v0.17.1.tar.gz`. With npm, keep the cloned folder: the command runs from it.
 
 ### Then, on every system
 
@@ -214,6 +214,7 @@ Any other CLI gets the panel too: `lmr run <cli>`.
 | [Getting started](docs/getting-started.md) | Install, set up, first switch |
 | [Features](docs/features.md) | Everything it does, and what to try first |
 | [Commands](docs/commands.md) | Every command and key |
+| [Shortcuts](docs/shortcuts.md) | The keys that work in every AI, on one page |
 | [Accounts and relay](docs/accounts-and-relay.md) | Second logins, handoffs, automatic switching |
 | [Remote control](docs/remote.md) | Your open chats on your phone, from anywhere |
 | [Configuration](docs/configuration.md) | Themes, thresholds, files and environment variables |

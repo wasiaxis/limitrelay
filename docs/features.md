@@ -71,6 +71,7 @@ All figures in these pictures are samples.
 **♥ For [supporters](../SPONSORS.md#for-supporters)**
 - The full phone app: whole conversations, pictures, speech, recent chats, any folder, and a web link without Tailscale
 - The whole computer on your phone: screen, mouse and keyboard
+- Your other PCs from this one: `lmr pc`, or **Computers** in the widget. Mac, Windows and Linux in any mix, with one clipboard
 - Several computers in one app, and notifications when an AI needs you
 
 ## Accounts

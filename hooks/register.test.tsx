@@ -163,3 +163,37 @@ test('speak and picture are on the right; what was said goes into the message bo
   expect(ran.some(a => a.join(' ') === 'refresh --now')).toBe(true)
   await ui.unmount()
 })
+
+test('in the full screen speak and picture are icons beside the prompt, not buttons in the panel', async ($, on) => {
+  const list = JSON.stringify([{ provider: 'claude', label: '', active: true, t: 1, note: '', windows: { five_hour: { pct: 6, resets: null }, seven_day: { pct: 6, resets: null } } }])
+  const ran: string[] = []
+  let line = ''
+  on('ui.render', { component: 'StatusLine' }, (_, e, next) => { line = e.props.text ?? ''; return next(e) })
+  on('command.register', () => ({ value: { command: 'limits' } }))
+  on('session.usage', () => ({ value: { startedAt: 0, context: {}, rateLimits: [] } }))
+  on('process.run', (_, e) => { ran.push(e.argv.slice(2).join(' ')); return { value: { exitCode: 0, stdout: e.argv.includes('panel-info') ? JSON.stringify({ ...JSON.parse(INFO), cols: 176, keys: true }) : list, stderr: '' } } })
+  on('session.id', () => ({ value: 'chat-one' }))
+  on('env.get', () => ({ value: '/home/me' }))
+  on('fs.list', () => ({ value: [] }))
+  on('clock.every', () => ({ value: {} }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await new Promise(r => setTimeout(r, 50))
+  const viewport = { columns: 176, rows: 42, isFullscreen: true }
+  const panel = await $.ui.mount({ plugin: 'limitrelay', component: 'AbovePrompt', surface: 'terminal', viewport, props: { hasSurvey: false } } as any)
+  expect(await panel.find({ type: 'Button', key: 'picture' })).toBeUndefined()
+  expect(await panel.find({ type: 'Text', text: /not started $/ })).toBeDefined()
+  await panel.unmount()
+  const status = await $.ui.mount({ plugin: 'limitrelay', component: 'StatusLine', surface: 'terminal', viewport, props: { text: '\x1b[1mClaude 6%\x1b[0m', isManaged: false, isWorking: false, maxRows: 5, columns: 160 } } as any)
+  expect(line.length - line.trimStart().length).toBe(149) // moved over to the buttons
+  await status.unmount()
+  const ui = await $.ui.mount({ plugin: 'limitrelay', component: 'BesidePrompt', surface: 'terminal', viewport, props: { maxColumns: 40, floatRows: 10, floatColumns: 100, isWorking: false } } as any)
+  expect(JSON.stringify(await ui.drawn({ in: 'tools' }))).toMatch(/🎤.*📷/)
+  expect(JSON.stringify(await ui.drawn({ in: 'tools' }))).toMatch(/F2 +F4/)
+  await ui.pointer({ type: 'move', x: 7, y: 0 } as any)
+  expect(JSON.stringify(await ui.drawn({ in: 'tools' }))).toMatch(/F4 picture/)
+  await ui.pointer({ type: 'down', x: 7, y: 0, button: 'left' } as any)
+  await new Promise(r => setTimeout(r, 50))
+  expect(ran).toContain('picture --toggle --for=chat-one')
+  await ui.unmount()
+})

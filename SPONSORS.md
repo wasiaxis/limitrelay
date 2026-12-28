@@ -35,6 +35,7 @@ As a thank-you, supporters get the full phone app, which is not part of this rep
 - Whole conversations, pictures, speech to text, recent chats, and new chats in any folder
 - A web link to your phone, without Tailscale
 - The whole computer on your phone: screen, mouse and keyboard
+- Your other PCs from this one, in a window: click them in the widget, or type `lmr pc`
 - Several computers in one app
 - Notifications when an AI needs you
 

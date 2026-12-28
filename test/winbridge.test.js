@@ -69,3 +69,27 @@ process.stdin.on('data', (d) => { process.stdout.write('SAW' + JSON.stringify(St
     assert.equal(await closed, 3, err);
   } finally { child.kill(); }
 });
+
+test('paste asks for the copied pictures and puts them in', { skip: !powershellExe(), timeout: 60000 }, async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'lr-')), request = path.join(dir, 'request.json');
+  const file = (name, text) => { writeFileSync(path.join(dir, name), text); return path.join(dir, name); };
+  const cli = file('cli.js', `process.stdin.setRawMode(true); console.log('READY'); process.stdin.on('data', (d) => { console.log('SAW' + JSON.stringify(String(d))); if (String(d).includes('q')) process.exit(0); });`);
+  const bar = file('bar.js', `console.log('L\\tONE\\nL\\tTWO');`);
+  const us = file('us.js', `const fs = require('fs'), r = ${JSON.stringify(request)}; fs.writeFileSync(r + '.new', 'PUT-' + process.argv.slice(2).join('+')); fs.renameSync(r + '.new', r + '.put');`);
+  const child = spawn(powershellExe(), bridgeArgs({ rows: 2, request, dir, bar: [process.execPath, bar], inside: [process.execPath, us, 'inside'] }, process.execPath, [cli]), { env: { ...process.env, LIMITRELAY_SIZE: '100x30' } });
+  let out = '', err = '';
+  child.stdout.on('data', (d) => { out += d; }); child.stderr.on('data', (d) => { err += d; });
+  const closed = new Promise((r) => child.on('close', r));
+  const seen = async (text) => { for (let i = 0; i < 300 && !out.includes(text); i++) await new Promise((r) => setTimeout(r, 100)); assert.ok(out.includes(text), `never saw ${text}\n${JSON.stringify(out.slice(-1200))}\n${err.slice(-800)}`); };
+  try {
+    await seen('READY');
+    child.stdin.write('\x16');
+    await seen('PUT-picture+--paste=16');
+    child.stdin.write('\x1bOQ');
+    await seen('PUT-speak+--toggle');
+    child.stdin.write('\x1bOS');
+    await seen('PUT-picture+--toggle');
+    child.stdin.write('q');
+    await closed;
+  } finally { child.kill(); }
+});

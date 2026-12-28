@@ -96,6 +96,14 @@ function menu(rows, tool, desk = null) {
   return keys;
 }
 
+/** Another computer in a window here, for supporters. */
+async function otherPc(words) {
+  const { missing, plus } = await import('../src/plus.js');
+  const full = await plus();
+  if (!full?.pcs) throw new Error(missing() || (await import('../src/features.js')).why('screen'));
+  return full.pcs(words);
+}
+
 /** Tells the LimitRelay window around this chat which chat it is, so that a move takes the right one. */
 function sayChat(id) {
   if (process.env.LIMITRELAY_SUPERVISOR && process.env.LIMITRELAY_TOOL === 'claude' && /^[\w-]{8,64}$/.test(id ?? '')) try { writeFileSync(`${process.env.LIMITRELAY_SUPERVISOR}.chat`, id); } catch { /* the newest chat is used then */ }
@@ -300,6 +308,12 @@ async function main(typed) {
     return said === null ? undefined : console.log(said);
   }
 
+  if (command === 'pc') {
+    accounts.outside();
+    const said = await otherPc(args.filter((a) => !a.startsWith('--')).slice(1));
+    return said ? console.log(said) : undefined;
+  }
+
   if (command === 'statusline') {
     const shown = () => readNow(60).filter((r) => !config().hidden.includes(r.provider));
     if (target === 'codex') return serveCodex({ getRows: shown });
@@ -370,6 +384,7 @@ async function main(typed) {
     await manage.accountsMenu((q) => rl.question(q), rows, console.log, target === 'add' ? { tool: extra } : null);
     return rl.close();
   }
+  if (command === 'keys') return console.log((await import('../src/help.js')).keysText());
   if (command === 'guide') {
     if (!process.stdin.isTTY) throw new Error('run this in a terminal: it asks you a few questions');
     return guide();
@@ -449,7 +464,7 @@ async function main(typed) {
     const { warn, crit, offer } = config();
     const now = (await import('../src/desk.js')).here();
     checkBehind();
-    return console.log(JSON.stringify({ desk: now ? { what: now.what, live: now.live } : null, warn, crit, offer: offer === 'always' ? 0 : offer === 'never' ? 101 : Number(offer), thin: thin(), clock: clock.style(), cols: clock.style() ? clock.terminalWide() : null, update: available(), version: VERSION, elsewhere: swap.elsewhere(), targets: installed().map((t) => ({ id: t, name: TOOLS[t].name })) }));
+    return console.log(JSON.stringify({ desk: now ? { what: now.what, live: now.live } : null, warn, crit, offer: offer === 'always' ? 0 : offer === 'never' ? 101 : Number(offer), thin: thin(), keys: Boolean(process.env.LIMITRELAY_SUPERVISOR), clock: clock.style(), cols: clock.style() ? clock.terminalWide() : null, update: available(), version: VERSION, elsewhere: swap.elsewhere(), targets: installed().map((t) => ({ id: t, name: TOOLS[t].name })) }));
   }
 
   if (command === 'settings') {
@@ -554,6 +569,7 @@ async function main(typed) {
       return void tasks.clear();
     }
     if (target === 'offer') return void manage.set('offer', tool);
+    if (target === 'pc') return void (await otherPc(tool ? [tool] : []).catch((e) => (dialogs.available() ? dialogs.tell(e.message) : console.log(e.message))));
     if (target === 'apps') return void (await widget.manageDesktop());
     if (target === 'profile') return void (await widget.profile(tool, account, args.filter((a) => !a.startsWith('--'))[4]));
     if (target === 'app') return void (await widget.desktopAccount(tool, account, args.filter((a) => !a.startsWith('--'))[4]));
