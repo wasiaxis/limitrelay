@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 import path from 'node:path';
@@ -23,9 +23,9 @@ import { card } from '../src/card.js';
 import * as dialogs from '../src/dialogs.js';
 import * as clock from '../src/clock.js';
 import { notify } from '../src/insights.js';
-import { config, openUrl, readJson, stateDir, SUPPORT, writeJson } from '../src/core.js';
+import { config, openUrl, readJson, setConfig, stateDir, SUPPORT, writeJson } from '../src/core.js';
 import { prompt, transcript, writeHandoff } from '../src/handoff.js';
-import { providers, readAll, readNow, refreshOne } from '../src/index.js';
+import { providers, readAll, readNow, refreshAll, refreshOne } from '../src/index.js';
 import { perModel } from '../src/models.js';
 import * as live from '../src/live.js';
 import * as manage from '../src/manage.js';
@@ -75,7 +75,7 @@ async function statusline(kind) {
 }
 
 /** What Ctrl+] offers under a running CLI. */
-function menu(rows, tool) {
+function menu(rows, tool, desk = null) {
   const keys = [];
   const have = installed();
   if (tool && next(rows, tool)) keys.push({ key: 'r', label: `move to ${TOOLS[next(rows, tool)].name}`, request: { action: 'relay', target: next(rows, tool) } });
@@ -87,6 +87,9 @@ function menu(rows, tool) {
     keys.push({ key: 'n', label: others.length ? 'add account' : 'add a second account', request: { action: 'add' } });
   }
   if (tool) preferred().filter((t) => t !== tool && have.includes(t)).forEach((target, i) => keys.push({ key: String(i + 1), label: TOOLS[target].name, request: { action: 'relay', target } }));
+  // speak and picture only for a panel that knows them: an older one would take them for a move
+  if (tool && desk) keys.push({ key: 'v', label: desk.now?.live ? 'done speaking' : 'speak', request: {}, now: desk.now }, { key: 'p', label: 'picture', request: {} }, { key: 'f', label: 'refresh', request: {} });
+  if (tool) keys.push({ key: 'l', label: 'any lmr command', request: {} });
   keys.push({ key: 'd', label: 'details', request: { action: 'details' } });
   keys.push({ key: 'm', label: 'more AIs', request: { action: 'more' } });
   keys.push({ key: '?', label: 'support us', request: { action: 'support' } }, { key: '!', label: 'suggest', request: { action: 'suggest' } });
@@ -118,7 +121,7 @@ async function relay(target, note) {
 async function switchAccount(first, second, { chat, all }) {
   if (first === 'add') {
     const tool = toolFor(second ?? '') ?? (process.env.LIMITRELAY_TOOL || 'claude');
-    if (!swap.how(tool)) throw new Error(`use: ${cli()} switch add claude|codex|copilot|opencode|qwen|pi|agy|cursor`);
+    if (!swap.how(tool)) throw new Error(`use: ${cli()} switch add claude|codex|copilot|opencode|qwen|kimi|pi|agy|cursor`);
     if (dialogs.available()) { swap.add(tool); return console.log(`A window opens to add a ${swap.title(tool)} account.`); }
     return console.log(`Run in a terminal: ${cli()} ${accounts.TOOLS[tool] ? 'account' : 'profile'} add ${tool} <short name>`);
   }
@@ -272,11 +275,28 @@ async function main(typed) {
   let [command, target, extra] = args.filter((a) => !a.startsWith('--'));
   if (flags.has('--version') || args[0] === '-v') return console.log(VERSION);
 
+  if (command === 'inside') return (await import('../src/inside.js')).inside(process.env.LIMITRELAY_LINE);
   if (command === 'widget') accounts.outside();
+  if (command === 'speak' || command === 'picture') return (await import('../src/desk.js')).command(command, args.filter((a) => !a.startsWith('--')).slice(1), flags, value);
+  if (command === 'voice') {
+    const voice = await import('../src/voice.js');
+    if (target === 'off') { voice.remove(); console.log('Speech to text was removed from this computer.'); return; }
+    if (target === 'on') await voice.setup((said) => (process.stdout.isTTY ? process.stdout.write(`\r${said.padEnd(50)}`) : said.includes('%') ? null : console.log(said)));
+    else if (/^([a-z]{2}|auto)$/.test(target ?? '')) { setConfig({ speech: target }); console.log(target === 'auto' ? 'It works out by itself which language you speak.' : `You speak: ${new Intl.DisplayNames(['en'], { type: 'language' }).of(target)}. Back to any language: limitrelay voice auto`); }
+    else if (target) throw new Error('use: limitrelay voice [on|off|auto|<language, such as ur>]');
+    const { ready, size, can } = voice.status();
+    console.log(`${process.stdout.isTTY && target ? '\n' : ''}${ready ? 'Speech to text is on. In a chat here: Ctrl+] then v.' : can ? `Speech to text is not set up. It downloads about ${size} MB once: limitrelay voice on` : 'On a Mac this needs Homebrew first: https://brew.sh'}`);
+    return;
+  }
   if (command === 'remote') {
     accounts.outside();
     const words = args.filter((a) => !a.startsWith('--')).slice(1);
-    const said = await (await import('../src/remote.js')).command(words, { viewOnly: flags.has('--view'), host: value('host') ?? '', port: Number(value('port')) || undefined });
+    const { missing, plus } = await import('../src/plus.js');
+    const full = await plus();
+    const only = { link: 'phone', apps: 'phone', screen: 'screen', add: 'computers', computers: 'computers', drop: 'computers', pause: 'phone', resume: 'phone', look: 'phone', main: 'phone' }[words[0]] ?? (flags.has('--link') && 'phone');
+    if (!full && only) throw new Error(missing() || (await import('../src/features.js')).why(only));
+    if (!full && missing()) console.log(`${missing()}\n`);
+    const said = await (full ?? await import('../src/remote.js')).command(words, { viewOnly: flags.has('--view'), link: flags.has('--link'), host: value('host') ?? '', port: Number(value('port')) || undefined });
     return said === null ? undefined : console.log(said);
   }
 
@@ -415,11 +435,21 @@ async function main(typed) {
   }
   if (command === 'update-check') return check(undefined, { card: widget.running() });
   if (command === 'refresh' && target === 'codex') return refreshOne('codex');
-  if (command === 'refresh') return void team.publish(await readAll());
+  // from the panels and widgets, in the background: accounts that are idle are asked every ten minutes
+  if (command === 'refresh' && flags.has('--quiet')) { const [rows] = await Promise.all([readAll(), providers.claude.askIdle(600)]); return void team.publish(rows); }
+  if (command === 'refresh' && flags.has('--behind')) { spawn(process.execPath, [fileURLToPath(import.meta.url), 'refresh', '--now'], { detached: true, stdio: 'ignore', windowsHide: true }).unref(); return; }
+  if (command === 'refresh') {
+    if (process.stdout.isTTY) process.stdout.write('Asking every account…');
+    const rows = await refreshAll();
+    team.publish(rows);
+    if (flags.has('--now')) return;
+    return console.log(`${process.stdout.isTTY ? '\r\x1b[K' : ''}${table(rows)}`);
+  }
   if (command === 'panel-info') {
     const { warn, crit, offer } = config();
+    const now = (await import('../src/desk.js')).here();
     checkBehind();
-    return console.log(JSON.stringify({ warn, crit, offer: offer === 'always' ? 0 : offer === 'never' ? 101 : Number(offer), thin: thin(), clock: clock.style(), cols: clock.style() ? clock.terminalWide() : null, update: available(), version: VERSION, elsewhere: swap.elsewhere(), targets: installed().map((t) => ({ id: t, name: TOOLS[t].name })) }));
+    return console.log(JSON.stringify({ desk: now ? { what: now.what, live: now.live } : null, warn, crit, offer: offer === 'always' ? 0 : offer === 'never' ? 101 : Number(offer), thin: thin(), clock: clock.style(), cols: clock.style() ? clock.terminalWide() : null, update: available(), version: VERSION, elsewhere: swap.elsewhere(), targets: installed().map((t) => ({ id: t, name: TOOLS[t].name })) }));
   }
 
   if (command === 'settings') {
@@ -453,6 +483,13 @@ async function main(typed) {
   if (command === 'completion') return console.log(manage.completion(target));
   if (command === 'about') return console.log(about());
   if (command === 'version') return console.log(VERSION);
+  if (command === 'supporter') return console.log(await (await import('../src/features.js')).command(target));
+  if (command === 'jump') return console.log(await (await import('../src/attention.js')).jump(target, (t) => TOOLS[t]?.name ?? 'Terminal'));
+  if (command === 'alerts') {
+    if (target === 'test') return console.log(await (await import('../src/attention.js')).trial('Claude'));
+    if (target) manage.set('alerts', target);
+    return console.log({ all: 'Alerts: when an AI asks you something, and when it has finished', asks: 'Alerts: only when an AI asks you something', off: 'Alerts: off' }[config().alerts]);
+  }
   if (['auto', 'notify', 'bar', 'warn', 'crit', 'theme', 'offer', 'clock'].includes(command)) {
     const v = manage.set(command, target);
     if (command !== 'auto') return console.log(`${command}: ${target}${['warn', 'crit', 'offer'].includes(command) && Number(target) ? '%' : ''}`);
@@ -588,7 +625,7 @@ async function main(typed) {
   }
   if (command === 'open') {
     const account = swap.how(target) && swap.idOf(target, extra);
-    if (!account) throw new Error('use: limitrelay open claude|codex|copilot|opencode|qwen|pi <account>; see: limitrelay accounts');
+    if (!account) throw new Error('use: limitrelay open claude|codex|copilot|opencode|qwen|kimi|pi <account>; see: limitrelay accounts');
     console.log(`This window uses the ${target} account "${swap.label(target, account)}".`);
     process.exitCode = await supervise(target, args.slice(args.indexOf(extra) + 1), null, account);
     return;
@@ -661,7 +698,7 @@ async function panel(args) {
   checkBehind();
   const { hidden } = config();
   const rows = readNow().filter((r) => r.provider === tool || !hidden.includes(r.provider));
-  const keys = menu(rows, tool);
+  const keys = menu(rows, tool, args.includes('--desk') ? { now: (await import('../src/desk.js')).here() } : null);
   const cols = Number(get('cols')) || 100;
   // the panel is always in colour, although it is printed into a pipe
   if (process.env.NO_COLOR === undefined) process.env.FORCE_COLOR = '1';

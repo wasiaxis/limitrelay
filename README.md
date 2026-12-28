@@ -26,10 +26,11 @@ Useful to you? **[Star it](https://github.com/wasiaxis/limitrelay)** so that oth
 - **Switch account:** carry on the same Claude or Codex chat on a second login, from the terminal, the Claude panel or the widget; Copilot, OpenCode, Qwen Code, Pi, Antigravity and Cursor change account too
 - **Or wait:** `lmr wait codex` reopens the chat when the limit starts again, and `lmr queue` runs tasks as limits allow
 - **Automatic switching** at the level you choose, if you turn it on
+- **Inside any chat:** type `/lmr switch`, `/lmr relay codex` or any other command in the chat box of any AI; it costs no tokens
 - **From your phone:** `lmr remote` shows your open chats anywhere; answer, write, or move them to another AI ([how](docs/remote.md))
 
 **Right where you work**
-- One panel with a running clock under Claude Code, Codex, Antigravity, OpenCode, Copilot CLI, Cursor CLI, Qwen Code and Pi
+- One panel with a running clock under Claude Code, Codex, Antigravity, OpenCode, Copilot CLI, Cursor CLI, Qwen Code, Kimi Code and Pi
 - A widget in the menu bar, taskbar or tray: six layouts, light and dark, your own colour
 - Claude, ChatGPT and Antigravity desktop apps, each account in its own window
 - A clock and calendar, a focus timer, a short task list, and a note when a limit is back

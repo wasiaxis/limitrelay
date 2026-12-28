@@ -102,3 +102,66 @@ export function read() {
     return { provider: 'claude', label: '', account, windows: saved?.windows || {}, t: saved?.t ?? null, used: saved?.used ?? (saved?.t && now() - saved.t > 600 ? saved.t : null), note: saved ? '' : hint };
   });
 }
+
+// ---- accounts no chat is using ----
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** "Dec 30 at 3pm (Asia/Karachi)" as a time. The year is the one that makes it come next. */
+export function moment(text, t = now()) {
+  const m = /(?:([A-Z][a-z]{2}) (\d{1,2}) at )?(\d{1,2})(?::(\d\d))?\s?(am|pm)(?: \(([\w+/-]+)\))?/.exec(text);
+  if (!m) return null;
+  const hour = (Number(m[3]) % 12) + (m[5] === 'pm' ? 12 : 0), zone = m[6];
+  // how far that place's clock is from UTC at a moment
+  const ahead = (at) => {
+    if (!zone) return -new Date(at).getTimezoneOffset() * 60000;
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' }).formatToParts(new Date(at)).map((x) => [x.type, Number(x.value)]));
+    return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) - Math.floor(at / 60000) * 60000;
+  };
+  try {
+    const here = new Date(t * 1000 + ahead(t * 1000));
+    const from = (year, day) => { const wall = Date.UTC(year, m[1] ? MONTHS.indexOf(m[1]) : here.getUTCMonth(), day, hour, Number(m[4] ?? 0)); return (wall - ahead(wall - ahead(wall))) / 1000; };
+    const day = m[1] ? Number(m[2]) : here.getUTCDate();
+    let at = from(here.getUTCFullYear(), day);
+    if (at < t - 60) at = m[1] ? from(here.getUTCFullYear() + 1, day) : from(here.getUTCFullYear(), day + 1);
+    return at;
+  } catch { return null; }
+}
+
+/** What `claude -p /usage` says. */
+export function fromUsage(text, t = now()) {
+  const windows = {};
+  for (const [, which_, pct, rest] of String(text).matchAll(/^Current (session|week \(all models\)): (\d+(?:\.\d+)?)% used(.*)$/gm)) {
+    const at = /resets (.*)$/.exec(rest)?.[1];
+    const resets = at ? moment(at, t) : null;
+    if (resets && resets - t > (which_ === 'session' ? 5 : 168) * 3600 + 120) continue; // misread
+    windows[which_ === 'session' ? 'five_hour' : 'seven_day'] = { pct: Number(pct), resets };
+  }
+  return windows;
+}
+
+let asking = null;
+/** Asks for the limits of every account whose reading is older than `maxAge` seconds. Claude Code answers this itself: no
+ * model is used, it costs no tokens and starts no 5-hour window. */
+export function askIdle(maxAge) {
+  asking ??= (async () => {
+    const exe = which('claude'), store = path.join(stateDir(), 'asked.json');
+    if (!exe) return;
+    const list = names('claude').filter((a) => {
+      const saved = readJson(file(a), null), asked = readJson(store, {})[a] ?? 0;
+      return now() - (saved?.t ?? 0) >= maxAge && now() - asked >= Math.min(maxAge, 600);
+    });
+    const one = async (a) => {
+      writeJson(store, { ...readJson(store, {}), [a]: now() });
+      const env = accountEnv('claude', a);
+      for (const k of Object.keys(env)) if (/^(LIMITRELAY_(SUPERVISOR|TOOL|ACCOUNT|LINE)|CLAUDECODE|CLAUDE_CODE_.*)$/.test(k)) delete env[k];
+      let said = {};
+      try { said = JSON.parse(await run(exe, ['-p', '/usage', '--output-format', 'json', '--strict-mcp-config', '--no-session-persistence'], { cwd: tmpdir(), env, timeout: 30000 }) || '{}'); } catch { /* not signed in, or an older Claude Code */ }
+      const windows = fromUsage(said.result);
+      if (Object.keys(windows).length) record(windows, 'probe', a);
+      // one that does not know the question, or passed it to a model: not again today
+      else if (said.num_turns > 0 || said.result) writeJson(store, { ...readJson(store, {}), [a]: now() + 86400 });
+    };
+    for (let i = 0; i < list.length; i += 2) await Promise.all(list.slice(i, i + 2).map(one));
+  })().finally(() => { asking = null; });
+  return asking;
+}

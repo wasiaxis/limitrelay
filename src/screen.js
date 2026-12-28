@@ -103,8 +103,8 @@ export class Screen {
     const line = this.lines[this.y];
     if (priv) {
       if (given[0] === '?' && 'hl'.includes(end) && p.some((v) => [47, 1047, 1049].includes(v))) { // the second screen of full-screen programs
-        if (end === 'h' && !this.main) { this.main = this.lines; this.lines = Array.from({ length: this.rows }, () => []); }
-        if (end === 'l' && this.main) { this.lines = this.main; this.main = null; }
+        if (end === 'h' && !this.main) { this.at = [this.x, this.y]; this.main = this.lines; this.lines = Array.from({ length: this.rows }, () => []); }
+        if (end === 'l' && this.main) { this.lines = this.main; this.main = null; [this.x, this.y] = this.at; }
       }
       return;
     }

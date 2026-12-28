@@ -20,6 +20,24 @@ The code works once, for ten minutes. Run `lmr remote` again for another phone.
 
 To let phones look but not type: `lmr remote on --view`.
 
+## For supporters ♥
+
+People who [support LimitRelay](../SPONSORS.md#for-supporters) get the full phone app:
+
+- **Whole conversations** with a proper chat view, pictures, speech to text, recent chats, and new chats in any folder
+- **A web link:** nothing to install on the phone, no Tailscale needed
+- **The whole computer:** its screen, mouse and keyboard on your phone, for pop-ups and installs
+- **Several computers** in one app
+- **Notifications** when an AI needs you, also with the app closed
+- **Phones with access:** rename, pause or limit each one
+
+We send you a key and a file. Put both in once:
+
+```
+lmr supporter <key>
+lmr supporter <file>
+```
+
 ## Good to know
 
 - It shows chats opened through LimitRelay: `claude`, `codex` and the others after `lmr setup`. Desktop apps are not included.

@@ -49,6 +49,7 @@ All figures in these pictures are samples.
 - Accounts for the terminal and for desktop apps: add, rename, sign in, open or remove with a click
 - **Switch account** lists every AI and login with what each has used; a click changes over, and offers to bring open chats along
 - Offers to switch account or move work when the one in use runs high
+- A card when an AI asks you something or has finished: a click opens that very chat.
 - A clock and calendar, a focus timer that rings, a short task list you can hand to an AI, and reset alerts
 - A card when a new version is out: update now, later, or read what is new
 - **Refresh** and **Check for updates** are always in sight under the summary, and say what they found
@@ -56,12 +57,21 @@ All figures in these pictures are samples.
 - Press any account to see its limits and when each resets
 - A **Feedback** button to tell us what you love or what is wrong
 
+## Inside every AI chat (`/lmr`)
+- Any LimitRelay command, typed in the chat box of any AI: `/lmr switch`, `/lmr relay codex`, `/lmr remote`
+- The AI never sees it: no tokens, and it works at the limit
+
 ## From your phone (`lmr remote`)
 - Every chat opened through LimitRelay, whichever AI it is, with who is working, waiting or asking you something
 - Read the screen, answer a question, write the next message, or stop it
 - Move the chat to another account or another AI when a limit is reached, and start a new chat on the computer
 - All your limits and resets
 - Private: your computer serves the page, over your own Tailscale network. [How it works](remote.md)
+
+**♥ For [supporters](../SPONSORS.md#for-supporters)**
+- The full phone app: whole conversations, pictures, speech, recent chats, any folder, and a web link without Tailscale
+- The whole computer on your phone: screen, mouse and keyboard
+- Several computers in one app, and notifications when an AI needs you
 
 ## Accounts
 - Second logins for Claude, Codex, OpenCode, Copilot, Qwen Code and Pi; Antigravity and Cursor change account by signing in again

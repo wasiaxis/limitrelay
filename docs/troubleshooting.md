@@ -11,6 +11,7 @@
 | Claude shows "no reading yet" | Run `lmr setup claude` and send one message, or `lmr --probe`. |
 | "Codex did not answer" | Run `codex login`. |
 | Antigravity is slow to appear | `agy usage` takes about ten seconds. |
+| The AI answers `/lmr` as if it were a message | That chat was opened before the update, or not through LimitRelay: close it and open it again. After editing the line with the arrow keys, clear it with Ctrl+U and type it again, or press Ctrl+] then `l`. |
 | Ctrl+] does nothing | It only works in windows opened through LimitRelay. Some terminals bind the key; free it in their settings. |
 | The screen looks broken after a crash | Run `reset`. |
 | A second account shows the first one | Sign out in the browser, then run `lmr account add` again. |
@@ -21,8 +22,8 @@
 | No desktop note on macOS | System Settings, Notifications: allow **Script Editor**. |
 | Two widgets, or an old version keeps opening | LimitRelay may be installed twice. `lmr copies` lists them, and `lmr copies remove` keeps this one. |
 | No card for a new version | It shows while the widget runs, and not for a day after **Later**. Press **Check for updates** in the widget, or `lmr up --check`. |
-| The phone does not reach the computer | Tailscale must be on, on both, with the same account, and the computer awake. `lmr remote status` shows the address. |
-| A chat on the phone says "Reopen to see it" | It was opened before this version. Close it and open it again. |
+| The phone does not reach the computer | Tailscale must be on, on both, with the same account, and the computer awake. `lmr remote status` shows the address. Supporters with a web link: the address changes after a restart; run `lmr remote` and scan again. |
+| "You have a supporter key, but not the phone app" | The phone app comes as a file for each version, such as 0.17. Ask us for the newest, then `lmr supporter <file>`. |
 | The widget looks wrong or stuck | Press **Refresh** under the summary. If that does not help: **Settings, Restart the widget**, or `lmr widget restart`. |
 | A desktop app is not listed | LimitRelay knows Claude, ChatGPT, Antigravity and Cursor, on macOS and Windows. For another install folder, [tell us where it is](https://github.com/wasiaxis/limitrelay/issues/new?template=bug_report.md). |
 | Windows warns about the setup file | It is not code signed yet: **More info**, then **Run anyway**. You can check it against `SHA256SUMS`. |

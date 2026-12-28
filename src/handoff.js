@@ -8,6 +8,7 @@ import { save as checkpoint } from './checkpoint.js';
 import { config, home, mainDir, readJson, stateDir, which } from './core.js';
 import { appServer } from './providers/codex.js';
 import { folder as profileFolder } from './profiles.js';
+import { tail } from './recent.js';
 
 export const slug = (cwd) => cwd.replace(/[^A-Za-z0-9]/g, '-');
 
@@ -23,15 +24,15 @@ function walk(dir, out = []) {
 
 const newest = (files) => files.map((f) => [f, statSync(f).mtimeMs / 1000]).sort((a, b) => b[1] - a[1]);
 
-function events(file) {
-  return readFileSync(file, 'utf8').split('\n').flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } });
+function events(file, last) {
+  return (last ? tail(file, last) : readFileSync(file, 'utf8')).split('\n').flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } });
 }
 
 const cut = (t, n) => (t.length > n ? `${t.slice(0, n)}…` : t);
 // the start says what it was, the end how it went
 const ends = (t, n) => (t.length > n ? `${t.slice(0, Math.floor(n / 3))}\n… (${t.length - n} characters left out) …\n${t.slice(-Math.ceil(n * 2 / 3))}` : t);
 const textOf = (c) => (typeof c === 'string' ? c : (c ?? []).filter((b) => ['text', 'input_text', 'output_text'].includes(b?.type)).map((b) => b.text).join('\n'));
-const clean = (t) => String(t ?? '').replace(/<(system-reminder|environment_context|command-[a-z-]+|local-command-[a-z-]+)>[\s\S]*?<\/\1>/g, '').trim();
+const clean = (t) => String(t ?? '').replace(/<(system-reminder|environment_context|command-[a-z-]+|local-command-[a-z-]+)>[\s\S]*?<\/\1>/g, '').replace(/<\/?pasted_content\b[^>]*>\n?/g, '').trim();
 
 // ---- what was done, not only what was said ----
 // A step is ['tool', what it was, { files, plan, out, bad }]; its result is added when it comes.
@@ -70,8 +71,13 @@ function firstLine(file) {
   try { return JSON.parse(buf.toString('utf8', 0, n).split('\n')[0]); } catch { return null; }
 }
 
+/** Is this Claude chat open in the Claude phone app too? It notes that every little while in the chat itself. */
+export function onPhone(file) {
+  try { return readFileSync(file, 'utf8').trimEnd().split('\n').slice(-300).some((l) => l.includes('"type":"bridge-session"')); } catch { return false; }
+}
+
 const readers = {
-  claude(cwd, since, account, chat) {
+  claude(cwd, since, account, chat, last) {
     const dir = path.join(mainDir('claude'), 'projects', slug(cwd));
     if (!existsSync(dir)) return null;
     // several chats can be open in one folder: the one of this window, when it is known
@@ -80,7 +86,7 @@ const readers = {
     if (!hit) return null;
     const did = steps();
     const list = []; // the task list, kept with a tool of its own
-    const turns = events(hit[0]).filter((e) => (e.type === 'user' || e.type === 'assistant') && !e.isSidechain && !e.isMeta).flatMap((e) => {
+    const turns = events(hit[0], last).filter((e) => (e.type === 'user' || e.type === 'assistant') && !e.isSidechain && !e.isMeta).flatMap((e) => {
       const parts = Array.isArray(e.message?.content) ? e.message.content : [];
       for (const b of parts) if (b?.type === 'tool_result') did.end(b.tool_use_id, b.content, b.is_error);
       return [[e.isCompactSummary ? 'summary' : e.type, clean(textOf(e.message?.content))], ...parts.filter((b) => b?.type === 'tool_use').map((b) => {
@@ -94,7 +100,7 @@ const readers = {
         return s;
       })];
     });
-    return { id: path.basename(hit[0], '.jsonl'), mtime: hit[1], turns };
+    return { id: path.basename(hit[0], '.jsonl'), mtime: hit[1], turns, phone: last ? undefined : onPhone(hit[0]), part: Boolean(last) && statSync(hit[0]).size > last };
   },
   async codex(cwd) {
     // newer versions keep the conversation in a database of their own: ask Codex itself
@@ -184,6 +190,28 @@ const readers = {
     });
     return { id: path.basename(hit[0], '.jsonl'), mtime: hit[1], turns };
   },
+  kimi(cwd, since, account) {
+    // <KIMI_CODE_HOME>/session_index.jsonl says which folder a session belongs to; <session>/agents/main/wire.jsonl is the chat
+    const at = account && account !== 'main' ? profileFolder('kimi', account) : process.env.KIMI_CODE_HOME || path.join(home(), '.kimi-code');
+    const index = path.join(at, 'session_index.jsonl');
+    if (!existsSync(index)) return null;
+    const mine = new Map(events(index).filter((s) => s.workDir === cwd && s.sessionDir).map((s) => [path.join(path.resolve(at, 'sessions', s.sessionDir), 'agents', 'main', 'wire.jsonl'), s.sessionId]));
+    const [hit] = newest([...mine.keys()].filter((f) => existsSync(f)));
+    if (!hit) return null;
+    const did = steps();
+    const turns = [];
+    const add = (who, text) => { if (text && !(turns.at(-1)?.[0] === who && turns.at(-1)[1] === text)) turns.push([who, text]); };
+    for (const e of events(hit[0])) {
+      const m = e.type === 'turn.prompt' ? { role: 'user', content: e.input, origin: e.origin } : e.type === 'context.append_message' ? e.message : null;
+      if (m && ['user', 'assistant'].includes(m.role) && (!m.origin || m.origin.kind === 'user')) add(m.role, clean(textOf(m.content)));
+      if (e.type !== 'context.append_loop_event') continue;
+      const v = e.event ?? {};
+      if (v.type === 'content.part' && v.part?.type === 'text') add('assistant', clean(v.part.text));
+      if (v.type === 'tool.call') turns.push(did.begin(v.toolCallId, v.name, v.args ?? v.input ?? v.arguments));
+      if (v.type === 'tool.result') did.end(v.toolCallId, v.result?.output, v.result?.isError);
+    }
+    return { id: hit && mine.get(hit[0]), mtime: hit[1], turns };
+  },
   pi(cwd, since, account) {
     // <PI_CODING_AGENT_DIR>/sessions/--<folder path with dashes>--/<time>_<id>.jsonl
     const at = account && account !== 'main' ? profileFolder('pi', account) : process.env.PI_CODING_AGENT_DIR || path.join(home(), '.pi', 'agent');
@@ -230,10 +258,14 @@ const readers = {
   },
 };
 
-/** The chat of a tool in a folder: `turns` is what was said, `log` also has the steps taken and earlier summaries. */
-export async function transcript(tool, cwd, since, account, chat) {
+/** Can the conversation of this AI be read? */
+export const readable = (tool) => Boolean(readers[tool]);
+
+/** The chat of a tool in a folder: `turns` is what was said, `log` also has the steps taken and earlier summaries.
+ * `last` reads only that many bytes from the end, where a chat can be very long. */
+export async function transcript(tool, cwd, since, account, chat, last) {
   try {
-    const t = await readers[tool]?.(cwd, since, account, chat);
+    const t = await readers[tool]?.(cwd, since, account, chat, last);
     if (!t) return null;
     const log = t.turns.filter(([, text]) => text);
     return { ...t, log, turns: log.filter(([who]) => who === 'user' || who === 'assistant') };

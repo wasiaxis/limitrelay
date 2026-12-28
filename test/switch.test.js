@@ -57,6 +57,29 @@ test('Claude: a key reopens the same conversation on the other account', { skip 
   assert.match(cli('switch'), /● Claude · work/);
 });
 
+test('a restart asked for from the phone brings the same conversation back; closing ends it', { skip }, async () => {
+  const { dir, env } = sandbox(['claude']);
+  const windows = path.join(dir, 'state', 'windows');
+  const ask = async (action) => {
+    let w;
+    for (let i = 0; i < 100 && !w; i++) { await new Promise((r) => setTimeout(r, 100)); try { w = JSON.parse(readFileSync(path.join(windows, readdirSync(windows)[0]), 'utf8')); } catch { /* not yet */ } }
+    assert.equal(w.ends, true);
+    writeFileSync(w.request, JSON.stringify({ action }));
+  };
+  const child = spawn(python, [drive, JSON.stringify([['READY-main args=[]', ''], ['--resume', '']]), process.execPath, bin, 'claude'], { env, cwd: dir, stdio: ['ignore', 'pipe', 'pipe'] });
+  let out = ''; // comes when the program has ended
+  child.stdout.on('data', (d) => { out += d; });
+  const done = new Promise((r) => child.on('close', r));
+  await new Promise((r) => setTimeout(r, 2500));
+  await ask('reopen');
+  await new Promise((r) => setTimeout(r, 3500));
+  await ask('close');
+  const code = await done;
+  assert.match(out, /READY-main args=\["--resume","11111111-2222-3333-4444-555555555555"\]/);
+  assert.equal(code, 0);
+  assert.deepEqual(readdirSync(windows), []);
+});
+
 test('the list names every AI, also those that keep one login', { skip }, () => {
   const { dir, env, extra } = sandbox(['claude', 'copilot', 'qwen', 'agy', 'cursor-agent']);
   extra('qwen', 'work');

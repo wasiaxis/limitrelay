@@ -12,6 +12,7 @@ export const cli = () => (which('lmr') ? 'lmr' : 'limitrelay');
 export const GROUPS = [
   ['See your limits', [
     ['*', 'usage and reset times of every AI'],
+    ['*refresh', 'ask every account now, also those no chat is using', 'Costs no tokens. In a chat: Ctrl+] then f. Idle accounts are also asked every ten minutes while a panel, widget or phone shows them.', ['refresh']],
     ['*watch', 'the same, refreshed every 15 seconds', 'With --fresh, every tool is asked now.'],
     ['*best', 'which AI to use now'],
     ['usage', 'tokens per project, and cost per account, over 7 days'],
@@ -24,7 +25,7 @@ export const GROUPS = [
   ['Work with your AIs', [
     ['*run <cli> [args]', 'open any AI CLI with the panel under it', 'The name of the CLI alone does the same. Inside, press Ctrl+] to switch or move your work.', ['run claude', 'codex', 'run claude --continue']],
     ['*go ["task"]', 'start the AI with the most room', '', ['go "fix the failing tests"']],
-    ['*relay [tool] [--note="..."]', 'move this work to another AI', 'Tools: claude, codex, agy, opencode, copilot, cursor, qwen, pi.', ['relay', 'relay codex --note="finish the tests"']],
+    ['*relay [tool] [--note="..."]', 'move this work to another AI', 'Tools: claude, codex, agy, opencode, copilot, cursor, qwen, kimi, pi.', ['relay', 'relay codex --note="finish the tests"']],
     ['wait [claude|codex]', 'continue the chat when the limit starts again', '', ['wait codex --then="carry on"']],
     ['queue [add "task"|run|remove]', 'line up tasks; run them as limits allow', '', ['queue add "update the docs"', 'queue run']],
     ['checkpoint [save|restore <id>]', 'undo what an AI did to your files (git folders)'],
@@ -41,15 +42,25 @@ export const GROUPS = [
     ['app [claude|chatgpt|antigravity|cursor] [name]', 'open a desktop app on that account'],
     ['profile', 'extra OpenCode, Copilot, Qwen and Pi accounts; Antigravity and Cursor sign in again', '', ['profile add opencode work', 'profile opencode work login', 'profile opencode work']],
   ]],
+  ['In a chat', [
+    ['*speak', 'speak instead of typing: the words go into the chat box', 'In a chat: Ctrl+] then v to begin and again to end, or /lmr speak. In the Claude panel, press Speak. Read it over, then press Enter.', ['speak']],
+    ['*picture [file...]', 'add a copied picture, a screenshot or a file to the chat', 'In a chat: Ctrl+] then p, or /lmr picture. In the Claude panel, press Picture.', ['picture', 'picture photo.png']],
+  ]],
   ['Your day', [
     ['focus [minutes|break|pause|resume|add|stop]', 'a focus timer: 25 minutes, then a 5 minute break', '', ['focus', 'focus 50', 'focus pause', 'focus add 5']],
     ['remind [name]', 'tell me when a high limit starts again', '', ['remind', 'remind claude']],
     ['task [add "..."|done|go|remove <n>|clear]', 'a short task list; go hands one to an AI', '', ['task add "write the release note"', 'task', 'task go 1']],
   ]],
   ['Remote control', [
-    ['*remote', 'see and control your open AI chats from your phone', 'Shows a code to scan. Needs Tailscale (free) on this computer and on the phone, so that it works from anywhere without a server in between.', ['remote', 'remote on --view']],
+    ['*remote', 'see and control your open AI chats from your phone', 'Shows a code to scan. Needs Tailscale (free) on both. Supporters get the full phone app, also through a web link.', ['remote', 'remote on --view']],
+    ['remote link|tailscale', 'for supporters: connect through a web link, or your own Tailscale network'],
+    ['remote apps [on|off]', 'for supporters: new Claude and Antigravity chats in their own phone apps too', 'A chat on your phone stays there when it moves to another account.'],
     ['remote off|status|devices', 'turn it off, or see the phones that can get in'],
+    ['remote pause|resume|look|main <number>', 'for supporters: pause a phone, let it look only, or make it the main one', 'The main phone does the same from its own page.', ['remote devices', 'remote pause 2']],
     ['remote forget <number>|all', 'take a phone out'],
+    ['remote screen on|off [<number>]', 'for supporters: the whole computer from your phone; with a number, for that phone', 'Off to begin with, and only turned on here, at the computer.', ['remote screen on', 'remote screen off']],
+    ['remote add <link>|computers|drop <number>', 'for supporters: several computers in one app on your phone', 'Run `remote` on the other computer. In the app: Limits, Add a computer. Or add its link here.', ['remote computers', 'remote drop 1']],
+    ['voice [on|off|auto|<language>]', 'speech to text, written down by this computer', 'Whisper: any language, every word, and the sound stays here. `on` downloads it once; a code such as ur sets what you speak.', ['voice', 'voice on', 'voice ur']],
   ]],
   ['Widget', [
     ['*widget', 'your limits in the menu bar, taskbar or tray'],
@@ -66,7 +77,10 @@ export const GROUPS = [
     ['cap [5h|week] <percent>', 'where automatic switching happens', '', ['cap 97', 'cap week 98']],
     ['offer <percent|always|never>', 'when the widget offers to switch (50% used to begin with)', '', ['offer 70', 'offer never']],
     ['warn <percent>', 'where the colour warns you', 'crit <percent> is the stronger warning.', ['warn 70', 'crit 90']],
+    ['supporter [<key>|<file>|off]', 'your supporter key and phone app, for those who help pay for LimitRelay', 'Both are checked on this computer; nothing is sent.', ['supporter']],
     ['notify on|off', 'desktop notifications'],
+    ['alerts [all|asks|off|test]', 'a card when an AI needs you; a click opens that chat', 'asks: only for questions, not when work is finished. test shows one now.', ['alerts asks', 'alerts test']],
+    ['jump [number|list]', 'go to the chat that asks you something', 'With a number, to that one of the list.', ['jump', 'jump 2']],
     ['theme default|mono|colorblind|neon', 'terminal colours'],
     ['bar on|off', 'the panel under the terminal'],
     ['clock on|off|12|24', 'the running clock in the terminal panel', '12 and 24 choose the hours; on is the 12-hour clock.', ['clock 24', 'clock off']],
@@ -93,7 +107,7 @@ const word = (usage) => usage.split(' ')[0];
 /** Every command word, for completion and suggestions. */
 export const WORDS = [...new Set([...rows().map((r) => word(r[0])).filter(Boolean), 'crit', 'suggest', 'version', 'help'])];
 /** Shorter words for the commands typed most. The first word is replaced before anything else looks at it. */
-export const SHORT = { w: 'watch', b: 'best', r: 'relay', q: 'queue', acc: 'accounts', sw: 'switch', wg: 'widget', rc: 'remote', gd: 'guide', su: 'setup', set: 'settings', dr: 'doctor', up: 'update', cp: 'checkpoint' };
+export const SHORT = { j: 'jump', al: 'alerts', w: 'watch', b: 'best', r: 'relay', q: 'queue', acc: 'accounts', sw: 'switch', wg: 'widget', rc: 'remote', gd: 'guide', su: 'setup', set: 'settings', dr: 'doctor', up: 'update', cp: 'checkpoint', rf: 'refresh', sp: 'speak', pic: 'picture' };
 const shortOf = (command) => Object.keys(SHORT).find((k) => SHORT[k] === command);
 export function longer(args) {
   const at = args.findIndex((a) => !a.startsWith('-'));
@@ -123,6 +137,8 @@ export function helpText(everything, name = cli()) {
       ? `  ${name} --json gives the figures to scripts; ${name} --probe reads Claude now (one tiny Haiku request).`
       : `  ${name} help all          every command`,
     `  ${name} help <command>    one command, with examples`,
+    '',
+    '  Inside any AI chat, type /lmr and any of these: /lmr switch, /lmr relay codex, /lmr remote. It costs no tokens.',
     '',
     `  Short forms: ${Object.entries(SHORT).map(([k, v]) => `${k} ${v}`).join(' · ')}`,
     ...(tail(name) ? [`  ${tail(name)}`] : []),

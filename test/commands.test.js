@@ -188,7 +188,7 @@ test('every command the program knows is listed, and everyday ones have a short 
   const docs = readFileSync(new URL('../docs/commands.md', import.meta.url), 'utf8');
   const source = readFileSync(bin, 'utf8');
   // run by LimitRelay itself, never typed by a person
-  const internal = ['statusline', 'adopt', 'update-check', 'refresh', 'panel-info', 'status-check', 'bar'];
+  const internal = ['statusline', 'adopt', 'update-check', 'refresh', 'panel-info', 'status-check', 'bar', 'inside'];
   const known = [...new Set([...source.matchAll(/(?:command|args\[0\]) === '([a-z][a-z-]*)'/g)].map((m) => m[1]))];
   assert.ok(known.length > 40);
   for (const word of known) assert.ok(WORDS.includes(word) || internal.includes(word), `"${word}" is not in src/help.js`);

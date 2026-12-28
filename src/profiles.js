@@ -8,8 +8,9 @@ import { accountsDir, readJson, start, stateDir, which, writeJson } from './core
 export const TOOLS = {
   opencode: { title: 'OpenCode', variable: 'XDG_DATA_HOME', login: ['auth', 'login', '--standalone'], args: ['--standalone'] },
   copilot: { title: 'Copilot', variable: 'COPILOT_HOME', login: ['login'], args: [] },
-  // these two ask for the sign-in themselves when they open
+  // Qwen and Pi ask for the sign-in themselves when they open
   qwen: { title: 'Qwen Code', variable: 'QWEN_HOME', login: [], args: [] },
+  kimi: { title: 'Kimi Code', variable: 'KIMI_CODE_HOME', login: ['login'], args: [] },
   pi: { title: 'Pi', variable: 'PI_CODING_AGENT_DIR', login: [], args: [] },
   // no variable: these cannot be pointed at another folder, so there is only the usual login
   antigravity: { title: 'Antigravity', exe: 'agy', login: ['login'], logout: ['logout'], args: [], status: ['login', '--status'], app: true },
@@ -53,7 +54,7 @@ export const who = () => Object.fromEntries(Object.keys(TOOLS).filter((t) => TOO
 
 export function add(tool, raw) {
   const name = String(raw ?? '').toLowerCase().replace(/[^a-z0-9_-]/g, '');
-  if (!TOOLS[tool] || !name || name === 'main') throw new Error('use: limitrelay profile opencode|copilot|qwen|pi <short name, not "main">');
+  if (!TOOLS[tool] || !name || name === 'main') throw new Error('use: limitrelay profile opencode|copilot|qwen|kimi|pi <short name, not "main">');
   if (!TOOLS[tool].variable) throw new Error(`${TOOLS[tool].title} keeps one login in the terminal: a second one cannot be kept apart`);
   const all = readJson(registry(), {});
   if (!names(tool).includes(name)) writeJson(registry(), { ...all, [tool]: [...(all[tool] ?? []), name] });

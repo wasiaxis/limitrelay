@@ -304,6 +304,7 @@ function Invoke-Choice($run) {
     'refresh' {
       $script:reading = $true
       if ($script:panel -and $script:panel.IsVisible) { Show-Content }
+      Wait-Node 'refresh --behind'
       Request-View -Again
     }
     'check' {

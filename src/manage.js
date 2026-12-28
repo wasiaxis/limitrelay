@@ -33,7 +33,9 @@ const CHECKS = {
   checkpoint: bool,
   status: bool,
   counts: bool,
+  phoneApps: bool,
   notify: bool, bar: bool, tips: bool, goodbye: bool,
+  alerts: (v) => { if (v === 'on') return 'all'; if (!['all', 'asks', 'off'].includes(v)) throw new Error('say all, asks or off'); return v; },
   updates: (v) => { if (!['notify', 'auto', 'off'].includes(v)) throw new Error('say notify, auto or off'); return v; },
   webhook: (v) => {
     if (!v || v === 'off') return '';
@@ -75,6 +77,7 @@ const MENU = [
   ['warn', 'Warn me at (%)'],
   ['crit', 'Warn me strongly at (%)'],
   ['notify', 'Desktop notifications (on/off)'],
+  ['alerts', 'When an AI needs you (all/asks/off)'],
   ['theme', `Colours (${Object.keys(THEMES).join('/')})`],
   ['bar', 'Panel under the terminal (on/off)'],
   ['panel', 'Panel size (full/compact)'],

@@ -17,7 +17,9 @@ The easiest way is the menu: run `lmr settings`. Settings can also be changed wi
 | `capweek` | `98` | The same for the weekly window |
 | `auto` | `"off"` | Automatic switching |
 | `notify` | `true` | Desktop notifications |
+| `alerts` | `all` | A card when an AI needs you: `all` for questions and finished work, `asks` for questions only, `off` |
 | `bar` | `true` | Terminal panel |
+| `phoneApps` | `false` | For supporters: new Claude and Antigravity chats open in their own phone apps too: `lmr remote apps on` |
 | `clock` | `"12"` | The running clock in the panel: `12` or `24` hours, or `off` |
 | `tips` | `true` | Rotating tips on the panel |
 | `goodbye` | `true` | The one-line sign-off after a session |

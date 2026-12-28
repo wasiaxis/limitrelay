@@ -2,18 +2,17 @@
 // only; Tailscale, a private network between your own devices, carries it to your phone. Nothing goes through us.
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { hostname } from 'node:os';
 import path from 'node:path';
-import { StringDecoder } from 'node:string_decoder';
 import { fileURLToPath } from 'node:url';
 import { now, readJson, stateDir, which, writeJson } from './core.js';
 import { terminal } from './dialogs.js';
 import { readNow } from './index.js';
 import { draw } from './qr.js';
 import { hasRoom, installed, TOOLS } from './run.js';
-import { Screen } from './screen.js';
+import { doing, look } from './screens.js';
 import * as swap from './switch.js';
 import { view } from './widget.js';
 
@@ -32,47 +31,6 @@ export const running = () => { const { pid } = load(); return Boolean(pid && exi
 function note(device, what) { try { appendFileSync(path.join(stateDir(), 'remote.log'), `${new Date().toISOString()}  ${device}  ${what}\n`, { mode: 0o600 }); } catch { /* only a record */ } }
 
 // ---- the chats ----
-
-const screens = new Map();
-/** The screen of a window, brought up to date from what its panel keeps. Null when it keeps nothing. */
-export function look(request) {
-  const file = `${request}.out`;
-  let fd;
-  try { fd = openSync(file, 'r'); } catch { screens.delete(request); return null; }
-  try {
-    const { size, ino, mtimeMs } = fstatSync(fd);
-    let s = screens.get(request);
-    // a new file: started again after a change of size, or because the old one had grown long
-    if (!s || s.ino !== ino || size < s.at) { s = { ino, at: 0, screen: null, head: '', words: new StringDecoder('utf8'), version: (s?.version ?? 0) + 1 }; screens.set(request, s); }
-    const buf = Buffer.alloc(65536);
-    for (let n; (n = readSync(fd, buf, 0, buf.length, s.at)) > 0;) {
-      s.at += n;
-      let text = s.words.write(buf.subarray(0, n));
-      if (!s.screen) {
-        s.head += text;
-        const end = s.head.indexOf('\n');
-        if (end < 0) continue;
-        const [cols, rows] = s.head.slice(0, end).split(' ').map(Number);
-        s.screen = new Screen(cols || 80, rows || 24);
-        text = s.head.slice(end + 1);
-      }
-      s.screen.write(text);
-      s.version++;
-    }
-    return s.screen ? { screen: s.screen, version: s.version, quiet: Math.max(0, now() - mtimeMs / 1000) } : null;
-  } finally { closeSync(fd); }
-}
-
-const BUSY = /\b(esc|ctrl\+c) to (interrupt|cancel|stop)\b/i;
-const ASKS = /(❯|›|>|●)\s*1[.)]\s|\(y\/n\)|\[y\/n\]|do you want to|allow (this|command|once)|press enter to (confirm|continue)/i;
-/** What a chat is doing, told from its screen: asks (a question for you), works or waits. */
-export function doing(seen) {
-  if (!seen) return 'unseen';
-  const tail = seen.screen.text().split('\n').slice(-30).join('\n');
-  if (BUSY.test(tail)) return 'works';
-  if (ASKS.test(tail)) return 'asks';
-  return seen.quiet < 3 ? 'works' : 'waits';
-}
 
 const windows = () => swap.open().sort((a, b) => a.pid - b.pid);
 const placeOf = (cwd) => path.basename(cwd || '') || cwd;
@@ -96,7 +54,7 @@ function state(viewOnly) {
     computer: NAME, viewOnly,
     chats: windows().map((w) => {
       const account = swap.names(w.tool).length > 1 ? swap.label(w.tool, w.account) : '';
-      return { id: w.pid, tool: w.tool, name: TOOLS[w.tool]?.name ?? w.tool ?? 'Terminal', account, folder: placeOf(w.cwd), state: doing(look(w.request)), full: Boolean(w.tool && !hasRoom(rows, w.tool, w.account)) };
+      return { id: w.pid, tool: w.tool, name: TOOLS[w.tool]?.name ?? w.tool ?? 'Terminal', account, folder: placeOf(w.cwd), state: doing(look(w.request), w.request, w.tool), full: Boolean(w.tool && !hasRoom(rows, w.tool, w.account)) };
     }),
     limits: v.items.map((i) => ({ provider: i.provider, name: i.name.replace('  ✓', ''), level: i.level, left: i.left, windows: i.windows.map((x) => ({ tag: x.tag, left: x.left, level: x.level, resets: x.resets, at: x.at })) })),
     figures: v.look.figures,
@@ -303,7 +261,7 @@ export function off() {
   if (existsSync(store())) save({ ...data, pid: null, pair: null, hosts: [], served: false });
   // nothing of a screen stays behind
   const dir = path.join(stateDir(), 'requests');
-  if (existsSync(dir)) for (const f of readdirSync(dir)) if (/\.(out|keys)(\.new)?$/.test(f)) rmSync(path.join(dir, f), { force: true });
+  if (existsSync(dir)) for (const f of readdirSync(dir)) if (/\.(out|keys|said)(\.new)?$/.test(f)) rmSync(path.join(dir, f), { force: true });
   return was ? 'Remote control is off. Your phone can no longer see this computer.' : 'Remote control was not on.';
 }
 

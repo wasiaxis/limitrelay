@@ -8,6 +8,7 @@
     {"id":"copilot","name":"Copilot CLI","command":"copilot","maker":"GitHub","get":"npm i -g @github/copilot","npm":"@github/copilot","repo":"github/copilot-cli","weekly":2500368,"stars":11607},
     {"id":"cursor","name":"Cursor CLI","command":"cursor-agent","maker":"Cursor","get":"https://cursor.com/cli"},
     {"id":"qwen","name":"Qwen Code","command":"qwen","maker":"Alibaba","get":"npm i -g @qwen-code/qwen-code","npm":"@qwen-code/qwen-code","repo":"QwenLM/qwen-code","weekly":363743,"stars":31538},
+    {"id":"kimi","name":"Kimi Code","command":"kimi","maker":"Moonshot AI","get":"npm i -g @moonshot-ai/kimi-code","npm":"@moonshot-ai/kimi-code","repo":"MoonshotAI/kimi-code"},
     {"id":"deepseek","name":"DeepSeek","command":"deepseek","maker":"DeepSeek","get":"https://platform.deepseek.com"},
     {"id":"pi","name":"Pi","command":"pi","maker":"Earendil","get":"npm i -g @earendil-works/pi-coding-agent","npm":"@earendil-works/pi-coding-agent","repo":"earendil-works/pi","weekly":9950411,"stars":128707},
     {"id":"amp","name":"Amp","command":"amp","maker":"Amp","get":"npm i -g @ampcode/cli","npm":"@ampcode/cli","weekly":121762},

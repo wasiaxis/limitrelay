@@ -20,6 +20,8 @@ These work anywhere the full word does, also with more after them: `lmr sw codex
 | Short | Full |
 |-------|------|
 | `lmr w` | `lmr watch` |
+| `lmr j` | `lmr jump` |
+| `lmr al` | `lmr alerts` |
 | `lmr b` | `lmr best` |
 | `lmr r` | `lmr relay` |
 | `lmr q` | `lmr queue` |
@@ -27,6 +29,9 @@ These work anywhere the full word does, also with more after them: `lmr sw codex
 | `lmr sw` | `lmr switch` |
 | `lmr wg` | `lmr widget` |
 | `lmr rc` | `lmr remote` |
+| `lmr rf` | `lmr refresh` |
+| `lmr sp` | `lmr speak` |
+| `lmr pic` | `lmr picture` |
 | `lmr gd` | `lmr guide` |
 | `lmr su` | `lmr setup` |
 | `lmr set` | `lmr settings` |
@@ -39,6 +44,7 @@ These work anywhere the full word does, also with more after them: `lmr sw codex
 | Command | Does |
 |---------|------|
 | `lmr` | Usage and reset times for every tool and account |
+| `lmr refresh` | Ask every account now, also those no chat is using. Costs no tokens |
 | `lmr watch` | The same, kept up to date: at once when a limit resets or a window uses some |
 | `lmr --fresh` | Ask every tool now instead of using the reading of the last 3 minutes |
 | `lmr --json` | The same as JSON, for scripts |
@@ -67,6 +73,29 @@ These work anywhere the full word does, also with more after them: `lmr sw codex
 | `lmr checkpoint` · `lmr checkpoint save` · `lmr checkpoint restore <id>` | Snapshots of a git folder; one is made before each move (setting `checkpoint`) |
 | `lmr handoffs` · `lmr handoffs show <n>` · `lmr handoffs remove <n>` · `lmr handoffs clear` | List, read or delete handoff files |
 
+### Inside any AI chat
+
+Type `/lmr` and any command from this page in the chat box, and press Enter:
+
+| Type | Does |
+|------|------|
+| `/lmr` | Ask for a command |
+| `/lmr switch` · `/lmr switch work` | See your accounts, or change to one and keep this chat |
+| `/lmr relay` · `/lmr relay codex` | Move this work to another AI |
+| `/lmr remote` | Your chats on your phone |
+| `/lmr best` · `/lmr usage` | Where there is room, and every limit |
+
+LimitRelay takes the line before the AI sees it: it costs no tokens, and works when that AI is at its limit. The AI keeps working meanwhile; Enter takes you back. It works in every AI opened through LimitRelay (after `lmr setup`). In Claude windows opened another way, the LimitRelay plugin answers `/lmr` instead.
+
+### Speak and add pictures
+
+| Command | Short | Does |
+|---------|-------|------|
+| `lmr speak` | `lmr sp` | Speak instead of typing, in any language. In a chat the words go into the message box |
+| `lmr picture [file...]` | `lmr pic` | Add a copied picture, a screenshot or a file to the chat |
+
+In a chat, use **Ctrl+]** then `v` or `p`, or `/lmr speak` and `/lmr picture`. In the Claude panel, press **speak** or **picture** on the right. Nothing is sent until you press Enter. Speaking needs `lmr voice on` once; it offers this the first time. If it writes the wrong language, set yours: `lmr voice ur`.
+
 ### Panel keys
 
 Press **Ctrl+]**, then:
@@ -76,6 +105,10 @@ Press **Ctrl+]**, then:
 | `r` | Move to the next AI with room |
 | `1`–`9` | Move to the listed AI |
 | `a` `b` `c` | Switch to the listed account (Antigravity and Cursor: sign in with another) |
+| `f` | Refresh: ask every account now, also those no chat is using |
+| `v` | Speak: press it again when you are done, and the words are in the chat box |
+| `p` | Add a picture: the one you copied, a screenshot, or a file |
+| `l` | Any LimitRelay command, as with `/lmr` |
 | `n` | Add another account, in a window of its own |
 | `?` | Open the repository, to star or get help (your CLI keeps running) |
 | `!` | Suggest a feature |
@@ -119,11 +152,19 @@ See your open AI chats on your phone, answer their questions, write to them, and
 
 | Command | Does |
 |---------|------|
-| `lmr remote` · `lmr rc` | Turn it on and show a code to scan with your phone |
+| `lmr remote` · `lmr rc` | Turn it on and show a code to scan with your phone. Needs Tailscale; supporters can also use a web link |
+| `lmr remote link` · `lmr remote tailscale` | ♥ Connect through a web link (easiest) or your Tailscale network (most private) |
+| `lmr remote apps on` · `lmr remote apps off` | ♥ Show new Claude and Antigravity chats in their own phone apps too |
 | `lmr remote on --view` | Phones can look, not type |
 | `lmr remote off` | Turn it off |
 | `lmr remote status` · `lmr remote devices` | Is it on, and which phones can get in |
+| `lmr remote pause 2` · `lmr remote resume 2` | ♥ Stop a phone for now, and let it back in |
+| `lmr remote look 2` | ♥ That phone may look, not type (`resume` gives full control again) |
+| `lmr remote main 2` | ♥ Make it the main phone, which manages the others |
 | `lmr remote forget 1` · `lmr remote forget all` | Take a phone out |
+| `lmr voice` · `lmr voice on` · `lmr voice off` · `lmr voice ur` · `lmr voice auto` | Speech to text, written down by this computer: is it on, set it up (one download), remove it, or say which language you speak |
+| `lmr remote screen on\|off` · `lmr remote screen on 4` | ♥ Use the whole computer from your main phone: screen, mouse and keyboard. Off to begin with. With a number, allow or stop another phone |
+| `lmr remote add <link>` · `lmr remote computers` · `lmr remote drop 1` | ♥ Put another computer in this one's app, list them, or take one out |
 | `lmr remote on --port=47616` | Use another port on this computer |
 | `lmr remote on --host=pc.example.com` | You bring your own private way in, over HTTPS, instead of Tailscale |
 
@@ -164,7 +205,10 @@ A colour of your own: `lmr widget accent '#ff8800'`.
 | `lmr cap 97` | Set the cap for both windows |
 | `lmr cap 5h 97` · `lmr cap week 98` | Set one of them |
 | `lmr warn 70` · `lmr crit 90` | Warning and critical colours and alerts |
+| `lmr supporter` · `lmr supporter <key>` · `lmr supporter <file>` · `lmr supporter off` | See your support, put in your key and then the phone app we sent, or take the key out. Checked on your computer only. ♥ marks what is [for supporters](../SPONSORS.md#for-supporters) |
 | `lmr notify on\|off` | Desktop notifications |
+| `lmr alerts all\|asks\|off` | A card when an AI needs you, with the project and the question; a click opens that chat. `asks` leaves out finished work. `lmr alerts test` shows one now |
+| `lmr jump` · `lmr jump 2` · `lmr jump list` | Go to the chat that asks you something, or to one from the list |
 | `lmr theme default\|mono\|colorblind\|neon` | Terminal colours |
 | `lmr bar on\|off` | The two-line terminal panel |
 | `lmr clock on\|off\|12\|24` | The running clock in the terminal panel, and its hours |

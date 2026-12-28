@@ -1193,6 +1193,7 @@ function run(argv) {
       draw();
       $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(0.25)); // seen, even when the answer is quick
       READING = false;
+      cli_('refresh --behind'); // accounts no chat is using take a few seconds; the panel redraws when they are in
       refresh();
       draw();
     },

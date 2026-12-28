@@ -19,7 +19,7 @@ Free and open source, by [WasiAxis](https://www.wasiaxis.com/).
 | **Every system** | Testing on macOS, Linux and Windows with each release |
 | **Every CLI** | Keeping up as AI tools appear, change and retire |
 | **Your requests** | Time for the fixes and features people ask for |
-| **Staying free** | No paid tier, no accounts with us, no usage data without a yes |
+| **Staying free** | Everything in this repository is free and stays free. No accounts with us, no usage data without a yes |
 
 ## Give any amount
 
@@ -27,6 +27,18 @@ There is no minimum and no maximum, once or regularly.
 
 - Every sponsor is listed here with a name and link, if you want to be.
 - Our largest sponsors also have their logo in the README.
+
+## For supporters
+
+As a thank-you, supporters get the full phone app, which is not part of this repository:
+
+- Whole conversations, pictures, speech to text, recent chats, and new chats in any folder
+- A web link to your phone, without Tailscale
+- The whole computer on your phone: screen, mouse and keyboard
+- Several computers in one app
+- Notifications when an AI needs you
+
+Email [info@wasiaxis.com](mailto:info@wasiaxis.com?subject=LimitRelay%20supporter) or message us on [WhatsApp](https://wa.me/923156877105?text=I%20would%20like%20the%20LimitRelay%20supporter%20app) after you send your support. We reply with your key and the app: `lmr supporter <key>`, then `lmr supporter <file>`. The key is checked on your computer only; nothing is sent to us.
 
 ## Bank transfer
 

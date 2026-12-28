@@ -129,3 +129,37 @@ test('a wide window has the large clock, a narrow one the small, and a used up A
   expect(await ui.find({ type: 'Text', text: /[┏╺╻┗]/ })).toBeUndefined()
   await ui.unmount()
 })
+
+test('speak and picture are on the right; what was said goes into the message box, not to Claude', async ($, on) => {
+  const list = JSON.stringify([{ provider: 'claude', label: '', active: true, t: 1, note: '', windows: { five_hour: { pct: 6, resets: 4102444800 } } }])
+  const ran: string[][] = []
+  const filled: any[] = []
+  const clock = mock.clock(on)
+  const second = async () => { await clock.advance(1000); await new Promise(r => setTimeout(r, 100)) }
+  let now: any = { what: 'Listening', live: true, at: Date.now(), text: '' }
+  on('command.register', () => ({ value: { command: 'limits' } }))
+  on('session.usage', () => ({ value: { startedAt: 0, context: {}, rateLimits: [] } }))
+  on('process.run', (_, e) => { const a = e.argv.slice(2); ran.push(a); return { value: { exitCode: 0, stdout: a[1]?.startsWith('--result') ? JSON.stringify(now) : a.includes('panel-info') ? INFO : list, stderr: '' } } })
+  on('session.id', () => ({ value: 'chat-one' }))
+  on('env.get', () => ({ value: '/home/me' }))
+  on('fs.list', () => ({ value: [] }))
+  on('prompt.fill', (_, e) => { filled.push(e); return { isFilled: true } as any })
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await new Promise(r => setTimeout(r, 50))
+  const ui = await $.ui.mount({ plugin: 'limitrelay', component: 'AbovePrompt', surface: 'terminal', props: { hasSurvey: false } } as any)
+  expect(await ui.find({ type: 'Button', key: 'picture' })).toBeDefined()
+  await ui.press({ key: 'speak' })
+  expect(ran.some(a => a.join(' ') === 'speak --toggle --for=chat-one')).toBe(true)
+  await second()
+  expect(await ui.find({ type: 'Text', text: /● Listening/ })).toBeDefined()
+  await ui.press({ key: 'speak' })
+  expect(ran.some(a => a.join(' ') === 'speak --toggle')).toBe(true)
+  now = { what: '', text: 'add a search box ' }
+  await second()
+  expect(filled.map(f => [f.text, f.mode])).toEqual([['add a search box ', 'insert']])
+  await ui.press({ key: 'refresh' })
+  expect(ran.some(a => a.join(' ') === 'refresh --now')).toBe(true)
+  await ui.unmount()
+})
