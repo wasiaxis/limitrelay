@@ -594,6 +594,12 @@ test('the Windows taskbar widget draws its panel and its strip', { skip: process
     assert.match(drawn, new RegExp(`choices=${choices}\\b`));
     if (pcs.length) execFileSync('powershell', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', script, '-Node', process.execPath, '-Cli', bin, '-Once', '-View', file, '-Png', png.replace(/\.png$/, '-supporter.png')], { encoding: 'utf8', timeout: 90000 });
   }
+  // what supporters get, locked: Back, five features, a key, and how to support
+  const shopFile = path.join(temp(), 'shop.json');
+  writeFileSync(shopFile, JSON.stringify({ ...JSON.parse(readFileSync(view, 'utf8')), supporters: { on: false, sub: 'Phone app, other PCs, notifications', items: ['The full phone app', 'Your other PCs from this one', 'Your whole PC on your phone', 'All your computers in one app', 'Notifications on your phone'].map((title, i) => ({ id: `f${i}`, title, does: 'What it does', locked: true })) } }));
+  const shop = (...more) => execFileSync('powershell', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', script, '-Node', process.execPath, '-Cli', bin, '-Once', '-View', shopFile, ...more], { encoding: 'utf8', timeout: 90000 });
+  assert.match(shop('-Show', 'supporters', '-Png', png.replace(/\.png$/, '-shop.png')), /choices=8\b/);
+  shop('-Png', png.replace(/\.png$/, '-locked.png'));
   const apps = execFileSync('powershell', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', script, '-Node', process.execPath, '-Cli', bin, '-Once', '-View', view, '-Show', 'desktop', '-Png', png.replace(/\.png$/, '-desktop.png')], { encoding: 'utf8', timeout: 90000 });
   assert.match(apps, /choices=8/); // Back, three accounts, one more for each app, and two apps to get
   const own = png.replace(/\.png$/, '-account.png');

@@ -557,6 +557,9 @@ class View:
         self.desktop(page)
         self.accounts(page)
         self.computers(page)
+        extra = v.get('supporters') or {}
+        if extra and not extra.get('on'):
+            self.action(page, '🔒  For supporters', extra['sub'], lambda _: self.run(['widget', 'unlock']) if shutil.which('zenity') else self.run(['supporter'], True))
 
         row = box(False, 4)
         row.set_homogeneous(True)

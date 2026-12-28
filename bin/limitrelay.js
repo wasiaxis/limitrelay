@@ -98,10 +98,16 @@ function menu(rows, tool, desk = null) {
 
 /** Another computer in a window here, for supporters. */
 async function otherPc(words) {
-  const { missing, plus } = await import('../src/plus.js');
-  const full = await plus();
-  if (!full?.pcs) throw new Error(missing() || (await import('../src/features.js')).why('screen'));
-  return full.pcs(words);
+  const { plus, withPcs } = await import('../src/plus.js');
+  if (!(await plus()) || !withPcs()) await locked('pc');
+  return (await plus()).pcs(words);
+}
+
+/** A feature for supporters that is not open here. In a terminal a card with buttons, and on once it is open; elsewhere an error in words. */
+async function locked(id) {
+  const { offer, talks, words } = await import('../src/shop.js');
+  if (!talks()) throw new Error(words(id));
+  if (!(await offer(id))) process.exit(0);
 }
 
 /** Tells the LimitRelay window around this chat which chat it is, so that a move takes the right one. */
@@ -300,9 +306,9 @@ async function main(typed) {
     accounts.outside();
     const words = args.filter((a) => !a.startsWith('--')).slice(1);
     const { missing, plus } = await import('../src/plus.js');
-    const full = await plus();
+    let full = await plus();
     const only = { link: 'phone', apps: 'phone', screen: 'screen', add: 'computers', computers: 'computers', drop: 'computers', pause: 'phone', resume: 'phone', look: 'phone', main: 'phone' }[words[0]] ?? (flags.has('--link') && 'phone');
-    if (!full && only) throw new Error(missing() || (await import('../src/features.js')).why(only));
+    if (!full && only) { await locked(only); full = await plus(); }
     if (!full && missing()) console.log(`${missing()}\n`);
     const said = await (full ?? await import('../src/remote.js')).command(words, { viewOnly: flags.has('--view'), link: flags.has('--link'), host: value('host') ?? '', port: Number(value('port')) || undefined });
     return said === null ? undefined : console.log(said);
@@ -498,7 +504,7 @@ async function main(typed) {
   if (command === 'completion') return console.log(manage.completion(target));
   if (command === 'about') return console.log(about());
   if (command === 'version') return console.log(VERSION);
-  if (command === 'supporter') return console.log(await (await import('../src/features.js')).command(target));
+  if (command === 'supporter') return console.log(await (await import('../src/features.js')).command(target, extra));
   if (command === 'jump') return console.log(await (await import('../src/attention.js')).jump(target, (t) => TOOLS[t]?.name ?? 'Terminal'));
   if (command === 'alerts') {
     if (target === 'test') return console.log(await (await import('../src/attention.js')).trial('Claude'));
@@ -570,6 +576,7 @@ async function main(typed) {
     }
     if (target === 'offer') return void manage.set('offer', tool);
     if (target === 'pc') return void (await otherPc(tool ? [tool] : []).catch((e) => (dialogs.available() ? dialogs.tell(e.message) : console.log(e.message))));
+    if (target === 'unlock') return void (await widget.unlock(tool));
     if (target === 'apps') return void (await widget.manageDesktop());
     if (target === 'profile') return void (await widget.profile(tool, account, args.filter((a) => !a.startsWith('--'))[4]));
     if (target === 'app') return void (await widget.desktopAccount(tool, account, args.filter((a) => !a.startsWith('--'))[4]));

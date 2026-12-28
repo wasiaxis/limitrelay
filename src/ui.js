@@ -7,10 +7,10 @@ export const VERSION = JSON.parse(readFileSync(new URL('../package.json', import
 export const COPYRIGHT = `© 2026 WasiAxis (Waseem Saleem Samejo) · Apache 2.0 licence`;
 
 const colour = () => process.env.NO_COLOR === undefined && process.env.TERM !== 'dumb' && (process.stdout.isTTY || process.env.FORCE_COLOR);
-const paint = (code, text) => (colour() ? `\x1b[${code}m${text}\x1b[0m` : text);
+export const paint = (code, text) => (colour() ? `\x1b[${code}m${text}\x1b[0m` : text);
 /** The designed screens are for people; scripts and pipes keep plain lines. */
 const pretty = () => Boolean(process.stdout.isTTY || process.env.FORCE_COLOR);
-const width = () => Math.min(process.stdout.columns || 80, 78);
+export const width = () => Math.min(process.stdout.columns || 80, 78);
 const bare = (text) => text.replace(/\x1b\[[0-9;]*m/g, '');
 
 const LOGO = [

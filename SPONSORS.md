@@ -23,14 +23,14 @@ Free and open source, by [WasiAxis](https://www.wasiaxis.com/).
 
 ## Give any amount
 
-There is no minimum and no maximum, once or regularly.
+A gift can be any amount, once or regularly. The [supporter features](#for-supporters) start at $5 a month.
 
 - Every sponsor is listed here with a name and link, if you want to be.
 - Our largest sponsors also have their logo in the README.
 
 ## For supporters
 
-As a thank-you, supporters get the full phone app, which is not part of this repository:
+**From $5 a month, and $10 if you can.** As a thank-you, supporters get more, which is not part of this repository. In the widget these have a lock: click one to ask us for it. In a terminal: `lmr supporter`.
 
 - Whole conversations, pictures, speech to text, recent chats, and new chats in any folder
 - A web link to your phone, without Tailscale
@@ -39,7 +39,7 @@ As a thank-you, supporters get the full phone app, which is not part of this rep
 - Several computers in one app
 - Notifications when an AI needs you
 
-Email [info@wasiaxis.com](mailto:info@wasiaxis.com?subject=LimitRelay%20supporter) or message us on [WhatsApp](https://wa.me/923156877105?text=I%20would%20like%20the%20LimitRelay%20supporter%20app) after you send your support. We reply with your key and the app: `lmr supporter <key>`, then `lmr supporter <file>`. The key is checked on your computer only; nothing is sent to us.
+Email [info@wasiaxis.com](mailto:info@wasiaxis.com?subject=LimitRelay%20supporter) or message us on [WhatsApp](https://wa.me/923156877105?text=I%20would%20like%20the%20LimitRelay%20supporter%20app). We tell you how to support, and once it has arrived we send your key and the app: `lmr supporter <key>`, then `lmr supporter <file>`. The key is checked on your computer only; nothing is sent to us.
 
 ## Bank transfer
 

@@ -154,6 +154,14 @@ def show(data):
     menu.append(at)
     add(menu, 'Refresh', refresh)
     add(menu, 'Control from your phone', lambda *_: terminal('remote'))
+    extra = data.get('supporters') or {}
+    if extra and not extra.get('on'):
+        at = Gtk.MenuItem(label='🔒  For supporters')
+        rows = Gtk.Menu()
+        for o in extra['items']:
+            add(rows, o['title'], lambda *_, o=o: subprocess.Popen([NODE, CLI, 'widget', 'unlock', o['id']]) if shutil.which('zenity') else terminal('supporter'))
+        at.set_submenu(rows)
+        menu.append(at)
     if data.get('pcs') is not None:
         at = Gtk.MenuItem(label='Computers')
         rows = Gtk.Menu()

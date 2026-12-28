@@ -242,7 +242,7 @@ Using more than one account to work around usage limits may conflict with a prov
 
 - [Star the repository](https://github.com/wasiaxis/limitrelay), so others can find it
 - [Send feedback](https://github.com/wasiaxis/limitrelay/issues/new?template=feedback.md&title=Feedback), [report a bug](https://github.com/wasiaxis/limitrelay/issues/new?template=bug_report.md) or [suggest a feature](https://github.com/wasiaxis/limitrelay/issues/new?template=feature_request.md)
-- [Sponsor LimitRelay](SPONSORS.md) to keep it free and working on every system
+- [Support LimitRelay](SPONSORS.md#for-supporters) to keep it free and working on every system. Supporters get the full phone app, their other PCs in a window, and notifications on the phone
 - Contribute: start with [CONTRIBUTING.md](CONTRIBUTING.md) or an issue where [help is wanted](https://github.com/wasiaxis/limitrelay/labels/help%20wanted). Testing on your system helps as much as code.
 - Work with us: [info@wasiaxis.com](mailto:info@wasiaxis.com) · [wasiaxis.com](https://www.wasiaxis.com/) · [WhatsApp](https://wa.me/923156877105)
 

@@ -2,7 +2,7 @@
 // work), or off (built, not offered yet). A supporter's key is checked here, on this computer; nothing is sent anywhere.
 import { createPublicKey, verify } from 'node:crypto';
 import path from 'node:path';
-import { readJson, stateDir, writeJson } from './core.js';
+import { openUrl, readJson, stateDir, SUPPORT, writeJson } from './core.js';
 
 export const FEATURES = {
   phone: { for: 'supporters', name: 'The full phone app' },
@@ -10,6 +10,16 @@ export const FEATURES = {
   computers: { for: 'supporters', name: 'Several computers in one app' },
   phoneAlerts: { for: 'supporters', name: 'Notifications on your phone when an AI needs you' },
 };
+/** What support costs; every card says it in these words. */
+export const AMOUNT = 'from $5 a month, and $10 if you can';
+/** What supporters get, in the words people see: in the widget, on the simple phone page and in `limitrelay supporter`. */
+export const OFFER = [
+  { id: 'phone', brief: 'Whole chats, pictures, speech, web link', needs: 'phone', title: 'The full phone app', does: 'Whole conversations, pictures, speech, new chats in any folder, and a web link without Tailscale.' },
+  { id: 'pc', brief: 'Their screen, your mouse and keyboard', needs: 'screen', title: 'Your other PCs from this one', does: 'Their screen in a window, with your mouse and keyboard. Mac, Windows and Linux.' },
+  { id: 'screen', brief: 'See it, click and type from anywhere', needs: 'screen', title: 'Your whole PC on your phone', does: 'See the screen, click and type, from anywhere.' },
+  { id: 'computers', brief: 'One phone for every PC you work on', needs: 'computers', title: 'All your computers in one app', does: 'One phone for every PC you work on.' },
+  { id: 'alerts', brief: 'Know at once when an AI needs you', needs: 'phoneAlerts', title: 'Notifications on your phone', does: 'Know at once when an AI needs you. A tap opens that chat.' },
+];
 export const PUBLIC = 'MCowBQYDK2VwAyEAuI0Q7D2uS2fG2CJ1Ta9BUoS9WCZwyhsYTi5U_7DAtag';
 const store = () => path.join(stateDir(), 'supporter.json');
 
@@ -30,12 +40,26 @@ export function has(id, list = FEATURES, who = supporter) {
   const f = list[id];
   return !f || f.for === 'everyone' || (f.for === 'supporters' && Boolean(who()));
 }
-export const why = (id, list = FEATURES) => (list[id]?.for === 'off' ? `${list[id].name}: not available yet.` : `${list[id]?.name}: this is for people who support LimitRelay. How to: limitrelay support. Have a key? limitrelay supporter <key>`);
+export const why = (id, list = FEATURES) => (list[id]?.for === 'off' ? `${list[id].name}: not available yet.` : `${list[id]?.name}: this is for people who support LimitRelay. Ask us for it: limitrelay supporter ask. Have a key? limitrelay supporter <key>`);
+/** Everything for supporters, each open or locked here, with a message to ask for it that is ready to send. */
+export function shop(list = FEATURES, who = supporter) {
+  return OFFER.filter((o) => list[o.needs]?.for === 'supporters').map(({ id, needs, title, does, brief }) => {
+    const words = `Hello! I would like this for LimitRelay supporters: ${title}. How can I support you and get a key?`;
+    return { id, title, does, brief, locked: !has(needs, list, who), ask: `${SUPPORT.whatsapp}?text=${encodeURIComponent(words)}`, mail: `mailto:${SUPPORT.email}?subject=${encodeURIComponent('LimitRelay supporter')}&body=${encodeURIComponent(words)}` };
+  });
+}
 /** Stops here when it is not for this computer. */
 export function need(id) { if (!has(id)) throw Object.assign(new Error(why(id)), { code: 402 }); }
 
 const day = (t) => new Date(t * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
-export async function command(key) {
+export async function command(key, id) {
+  if (key === 'ask') {
+    const all = shop(), one = id ? all.find((o) => o.id === id) : all[0];
+    if (!one) throw new Error(`Ask for one of these: ${all.map((o) => o.id).join(', ')}`);
+    const link = id ? one.ask : `${SUPPORT.whatsapp}?text=${encodeURIComponent('Hello! I would like the LimitRelay supporter features. How can I support you and get a key?')}`;
+    openUrl(link);
+    return `WhatsApp opens with a message to us; nothing is sent until you press Send there.\nNo WhatsApp? Write to ${SUPPORT.email}\n\n${link}`;
+  }
   if (key && !key.startsWith('LR-') && key !== 'off') { // the file with the phone app
     if (!supporter()) throw new Error('Put your key in first: limitrelay supporter <key>');
     return `The phone app for supporters is in (${(await import('./plus.js')).putIn(key)}). Start it: limitrelay remote`;
@@ -47,6 +71,6 @@ export async function command(key) {
     if (s.until < Date.now() / 1000) throw new Error(`This key ended on ${day(s.until)}. Thank you for your support! A new one: limitrelay support`);
     writeJson(store(), { key: key.trim() }, 0o600);
   }
-  const s = supporter(), extra = Object.values(FEATURES).filter((f) => f.for === 'supporters').map((f) => `  ${has(Object.keys(FEATURES).find((k) => FEATURES[k] === f)) ? '✓' : '·'} ${f.name}`);
-  return [s ? `Thank you, ${s.name}! Your support runs until ${day(s.until)}.` : 'No supporter key here. LimitRelay works without one.', ...(extra.length ? ['', 'For supporters', ...extra] : ['', 'Every feature is open to everyone now.']), ...(s ? [(await import('./plus.js')).missing()].filter(Boolean).flatMap((t) => ['', t]) : ['', 'Support LimitRelay: limitrelay support'])].join('\n');
+  const s = supporter(), extra = shop().flatMap((o) => [`  ${o.locked ? '🔒' : '✓ '} ${o.title}  (${o.id})`, `      ${o.does}`]);
+  return [s ? `Thank you, ${s.name}! Your support runs until ${day(s.until)}.` : 'No supporter key here. LimitRelay works without one.', ...(extra.length ? ['', `For supporters: ${AMOUNT}`, ...extra] : ['', 'Every feature is open to everyone now.']), ...(s ? [(await import('./plus.js')).missing()].filter(Boolean).flatMap((t) => ['', t]) : ['', 'Ask us for any of them:  limitrelay supporter ask', 'How to support:          limitrelay support', 'Have a key?              limitrelay supporter <key>'])].join('\n');
 }

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.17.2
+
+- **See what supporters get.** The widget, the phone page and `lmr supporter` show each feature with a lock. Choose one to read what it does and ask us for it; a key goes in there too. Support starts at $5 a month.
+- **A clear card in the terminal** when a supporter feature is not open yet, with buttons to ask for it or put in a key. Before, it was one bare line.
+- `lmr pc share` shows the line to type in a box, with a countdown, and says when the other PC is connected.
+- Fixed: links with more than one part, such as a prepared email, opened cut short on Windows.
+
 ## 0.17.1
 
 - **Paste pictures into any AI.** Copy a picture, or several files at once, and press Ctrl+V in the chat: all of them are attached, up to 20.

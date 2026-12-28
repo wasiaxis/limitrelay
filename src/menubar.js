@@ -241,6 +241,12 @@ const pcsPage = { title: 'Computers', rows: (v) => (v.pcs || []).map((c) => ({ t
   { title: (v.pcs || []).length ? 'All computers, or add one…' : 'Add a computer…', sub: 'Its screen in a window, with your mouse and keyboard', icon: 'plus.circle', run: ['behind', 'pc'] },
   { title: 'Let another PC use this one…', sub: 'Shows a line of words to type there', icon: 'rectangle.connected.to.line.below', run: ['terminal', ' pc share'] },
 ]) };
+// what supporters get: an open one is used, a locked one says what it is and how to ask for it
+const supporterPage = { title: 'For supporters', rows: (v) => v.supporters.items.map((o) => ({ title: o.title, sub: o.does, icon: o.locked ? 'lock.fill' : 'checkmark.circle.fill',
+  run: o.locked ? ['behind', `unlock ${o.id}`] : o.id === 'pc' ? ['page', pcsPage] : ['terminal', ' remote'] })).concat(v.supporters.on ? [] : [
+  { title: 'I have a key…', icon: 'key', run: ['behind', 'unlock key'] },
+  { title: 'How to support', icon: 'heart', run: ['visit', v.links.support] },
+]) };
 let CHECKING = false; // while GitHub is being asked
 let READING = false; // while the limits are being read
 const settingsPage = { title: 'Settings', rows: (v) => [
@@ -249,7 +255,8 @@ const settingsPage = { title: 'Settings', rows: (v) => [
   { title: 'Refresh now', icon: 'arrow.clockwise', run: ['refresh'] },
   { title: v.version.title, sub: CHECKING ? 'Asking GitHub…' : v.version.sub, icon: 'arrow.down.circle', run: v.version.ready ? ['terminal', ' update'] : ['check'] },
   { title: 'Control from your phone', sub: 'See and answer your open chats, anywhere', icon: 'iphone', run: ['terminal', ' remote'] },
-  v.pcs ? { title: 'Computers', sub: 'Use your other PCs from here', icon: 'desktopcomputer', more: true, run: ['page', pcsPage] } : { title: 'Use your other PCs from here', sub: '♥ For supporters', icon: 'desktopcomputer', run: ['visit', v.links.support] },
+  ...(v.pcs ? [{ title: 'Computers', sub: 'Use your other PCs from here', icon: 'desktopcomputer', more: true, run: ['page', pcsPage] }] : []),
+  { title: 'For supporters', sub: v.supporters.sub, icon: v.supporters.on ? 'heart.fill' : 'lock.fill', more: true, run: ['page', supporterPage] },
   { title: 'Restart the widget', sub: 'If something looks wrong or stuck', icon: 'arrow.triangle.2.circlepath', run: ['behind', 'restart'] },
   { title: 'Quit LimitRelay', icon: 'xmark.circle', run: ['quit'] },
 ] };
@@ -803,6 +810,7 @@ function build(v, tallest, page, wideAs, tight = 0) {
     if (v.move) rows.push({ title: 'Move work to another AI…', icon: 'arrowshape.turn.up.right', run: ['behind', 'move'] });
     if (v.resume) rows.push({ title: v.resume.title, sub: v.resume.sub, icon: 'clock.arrow.circlepath', run: ['behind', `continue ${v.resume.tool}`] });
     rows.push({ title: 'History and usage', icon: 'chart.bar', run: ['page', historyPage], more: true });
+    if (!v.supporters.on) rows.push({ title: 'For supporters', sub: v.supporters.sub, icon: 'lock.fill', run: ['page', supporterPage], more: true });
     (v.problems || []).forEach((p) => rows.push({ title: `${p.name}: ${p.text}`, icon: 'exclamationmark.triangle.fill', run: ['visit', p.url] }));
     if (v.best) rows.push({ title: `Start work in ${v.best}`, icon: 'play.fill', run: ['terminal', ' go'], key: 's' });
     rows.push({ title: 'Open LimitRelay', icon: 'macwindow', run: ['terminal', ''], key: 'o' });
@@ -830,7 +838,7 @@ function build(v, tallest, page, wideAs, tight = 0) {
       targets.push({ box, x, at: top, w: wide - 4, h: 44, fill: P.tile, hover: rgb(...ACCENT, 0.24), run: r.run, key: r.key });
     });
     top += 48;
-    rows = rows.filter((r) => ['exclamationmark.triangle.fill', 'arrow.left.arrow.right', 'clock.arrow.circlepath', 'arrowshape.turn.up.right', 'person.crop.circle', 'chart.bar'].includes(r.icon));
+    rows = rows.filter((r) => ['exclamationmark.triangle.fill', 'arrow.left.arrow.right', 'clock.arrow.circlepath', 'arrowshape.turn.up.right', 'person.crop.circle', 'chart.bar', 'lock.fill'].includes(r.icon));
   }
   const per = !page && width > WIDTH ? 2 : 1;
   const single = page && page.single;
@@ -1094,7 +1102,7 @@ function run(argv) {
     }
     themed(null, v.look.theme);
     const main = build(v, 2000);
-    const behindIt = { history: historyPage, calendar: calendarPage, focus: focusPage, tasks: tasksPage, remind: remindPage, switch: switchPage, settings: settingsPage, pcs: pcsPage, account: v.accounts[0] && accountPage(v.accounts[0].tool, v.accounts[0].names[0]), terminal: terminalPage, desktop: desktopPage }[argv[3]];
+    const behindIt = { history: historyPage, calendar: calendarPage, focus: focusPage, tasks: tasksPage, remind: remindPage, switch: switchPage, settings: settingsPage, pcs: pcsPage, supporters: supporterPage, account: v.accounts[0] && accountPage(v.accounts[0].tool, v.accounts[0].names[0]), terminal: terminalPage, desktop: desktopPage }[argv[3]];
     const built = behindIt ? build(v, 1100, behindIt, main.width) : main;
     const content = $.NSBox.alloc.initWithFrame($.NSMakeRect(0, 0, built.width, built.height));
     content.boxType = 4;

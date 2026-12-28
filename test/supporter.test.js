@@ -50,3 +50,33 @@ test('other computers in the widget are only there for supporters', async () => 
   delete process.env.LIMITRELAY_KEY;
   try { if (!features.supporter()) assert.equal(view([]).pcs, null); } finally { if (key) process.env.LIMITRELAY_KEY = key; }
 });
+
+test('what is for supporters is shown with a lock, and can be asked for', async () => {
+  const locked = features.shop(features.FEATURES, () => null), open = features.shop(features.FEATURES, () => ({ name: 'Ada', until: 4e9 }));
+  assert.ok(locked.length >= 5 && locked.every((o) => o.locked && o.title && o.does && o.brief.length < 42), 'each says what it is');
+  assert.ok(open.every((o) => !o.locked));
+  for (const o of locked) {
+    assert.ok(new URL(o.ask).searchParams.get('text').includes(o.title), 'the message names what is asked for');
+    assert.match(o.mail, /^mailto:[^?]+\?subject=[^&\s]+&body=[^&\s]+$/);
+  }
+  assert.deepEqual(features.shop({ ...features.FEATURES, screen: { for: 'everyone' } }, () => null).map((o) => o.id), ['phone', 'computers', 'alerts'], 'what is free is not offered');
+  const home = path.join(mkdtempSync(path.join(tmpdir(), 'lr-shop-')), 'state'), was = [process.env.LIMITRELAY_HOME, process.env.LIMITRELAY_KEY];
+  process.env.LIMITRELAY_HOME = home; delete process.env.LIMITRELAY_KEY;
+  try {
+    const { unlock, view } = await import('../src/widget.js'), { dropped, menu, words } = await import('../src/shop.js');
+    const v = view([]).supporters;
+    assert.equal(v.on, false); assert.ok(v.items.every((o) => o.locked));
+    const went = [], told = [], ui = (at, key) => ({ pick: async () => at, ask: async () => key, tell: async (t) => { told.push(t); } });
+    for (const at of [0, 1, 2]) await unlock('pc', ui(at), (u) => went.push(u));
+    assert.match(went[0], /wa\.me/); assert.match(went[1], /^mailto:/); assert.match(went[2], /SPONSORS\.md#for-supporters/);
+    assert.equal(await unlock('key', ui(null, 'LR-made.up')), false); assert.match(told[0], /not a LimitRelay supporter key/);
+    assert.equal(await unlock('pc', ui(null)), false, 'closed');
+    assert.match(words('pc'), /people who support LimitRelay[^]*wa\.me[^]*lmr supporter <key>/);
+    assert.equal(dropped("/Users/a/My\\ File.lrp ", 'darwin'), '/Users/a/My File.lrp');
+    assert.equal(dropped('"C:\\Users\\a b\\x.lrp"', 'win32'), 'C:\\Users\\a b\\x.lrp');
+    assert.equal(dropped("'/home/a b/x.lrp'", 'linux'), '/home/a b/x.lrp');
+    // the buttons in a terminal: down, down, Enter; a number; Esc
+    const { PassThrough } = await import('node:stream');
+    for (const [typed, n] of [['\x1b[B\x1b[B\r', 2], ['4', 3], ['9q', -1]]) { const i = new PassThrough(), o = new PassThrough(), done = menu(['a', 'b', 'c', 'd'], i, o); i.write(typed); assert.equal(await done, n); }
+  } finally { for (const [i, k] of ['LIMITRELAY_HOME', 'LIMITRELAY_KEY'].entries()) if (was[i] === undefined) delete process.env[k]; else process.env[k] = was[i]; }
+});

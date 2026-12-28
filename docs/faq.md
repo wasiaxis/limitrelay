@@ -54,7 +54,7 @@ The panel and the widget say **last worked** with the time, and when a limit is 
 
 ### Is it free?
 
-Yes. LimitRelay is free and open source under Apache 2.0, and what is free today stays free. The full phone app is a separate thank-you for [people who support the work](../SPONSORS.md#for-supporters).
+Yes. LimitRelay is free and open source under Apache 2.0, and what is free today stays free. The full phone app and using your other PCs are a separate thank-you for [people who support the work](../SPONSORS.md#for-supporters), from $5 a month.
 
 ### Does it send my code, chats or logins anywhere?
 

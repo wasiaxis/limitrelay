@@ -213,6 +213,7 @@ A colour of your own: `lmr widget accent '#ff8800'`.
 | `lmr cap 97` | Set the cap for both windows |
 | `lmr cap 5h 97` · `lmr cap week 98` | Set one of them |
 | `lmr warn 70` · `lmr crit 90` | Warning and critical colours and alerts |
+| `lmr supporter ask` · `lmr supporter ask pc` | ♥ Ask us for the supporter features, or for one: `phone`, `pc`, `screen`, `computers` or `alerts`. A WhatsApp message opens, ready to send |
 | `lmr supporter` · `lmr supporter <key>` · `lmr supporter <file>` · `lmr supporter off` | See your support, put in your key and then the phone app we sent, or take the key out. Checked on your computer only. ♥ marks what is [for supporters](../SPONSORS.md#for-supporters) |
 | `lmr notify on\|off` | Desktop notifications |
 | `lmr alerts all\|asks\|off` | A card when an AI needs you, with the project and the question; a click opens that chat. `asks` leaves out finished work. `lmr alerts test` shows one now |

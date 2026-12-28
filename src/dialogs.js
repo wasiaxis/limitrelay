@@ -9,7 +9,7 @@ const call = (exe, args, env) => new Promise((resolve) => {
   execFile(exe, args, { env: { ...process.env, ...env }, encoding: 'utf8', windowsHide: true }, (error, out) => resolve(error ? null : out.replace(/\r?\n$/, '')));
 });
 const windows = (script, text) => call(which('powershell') ?? 'powershell', ['-NoProfile', '-STA', '-Command', `Add-Type -AssemblyName System.Windows.Forms; ${script}`], { LIMITRELAY_TEXT: text });
-const file = (name) => fileURLToPath(new URL(`./${name}`, import.meta.url));
+const ownFile = (name) => fileURLToPath(new URL(`./${name}`, import.meta.url));
 
 export const available = () => process.platform === 'darwin' || process.platform === 'win32' || Boolean(which('zenity'));
 
@@ -18,8 +18,8 @@ export function show(spec, signal, png) {
   const { theme, accent } = look();
   const json = JSON.stringify({ theme, accent: ACCENTS[accent], links: [[credit(), SUPPORT.site], ['♥ Support', SUPPORT.sponsor]], ...spec });
   const [exe, args] = process.platform === 'darwin'
-    ? ['/usr/bin/osascript', ['-l', 'JavaScript', file('window.js'), json, ...(png ? [png] : [])]]
-    : [which('powershell') ?? 'powershell', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', file('window.ps1'), ...(png ? ['-Png', png] : [])]];
+    ? ['/usr/bin/osascript', ['-l', 'JavaScript', ownFile('window.js'), json, ...(png ? [png] : [])]]
+    : [which('powershell') ?? 'powershell', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', ownFile('window.ps1'), ...(png ? ['-Png', png] : [])]];
   return new Promise((resolve) => {
     execFile(exe, args, { env: { ...process.env, LIMITRELAY_DIALOG: json }, encoding: 'utf8', windowsHide: true, signal }, (error, out) => {
       try { resolve(error ? null : JSON.parse(out.trim())); } catch { resolve(null); }
@@ -66,6 +66,13 @@ export async function pick(text, items, { icons, danger, back, at: start } = {})
   const r = await zenity(['--list', `--text=${text}`, '--column=Choose', '--height=360', ...items]);
   const at = items.indexOf(r.out);
   return r.ok && at >= 0 ? at : null;
+}
+
+/** A file the user chooses, or null. */
+export async function file(text) {
+  if (process.platform === 'darwin') return (await call('/usr/bin/osascript', ['-e', 'on run argv', '-e', 'activate', '-e', 'return POSIX path of (choose file with prompt (item 1 of argv))', '-e', 'end run', text])) || null;
+  if (process.platform === 'win32') return (await windows('[Console]::OutputEncoding = [Text.Encoding]::UTF8; $d = New-Object Windows.Forms.OpenFileDialog; $d.Title = $env:LIMITRELAY_TEXT; $f = New-Object Windows.Forms.Form -Property @{ TopMost = $true }; if ($d.ShowDialog($f) -eq "OK") { $d.FileName }', text)) || null;
+  return (await call(which('zenity'), ['--file-selection', `--title=${text}`])) || null;
 }
 
 export function copy(text) {
