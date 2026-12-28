@@ -747,8 +747,15 @@ function Get-Page($where) {
           @{ title = 'Refresh now'; icon = 'refresh'; run = @('refresh') }
           @{ title = $v.version.title; sub = $(if ($script:checking) { "Asking GitHub$([char]0x2026)" } else { $v.version.sub }); icon = 'download'; run = $(if ($v.version.ready) { @('terminal', 'update') } else { @('check', '') }) }
           @{ title = 'Control from your phone'; sub = 'See and answer your open chats, anywhere'; icon = 'terminal'; run = @('terminal', 'remote') }
+          $(if ($null -ne $v.pcs) { @{ title = 'Computers'; sub = 'Use your other PCs from here'; icon = 'desktop'; more = $true; run = @('page', @('pcs')) } } else { @{ title = 'Use your other PCs from here'; sub = "$([char]0x2665) For supporters"; icon = 'desktop'; run = @('visit', $v.links.support) } })
           @{ title = 'Restart the widget'; sub = 'If something looks wrong or stuck'; icon = 'refresh'; run = @('behind', 'restart') }
           @{ title = 'Quit LimitRelay'; icon = 'quit'; run = @('quit') }) }
+    }
+    'pcs' {
+      $rows = @(foreach ($c in @($v.pcs | Where-Object { $_ })) { @{ title = $c.name; sub = 'Use it from here'; icon = 'desktop'; run = @('behind', "pc $($c.id)") } })
+      $rows += @{ title = $(if ($rows.Count) { "All computers, or add one$([char]0x2026)" } else { "Add a computer$([char]0x2026)" }); sub = 'Its screen in a window, with your mouse and keyboard'; icon = 'add'; run = @('behind', 'pc') }
+      $rows += @{ title = "Let another PC use this one$([char]0x2026)"; sub = 'Shows a line of words to type there'; icon = 'terminal'; run = @('terminal', 'pc share') }
+      @{ title = 'Computers'; rows = $rows }
     }
     'offer' {
       @{ title = 'Offer to switch'; rows = @(foreach ($o in @(50, 70, 80, 90, 'always', 'never')) { @{ title = (Get-Offered $o); on = "$($v.offer)" -eq "$o"; run = @('offer', "$o") } }) }
@@ -1110,6 +1117,7 @@ function New-Main($tallest, $tight, $cap) {
   if ($v.best) { $buttons += , @('play', 'Start', @('terminal', 'go'), 's') }
   $buttons += , @('open', 'Open', @('terminal', ''), 'o')
   if (@($v.accounts | Where-Object { $_ }).Count -or $apps.Count) { $buttons += , @('people', 'Accounts', @('page', @('everyone')), 'm') }
+  if ($v -and $null -ne $v.pcs) { $buttons += , @('desktop', 'PCs', @('page', @('pcs')), '') }
   $buttons += , @('palette', 'Style', @('page', @('customize')), ',')
   $buttons += , @('gear', 'Settings', @('page', @('settings')), '')
   $row = Even $buttons.Count

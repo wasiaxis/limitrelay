@@ -214,6 +214,7 @@ Any other CLI gets the panel too: `lmr run <cli>`.
 | [Getting started](docs/getting-started.md) | Install, set up, first switch |
 | [Features](docs/features.md) | Everything it does, and what to try first |
 | [Commands](docs/commands.md) | Every command and key |
+| [Shortcuts](docs/shortcuts.md) | The keys that work in every AI, on one page |
 | [Accounts and relay](docs/accounts-and-relay.md) | Second logins, handoffs, automatic switching |
 | [Remote control](docs/remote.md) | Your open chats on your phone, from anywhere |
 | [Configuration](docs/configuration.md) | Themes, thresholds, files and environment variables |

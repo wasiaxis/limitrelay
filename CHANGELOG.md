@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.17.1
+
+- **Paste pictures into any AI.** Copy a picture, or several files at once, and press Ctrl+V in the chat: all of them are attached, up to 20.
+- **One-press shortcuts in every AI:** F2 to speak, F4 to add pictures. `lmr keys`, or Ctrl+] then `h` in a chat, shows every key.
+- **Speak and picture are coloured buttons now,** 🎤 and 📷 right after the line of your limits in Claude Code, with their keys below.
+- **Your other PCs from this one, for supporters.** Pick one under Computers in the widget, or type `lmr pc`: its screen opens in a window, with your mouse, keyboard and one clipboard. Mac, Windows and Linux in any mix.
+- Fixed: "not started" and "week" ran into each other in Claude Code's panel.
+
 ## 0.17.0
 
 - **Every command works inside every AI chat.** Type `/lmr` and any command in the chat box, such as `/lmr switch`, `/lmr remote` or `/lmr relay codex`, in Claude Code, Codex, Antigravity, OpenCode, Copilot CLI, Cursor CLI, Qwen Code, Kimi Code, DeepSeek, Pi or an AI you added. LimitRelay takes it before the AI sees it, so it costs no tokens and works when that AI is out. `Ctrl+]` then `l` does the same.

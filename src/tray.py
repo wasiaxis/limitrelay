@@ -154,6 +154,15 @@ def show(data):
     menu.append(at)
     add(menu, 'Refresh', refresh)
     add(menu, 'Control from your phone', lambda *_: terminal('remote'))
+    if data.get('pcs') is not None:
+        at = Gtk.MenuItem(label='Computers')
+        rows = Gtk.Menu()
+        for c in data['pcs']:
+            add(rows, c['name'], lambda *_, c=c: subprocess.Popen([NODE, CLI, 'widget', 'pc', c['id']]))
+        add(rows, 'All computers, or add one…', lambda *_: subprocess.Popen([NODE, CLI, 'widget', 'pc']))
+        add(rows, 'Let another PC use this one…', lambda *_: terminal('pc', 'share'))
+        at.set_submenu(rows)
+        menu.append(at)
     add(menu, 'Restart the widget', lambda *_: subprocess.Popen([NODE, CLI, 'widget', 'restart'], start_new_session=True))
     if not data.get('update'):
         add(menu, 'Check for updates', lambda *_: subprocess.Popen([NODE, CLI, 'update', '--check', '--notify']))

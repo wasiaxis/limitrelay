@@ -180,6 +180,9 @@ async function toggle($: any, r: Row) {
   await update($, open, o => ({ ...o, [id]: out ? out.trimEnd().split('\n').filter(Boolean) : ['could not read the figures'] }))
 }
 
+// room for the two icons at the bottom right: only the full screen has that place
+const beside = (e: any, about: Info) => e.viewport?.isFullscreen === true && (e.viewport.columns ?? about.cols ?? 0) >= 90
+
 let busy = false
 // the version this window's panel started with: after an update it keeps the old drawing until restarted
 let started = ''
@@ -245,6 +248,36 @@ export const register: Register = on => {
     return next(e)
   })
 
+  on('ui.render', { component: 'BesidePrompt' }, async ($, e, next) => {
+    const about = await read($, info)
+    const mic = await read($, hears)
+    const words = Boolean(about.thin)
+    const wide = words ? 18 : 11
+    if (!beside(e, about) || !(await read($, rows))?.length) return next(e)
+    const doing = mic.what ? mic : about.desk
+    if (doing?.live) await read($, time)
+    const { Client } = $.ui.resolve(e)
+    const tools = <Client key="tools" module="./tools.tsx" width={wide} height={2} props={{ live: Boolean(doing?.live), busy: Boolean(doing?.what), time: doing?.live && mic.at ? `${Math.max(0, Math.round((Date.now() - mic.at) / 1000))}s` : '', words, keys: Boolean(about.keys) }} />
+    return e.props.maxColumns < wide ? next(e) : tools
+  })
+
+  // the line of limits moves over to the two buttons: that line takes no buttons, and nothing floats further than 40 columns in
+  on('ui.render', { component: 'StatusLine' }, async ($, e, next) => {
+    const about = await read($, info)
+    const text = e.props.text?.trimEnd()
+    if (!text || e.props.isManaged || text.includes('\n') || !beside(e, about) || !(await read($, rows))?.length) return next(e)
+    const long = [...text.replace(/\x1b\[[0-9;:]*m|\x1b\]8;[^\x07\x1b]*(?:\x07|\x1b\\)/g, '')].length
+    const room = e.props.columns - long - 2
+    return next(room > 0 ? { ...e, props: { ...e.props, text: '\u00a0'.repeat(room) + text } } : e)
+  })
+
+  on('ui.message', async ($, e, next) => {
+    const press = (e as any).data?.press
+    if (press !== 'speak' && press !== 'picture') return next(e)
+    void desk($, press)
+    return {}
+  })
+
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const list = await read($, rows)
     if (e.props.hasSurvey || !list?.length) return next(e)
@@ -288,7 +321,7 @@ export const register: Register = on => {
 
     const cell = (tag: string, w: Win | undefined, withDate: boolean) => {
       // a time needs less room than a date: what is left goes to the switch button
-      const wide = withDate ? 21 : 13
+      const wide = withDate ? 21 : 14
       if (!w) return <Text dimColor>{`${tag} –`.padEnd(tag.length + 16 + wide)}</Text>
       const c = current(w)
       const full = Math.min(10, Math.round(c.pct / 10))
@@ -305,7 +338,7 @@ export const register: Register = on => {
 
     // every name gets the same room, so that the figures stay in line: as much as the longest needs, where the window has it
     const used = (r: Row) => (many(r) && r.active ? ` ${r === mine ? dot : '●'}` : '')
-    const room = Math.max(26, Math.min((about.cols ?? 0) - 92, 40, 3 + Math.max(...list.map(r => title(r).length + used(r).length))))
+    const room = Math.max(26, Math.min((about.cols ?? 0) - 93, 40, 3 + Math.max(...list.map(r => title(r).length + used(r).length))))
     const named = (r: Row, open?: boolean) => {
       const most = room - 3 - used(r).length, name = title(r)
       return `${open ? '▾' : '▸'} ${name.length > most ? `${name.slice(0, most - 1)}…` : name}${used(r)}`.padEnd(room)
@@ -334,14 +367,15 @@ export const register: Register = on => {
       </Box>
     )
 
-    // on the right of the head
+    // on the right of the head, but the buttons only where the icons beside the prompt are not drawn
     const doing = mic.what ? mic : about.desk
+    const icons = beside(e, about)
     const tools = doing?.what ? (
       <Box flexDirection="row" gap={1} flexShrink={0}>
         <Text color={doing.live ? 'error' : 'warning'} bold>{`${doing.live ? '● ' : ''}${doing.what}${doing.live && mic.at ? ` ${Math.max(0, Math.round((Date.now() - mic.at) / 1000))}s` : ''}`}</Text>
-        {doing.live && <Button key="speak" onPress={() => desk($, 'speak')}><Text>done</Text></Button>}
+        {doing.live && !icons && <Button key="speak" onPress={() => desk($, 'speak')}><Text>done</Text></Button>}
       </Box>
-    ) : (
+    ) : icons ? null : (
       <Box flexDirection="row" gap={1} flexShrink={0}>
         <Button key="speak" onPress={() => desk($, 'speak')}><Text>speak</Text></Button>
         <Button key="picture" onPress={() => desk($, 'picture')}><Text>picture</Text></Button>

@@ -27,6 +27,10 @@ TOKEN = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[P_^][^\x1b]*\x1b\\|\
 KEY = re.compile(r"\x1b\[(\d+)(?::(\d*))?(?::\d*)?(?:;(\d*)(?::(\d))?)?(?:;[\d:]*)?u$")
 OURS = re.compile(r"^\w{0,3}(/(?:lmr|limitrelay)(?:\s.*)?)$")  # a "1" before it answered a question, and is not in the box
 MODE = re.compile(rb"\x1b\[\?([\d;]+)([hl])")
+# F2 speaks, F4 adds pictures: every way terminals write the two keys
+DIRECT = {k: what for what, keys in ((("speak", "--toggle"), (b"\x1bOQ", b"\x1b[12~", b"\x1b[Q", b"\x1b[1;1Q")),
+                                     (("picture", "--toggle"), (b"\x1bOS", b"\x1b[14~", b"\x1b[S", b"\x1b[1;1S"))) for k in keys}
+PASTE = (b"\x16", b"\x1b[118;5u", b"\x1b[200~\x1b[201~")  # Ctrl+V, in both ways of saying it, and a paste without text
 INPUT_MODES = (1, 1000, 1002, 1003, 1004, 1006, 1015, 2004, 2031)
 ALTERNATE = (47, 1047, 1049)
 MESSAGE = b"\0say\n"  # before a whole message from the phone; anything else there is typed as it is
@@ -429,6 +433,10 @@ def main():
                             disarm()
                             lend("")
                             continue
+                        if key == "h" and opts.get("inside"):
+                            disarm()
+                            lend("/lmr keys")
+                            continue
                         if hit and hit["key"] in ("v", "p", "f"):
                             disarm()
                             try:
@@ -444,6 +452,16 @@ def main():
                             with open(opts["request"], "w", encoding="utf-8") as fh:
                                 json.dump(hit["request"], fh)
                     disarm()
+                elif data in DIRECT and opts.get("desk"):
+                    try:
+                        subprocess.Popen(opts["desk"] + list(DIRECT[data]), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    except OSError:
+                        pending += data
+                elif data in PASTE and opts.get("desk"):  # src/desk.js puts in the pictures that were copied, or gives the key back
+                    try:
+                        subprocess.Popen(opts["desk"] + ["picture", "--paste=" + data.hex()], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    except OSError:
+                        pending += data
                 else:
                     at = next((data.find(p) for p in PREFIXES if p in data), -1)
                     ours = line.feed((data if at < 0 else data[:at]).decode("utf-8", "replace"))

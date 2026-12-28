@@ -43,8 +43,9 @@ export const GROUPS = [
     ['profile', 'extra OpenCode, Copilot, Qwen and Pi accounts; Antigravity and Cursor sign in again', '', ['profile add opencode work', 'profile opencode work login', 'profile opencode work']],
   ]],
   ['In a chat', [
-    ['*speak', 'speak instead of typing: the words go into the chat box', 'In a chat: Ctrl+] then v to begin and again to end, or /lmr speak. In the Claude panel, press Speak. Read it over, then press Enter.', ['speak']],
-    ['*picture [file...]', 'add a copied picture, a screenshot or a file to the chat', 'In a chat: Ctrl+] then p, or /lmr picture. In the Claude panel, press Picture.', ['picture', 'picture photo.png']],
+    ['*speak', 'speak instead of typing: the words go into the chat box', 'In a chat: F2 to begin and again to end (or Ctrl+] then v, or /lmr speak). In Claude, also the 🎤 at the bottom right. Read it over, then press Enter.', ['speak']],
+    ['*keys', 'every key on one screen', 'In a chat: Ctrl+] then h, or /lmr keys.', ['keys']],
+    ['*picture [file...]', 'add a copied picture, a screenshot or a file to the chat', 'In a chat: copy one or more, then Ctrl+V. Or F4 (or Ctrl+] then p) for a screenshot or files. In Claude, also the 📷 at the bottom right.', ['picture', 'picture photo.png']],
   ]],
   ['Your day', [
     ['focus [minutes|break|pause|resume|add|stop]', 'a focus timer: 25 minutes, then a 5 minute break', '', ['focus', 'focus 50', 'focus pause', 'focus add 5']],
@@ -59,6 +60,9 @@ export const GROUPS = [
     ['remote pause|resume|look|main <number>', 'for supporters: pause a phone, let it look only, or make it the main one', 'The main phone does the same from its own page.', ['remote devices', 'remote pause 2']],
     ['remote forget <number>|all', 'take a phone out'],
     ['remote screen on|off [<number>]', 'for supporters: the whole computer from your phone; with a number, for that phone', 'Off to begin with, and only turned on here, at the computer.', ['remote screen on', 'remote screen off']],
+    ['*pc [number|name]', 'for supporters: use another computer from this one: its screen in a window, your mouse and keyboard, one clipboard', 'On the other computer run `pc share` and type here the line it shows. Also in the widget: Computers. In a chat: /lmr pc office.', ['pc', 'pc office', 'pc list']],
+    ['pc share', 'for supporters: let another computer use this one; shows a line to type there', 'Works once, for ten minutes. A bar at the top of the screen says when it is used, with a Stop button. Off again: remote screen off.'],
+    ['pc add <line>|list|remove <number>', 'for supporters: add a computer, list them, or take one out', '', ['pc add four-words-like-these ab12-cd34', 'pc remove 1']],
     ['remote add <link>|computers|drop <number>', 'for supporters: several computers in one app on your phone', 'Run `remote` on the other computer. In the app: Limits, Add a computer. Or add its link here.', ['remote computers', 'remote drop 1']],
     ['voice [on|off|auto|<language>]', 'speech to text, written down by this computer', 'Whisper: any language, every word, and the sound stays here. `on` downloads it once; a code such as ur sets what you speak.', ['voice', 'voice on', 'voice ur']],
   ]],
@@ -107,7 +111,7 @@ const word = (usage) => usage.split(' ')[0];
 /** Every command word, for completion and suggestions. */
 export const WORDS = [...new Set([...rows().map((r) => word(r[0])).filter(Boolean), 'crit', 'suggest', 'version', 'help'])];
 /** Shorter words for the commands typed most. The first word is replaced before anything else looks at it. */
-export const SHORT = { j: 'jump', al: 'alerts', w: 'watch', b: 'best', r: 'relay', q: 'queue', acc: 'accounts', sw: 'switch', wg: 'widget', rc: 'remote', gd: 'guide', su: 'setup', set: 'settings', dr: 'doctor', up: 'update', cp: 'checkpoint', rf: 'refresh', sp: 'speak', pic: 'picture' };
+export const SHORT = { j: 'jump', al: 'alerts', w: 'watch', b: 'best', r: 'relay', q: 'queue', acc: 'accounts', sw: 'switch', wg: 'widget', rc: 'remote', gd: 'guide', su: 'setup', set: 'settings', dr: 'doctor', up: 'update', cp: 'checkpoint', rf: 'refresh', sp: 'speak', pic: 'picture', k: 'keys' };
 const shortOf = (command) => Object.keys(SHORT).find((k) => SHORT[k] === command);
 export function longer(args) {
   const at = args.findIndex((a) => !a.startsWith('-'));
@@ -143,6 +147,36 @@ export function helpText(everything, name = cli()) {
     `  Short forms: ${Object.entries(SHORT).map(([k, v]) => `${k} ${v}`).join(' · ')}`,
     ...(tail(name) ? [`  ${tail(name)}`] : []),
   ].join('\n');
+}
+
+/** The keys that work in the chat of every AI. docs/shortcuts.md has the same list. */
+export const KEYS = [
+  ['One press, in any AI', [
+    ['F2', 'speak; press it again when you are done'],
+    ['F4', 'add pictures: copied ones, a screenshot, or files'],
+    ['Ctrl+V', 'paste the pictures you copied, one or many'],
+  ]],
+  ['Ctrl+] first, then', [
+    ['h', 'this list'],
+    ['r', 'move to the next AI with room'],
+    ['1-9', 'move to the AI with that number'],
+    ['a b c', 'switch to another account'],
+    ['n', 'add an account'],
+    ['f', 'ask every account for its limits now'],
+    ['l', 'any LimitRelay command'],
+    ['d', 'details of your limits'],
+    ['m', 'more AIs'],
+    ['v  p', 'speak and picture, where F2 or F4 is taken'],
+  ]],
+  ['Typed in the chat box', [
+    ['/lmr', 'any command: /lmr switch, /lmr relay codex, /lmr remote'],
+  ]],
+];
+
+export function keysText() {
+  const pad = Math.max(...KEYS.flatMap(([, l]) => l.map(([k]) => k.length)));
+  return [...KEYS.map(([title, l]) => `${title}\n${l.map(([k, what]) => `  ${k.padEnd(pad)}  ${what}`).join('\n')}`),
+    [process.platform === 'darwin' && 'On a Mac, hold fn for F2 and F4, and paste pictures with Ctrl+V, not Cmd+V.', 'The keys work in chats opened through LimitRelay.'].filter(Boolean).join('\n')].join('\n\n');
 }
 
 /** Help for one command, or null when there is no such command. */

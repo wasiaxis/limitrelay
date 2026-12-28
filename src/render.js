@@ -190,7 +190,7 @@ function desk(keys, room) {
   const own = keys.filter((k) => k.key === 'v' || k.key === 'p');
   const now = own.find((k) => k.now)?.now;
   if (!own.length) return piece('');
-  const all = now ? [` ${now.live ? '● ' : ''}${now.what}${now.live ? ' · Ctrl+] v when done' : ''} `, ` ${now.live ? '● Ctrl+] v ends' : now.what} `] : [' Ctrl+] v speak · p picture ', ' ^] v speak · p picture '];
+  const all = now ? [` ${now.live ? '● ' : ''}${now.what}${now.live ? ' · F2 when done' : ''} `, ` ${now.live ? '● F2 ends' : now.what} `] : thin() ? [' F2 speak · F4 picture · Ctrl+] h all keys ', ' F2 speak · F4 picture '] : [' 🎤 F2  📷 F4  Ctrl+] h all keys ', ' 🎤 F2  📷 F4 '];
   const text = all.find((t) => t.length <= room);
   return text ? piece(text, ansi(now?.live ? '1;31' : now ? '33' : '1;35', text)) : piece('');
 }

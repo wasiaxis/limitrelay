@@ -302,6 +302,7 @@ namespace LimitRelay
                 {
                     Armed = DateTime.MinValue;
                     if (data == "\x1d") Send(data);
+                    else if (data == "h" && Inside != null) { if (Keep == 0) Repaint(); return "/lmr keys"; }
                     else
                     {
                         foreach (var k in Keys)
@@ -316,6 +317,16 @@ namespace LimitRelay
                     Dirty = true;
                     if (Keep == 0) Repaint();
                     return null;
+                }
+                // F2 speaks, F4 adds pictures: every way terminals write the two keys
+                string direct = data == "\x1bOQ" || data == "\x1b[12~" || data == "\x1b[Q" || data == "\x1b[1;1Q" ? "speak" : data == "\x1bOS" || data == "\x1b[14~" || data == "\x1b[S" || data == "\x1b[1;1S" ? "picture" : null;
+                if (Inside != null && direct != null && Desk("\"" + direct + "\" \"--toggle\"")) return null;
+                // paste: src/desk.js puts in the pictures that were copied, or gives the key back when none were
+                if (Inside != null && (data == "\x16" || data == "\x1bv" || data == "\x1b[200~\x1b[201~"))
+                {
+                    var hex = new StringBuilder();
+                    foreach (char c in data) hex.Append(((int)c).ToString("x2"));
+                    if (Desk("\"picture\" \"--paste=" + hex + "\"")) return null;
                 }
                 int at = data.IndexOf('\x1d');
                 string command;
@@ -413,18 +424,19 @@ namespace LimitRelay
         }
 
         /// speech or a picture, asked for at this computer: src/desk.js does it, in the background
-        static void Desk(string what)
+        static bool Desk(string what)
         {
             int at = InsideArgs.LastIndexOf("\"inside\"", StringComparison.Ordinal);
-            if (Inside == null || at < 0) return;
+            if (Inside == null || at < 0) return false;
             try
             {
                 var info = new System.Diagnostics.ProcessStartInfo(Inside, InsideArgs.Substring(0, at) + what);
                 info.UseShellExecute = false;
                 info.CreateNoWindow = true;
                 System.Diagnostics.Process.Start(info);
+                return true;
             }
-            catch (Exception) { }
+            catch (Exception) { return false; }
         }
 
         /// what came of it goes into the box, for you to send

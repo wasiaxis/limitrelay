@@ -19,6 +19,7 @@ const file = () => path.join(stateDir(), 'desk.json'); // the panels redraw when
 const stopFile = () => path.join(stateDir(), 'desk.stop');
 const saidFile = () => path.join(stateDir(), 'desk-said.json');
 const LONGEST = 300; // seconds
+const MOST = 20; // pictures at a time
 
 /** What is going on now: {kind, what, at, request, for}, or null. */
 export function state() {
@@ -126,16 +127,24 @@ async function speech(tell, ended) {
 const got = (exe, args) => new Promise((resolve) => execFile(exe, args, { windowsHide: true, encoding: 'buffer', maxBuffer: 5e7, timeout: 600000 }, (error, out) => resolve(error ? null : out)));
 const shell = (script, to) => got(which('powershell') ?? 'powershell', ['-NoProfile', '-STA', '-Command', `Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $to = '${to.replace(/'/g, "''")}'; ${script}`]);
 const COPIED = "$i = [Windows.Forms.Clipboard]::GetImage(); if ($i) { $i.Save($to, [Drawing.Imaging.ImageFormat]::Png) }";
+const KINDS = /\.(png|jpe?g|gif|webp|heic|heif|tiff?|bmp)$/i;
+const lines = (out) => String(out ?? '').split(/\r?\n/).filter(Boolean);
 
-/** The picture that was copied, if one was. */
-async function copied(to) {
-  if (process.platform === 'darwin') await got('/usr/bin/osascript', ['-l', 'JavaScript', beside('copied.js'), to]);
-  else if (process.platform === 'win32') await shell(COPIED, to);
-  else {
-    const out = which('wl-paste') ? await got(which('wl-paste'), ['-t', 'image/png']) : which('xclip') ? await got(which('xclip'), ['-selection', 'clipboard', '-t', 'image/png', '-o']) : null;
+/** The pictures that were copied: files chosen in the file manager, or a picture itself, which is saved in `dir`. */
+async function copied(dir) {
+  const to = path.join(dir, 'copied.png');
+  if (process.platform === 'darwin') return lines(await got('/usr/bin/osascript', ['-l', 'JavaScript', beside('copied.js'), dir, process.env.LIMITRELAY_CLIPBOARD ?? '']));
+  if (process.platform === 'win32') {
+    const files = lines(await shell(`[Console]::OutputEncoding = [Text.Encoding]::UTF8; $f = [Windows.Forms.Clipboard]::GetFileDropList(); if ($f.Count) { $f } else { ${COPIED} }`, to));
+    if (files.length) return files.filter((f) => KINDS.test(f));
+  } else {
+    const ask = (type) => (which('wl-paste') ? got(which('wl-paste'), ['-t', type]) : which('xclip') ? got(which('xclip'), ['-selection', 'clipboard', '-t', type, '-o']) : null);
+    const files = lines(await ask('text/uri-list')).filter((l) => l.startsWith('file://')).map((l) => fileURLToPath(l));
+    if (files.length) return files.filter((f) => KINDS.test(f));
+    const out = await ask('image/png');
     if (out?.length) writeFileSync(to, out);
   }
-  return existsSync(to) && statSync(to).size > 0;
+  return existsSync(to) && statSync(to).size > 0 ? [to] : [];
 }
 
 /** Part of the screen, chosen with the mouse. */
@@ -165,7 +174,8 @@ async function chosen() {
 
 /** The files as pictures of ours; what the AIs cannot read (HEIC, TIFF) is turned into PNG on a Mac. */
 function taken(files, dir) {
-  return files.slice(0, 8).map((f, i) => {
+  if (files.length > MOST) throw new Error(`${files.length} pictures: ${MOST} at a time, at most.`);
+  return files.map((f, i) => {
     if (!existsSync(f)) throw new Error(`There is no file ${f}`);
     if (statSync(f).size > 15e6) throw new Error('This picture is too large (15 MB at most).');
     try { return keep(readFileSync(f)); } catch (e) {
@@ -181,14 +191,33 @@ async function picture(files) {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'lr-pic-'));
   try {
     if (!files.length) {
-      const clip = path.join(dir, 'copied.png'), snap = path.join(dir, 'shot.png');
-      const ways = [...((await copied(clip)) ? [['Use the picture you copied', () => [clip]]] : []), ['Take a screenshot', async () => ((await shot(snap)) ? [snap] : [])], ['Choose a picture', chosen]];
+      const clip = await copied(dir), snap = path.join(dir, 'shot.png');
+      const ways = [...(clip.length ? [[clip.length > 1 ? `Use the ${clip.length} pictures you copied` : 'Use the picture you copied', () => clip]] : []), ['Take a screenshot', async () => ((await shot(snap)) ? [snap] : [])], ['Choose pictures', chosen]];
       const n = await dialogs.pick('Add a picture to this chat', ways.map(([t]) => t));
       if (n === null) return '';
       files = await ways[n][1]();
     }
     return files.length ? attached(taken(files, dir)) : '';
   } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+
+/** Paste was pressed in a chat: the copied pictures go in, and when none were copied the AI gets the key itself. */
+async function paste(key) {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'lr-pic-'));
+  let text = Buffer.from(key, 'hex').toString('utf8'), wrong = '';
+  try {
+    const files = await copied(dir);
+    if (files.length) text = attached(taken(files, dir));
+  } catch (e) { text = ''; wrong = e.message; } finally { rmSync(dir, { recursive: true, force: true }); }
+  if (text) {
+    // the one before may not be in the box yet
+    for (let i = 0; i < 40 && existsSync(`${process.env.LIMITRELAY_SUPERVISOR}.put`); i++) await wait(50);
+    put(text, '');
+  } else if (wrong && !state()) {
+    writeJson(file(), { kind: 'picture', what: wrong, live: false, pid: process.pid, at: Date.now(), request: process.env.LIMITRELAY_SUPERVISOR ?? '', for: '' });
+    await wait(6000);
+    rmSync(file(), { force: true });
+  }
 }
 
 // ---- the commands ----
@@ -214,6 +243,7 @@ async function work(kind, whose, files) {
 export async function command(kind, words, flags, value) {
   const whose = value('for') ?? '';
   if (value('result')) return console.log(JSON.stringify(result(value('result'))));
+  if (value('paste')) return paste(value('paste'));
   if (flags.has('--toggle')) return press(kind, whose);
   if (flags.has('--work')) return work(kind, whose, words);
   let text;

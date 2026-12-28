@@ -6,7 +6,7 @@ import { readJson, stateDir, writeJson } from './core.js';
 
 export const FEATURES = {
   phone: { for: 'supporters', name: 'The full phone app' },
-  screen: { for: 'supporters', name: 'The whole computer on your phone: screen, mouse and keyboard' },
+  screen: { for: 'supporters', name: 'The whole computer from your phone or another PC: screen, mouse and keyboard' },
   computers: { for: 'supporters', name: 'Several computers in one app' },
   phoneAlerts: { for: 'supporters', name: 'Notifications on your phone when an AI needs you' },
 };

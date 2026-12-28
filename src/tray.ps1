@@ -345,6 +345,7 @@ function Update-View {
   }
   (Add-Row 'Open LimitRelay' $null 10).add_Click({ Start-Process powershell -ArgumentList '-NoExit', '-Command', "& '$Node' '$Cli'" })
   if ($view -and $view.desktop) { (Add-Row 'Desktop apps...' $null 10).add_Click({ Start-Process -FilePath $Node -ArgumentList "`"$Cli`" widget apps" -WindowStyle Hidden }) }
+  if ($view -and $null -ne $view.pcs) { (Add-Row 'Computers...' $null 10).add_Click({ Start-Process -FilePath $Node -ArgumentList "`"$Cli`" widget pc" -WindowStyle Hidden }) }
   (Add-Row 'Customize...' $null 10).add_Click({ Start-Process -FilePath $Node -ArgumentList "`"$Cli`" widget customize" -WindowStyle Hidden })
   (Add-Row 'Refresh' $null 10).add_Click({ Update-View })
   if ($view -and -not $view.update) { (Add-Row 'Check for updates' $null 10).add_Click({ Start-Process -FilePath $Node -ArgumentList "`"$Cli`" update --check --notify" -WindowStyle Hidden }) }

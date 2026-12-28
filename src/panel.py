@@ -499,6 +499,17 @@ class View:
             section.pack_start(self.chips('ChatGPT' if tool == 'codex' else 'Claude', tool, chips), False, False, 0)
         page.pack_start(section, False, False, 0)
 
+    def computers(self, page):
+        """Other computers, used from this one: for supporters."""
+        if self.v.get('pcs') is None:
+            return
+        section = box(gap=6, klass='tile')
+        section.pack_start(label('Computers', 'head'), False, False, 0)
+        chips = [(c['name'], False, lambda _, c=c: self.run(['widget', 'pc', c['id']]), None) for c in self.v['pcs']]
+        chips += [('+ Add', False, lambda _: self.run(['widget', 'pc']), None), ('Share this one', False, lambda _: self.run(['pc', 'share'], True), None)]
+        section.pack_start(self.chips('Use from here', 'pc', chips), False, False, 0)
+        page.pack_start(section, False, False, 0)
+
     def desktop(self, page):
         apps = self.v.get('desktop') or []
         if not apps:
@@ -545,6 +556,7 @@ class View:
             self.action(page, f"◷  {v['resume']['title']}", v['resume']['sub'], lambda _: self.run(['widget', 'continue', tool]))
         self.desktop(page)
         self.accounts(page)
+        self.computers(page)
 
         row = box(False, 4)
         row.set_homogeneous(True)
