@@ -17,7 +17,7 @@ test('a CLI gets a shorter console with the panel under it; Ctrl+] picks an acti
   const cli = path.join(dir, 'cli.js');
   writeFileSync(cli, `console.log('ROWS=' + process.stdout.rows);
 process.stdin.setRawMode(true);
-process.stdin.on('data', (d) => { process.stdout.write('SAW' + JSON.stringify(String(d)));  if (String(d).includes('q')) process.exit(3); });`);
+process.stdin.on('data', (d) => { process.stdout.write('SAW' + JSON.stringify(String(d)).replace(/\\x7f/g, '\\\\u007f'));  if (String(d).includes('q')) process.exit(3); });`);
   const bar = path.join(dir, 'bar.js');
   writeFileSync(bar, `console.log('L\\tPANEL-ONE\\nL\\tPANEL-2\\nL\\tPANEL-3\\nL\\tPANEL-4\\nL\\tPANEL-5\\nL\\tPANEL-SIX\\nD\\tDETAIL-LINE\\nK\\td\\t{}\\tdetails\\nK\\t1\\t{"action":"relay"}\\tother');`);
   const inside = path.join(dir, 'inside.js');
