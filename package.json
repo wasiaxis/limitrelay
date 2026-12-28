@@ -1,6 +1,6 @@
 {
   "name": "limitrelay",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "description": "AI usage tracker for Claude Code, Codex, Copilot and Antigravity: see usage limits and reset times in your terminal, menu bar or tray, and switch AI or account when one runs out",
   "license": "Apache-2.0",
   "type": "module",
