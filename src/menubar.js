@@ -255,6 +255,7 @@ const settingsPage = { title: 'Settings', rows: (v) => [
   { title: 'Refresh now', icon: 'arrow.clockwise', run: ['refresh'] },
   { title: v.version.title, sub: CHECKING ? 'Asking GitHub…' : v.version.sub, icon: 'arrow.down.circle', run: v.version.ready ? ['terminal', ' update --close'] : ['check'] },
   { title: 'Control from your phone', sub: 'See and answer your open chats, anywhere', icon: 'iphone', run: ['terminal', ' remote'] },
+  { title: 'Listen', sub: 'Language, voice and speed of answers read aloud', icon: 'speaker.wave.2', run: ['behind', 'listen settings'] },
   ...(v.pcs ? [{ title: 'Computers', sub: 'Use your other PCs from here', icon: 'desktopcomputer', more: true, run: ['page', pcsPage] }] : []),
   { title: 'For supporters', sub: v.supporters.sub, icon: v.supporters.on ? 'heart.fill' : 'lock.fill', more: true, run: ['page', supporterPage] },
   { title: 'Restart the widget', sub: 'If something looks wrong or stuck', icon: 'arrow.triangle.2.circlepath', run: ['behind', 'restart'] },
@@ -813,7 +814,7 @@ function build(v, tallest, page, wideAs, tight = 0) {
     if (!v.supporters.on) rows.push({ title: v.supporters.title, sub: v.supporters.sub, icon: 'lock.fill', run: v.supporters.left ? ['behind', 'unlock key'] : ['page', supporterPage], more: !v.supporters.left });
     (v.problems || []).forEach((p) => rows.push({ title: `${p.name}: ${p.text}`, icon: 'exclamationmark.triangle.fill', run: ['visit', p.url] }));
     if (v.best) rows.push({ title: `Start work in ${v.best}`, icon: 'play.fill', run: ['terminal', ' go'], key: 's' });
-    rows.push({ title: 'Open LimitRelay', icon: 'macwindow', run: ['terminal', ''], key: 'o' });
+    rows.push({ title: 'Open LimitRelay', icon: 'macwindow', run: ['behind', 'chats'], key: 'o' });
     if ((v.accounts || []).length || (v.desktop || []).length) rows.push({ title: 'Accounts', icon: 'person.2', run: ['page', everyAccountPage], key: 'm', more: true });
     if (v.pcs) rows.push({ title: 'Computers', icon: 'desktopcomputer', run: ['page', pcsPage], more: true });
     rows.push({ title: 'Customize', icon: 'paintpalette', run: ['page', customizePage], key: ',', more: true });

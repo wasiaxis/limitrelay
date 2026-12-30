@@ -1,0 +1,1339 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LimitRelay</title>
+<link rel="icon" href="/icon.png">
+<style>
+:root, [data-theme=light] { color-scheme: light; --back: #f7f8f7; --side: #eef1ef; --card: #fff; --lift: #e9eeeb; --line: #dbe2de; --ink: #17211c; --soft: #5a6b62; --mine: #dff3e6; --code: #f0f3f1; --tint: 10, 143, 74; --size: 16px; --wide: 860px; --mono: ui-monospace, SFMono-Regular, Menlo, "Cascadia Mono", Consolas, monospace; --face: -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; --urdu: Nastaliq, var(--face); --high: 2.15 }
+:root { --term: var(--back) } :root, [data-theme=light], [data-theme=paper] { --term-ink: #17211c; --c0: #3d4a43; --c1: #bd2b22; --c2: #0a7a40; --c3: #855400; --c4: #2353c0; --c5: #8431ad; --c6: #0a6b7d; --c8: #5f6f66 } [data-theme=dark], [data-theme=night] { --term-ink: #eef4f0; --c0: #7b8a82; --c1: #ff7b70; --c2: #4ade80; --c3: #f7c04a; --c4: #7aa7ff; --c5: #d79bff; --c6: #5fd4e0; --c8: #8b9a92 }
+* { scrollbar-color: var(--line) transparent }
+[data-theme=dark] { color-scheme: dark; --back: #111614; --side: #0c100e; --card: #19201d; --lift: #222c27; --line: #2a3630; --ink: #e8efeb; --soft: #94a59c; --mine: #1b4430; --code: #0b0f0d; --tint: 61, 220, 132 }
+[data-theme=paper] { color-scheme: light; --back: #f8f1e3; --side: #efe6d3; --card: #fdf8ee; --lift: #efe5d0; --line: #e0d3b8; --ink: #3b3122; --soft: #7a6a50; --mine: #ecdfc2; --code: #f3ead7; --tint: 150, 90, 20 }
+[data-theme=night] { color-scheme: dark; --back: #000; --side: #000; --card: #0d0d0f; --lift: #1a1a1e; --line: #26262b; --ink: #e6e6ea; --soft: #8f8f99; --mine: #1c2b4a; --code: #0a0a0c; --tint: 110, 168, 255 }
+[data-letters=serif] { --face: Charter, "Iowan Old Style", Georgia, Cambria, serif } [data-letters=mono] { --face: var(--mono) }
+[data-urdu=naskh] { --urdu: Naskh, var(--face); --high: 1.85 }
+[data-width=wide] { --wide: 1180px } [data-width=full] { --wide: 100% }
+@font-face { font-family: Nastaliq; src: local("Noto Nastaliq Urdu"), local("NotoNastaliqUrdu"), local("Jameel Noori Nastaleeq"), local("Urdu Typesetting"); unicode-range: U+600-6FF, U+750-77F, U+8A0-8FF, U+200C-200E, U+FB50-FDFF, U+FE70-FEFF }
+@font-face { font-family: Naskh; src: local("Geeza Pro"), local("GeezaPro"), local("Noto Naskh Arabic"), local("Segoe UI"); unicode-range: U+600-6FF, U+750-77F, U+8A0-8FF, U+200C-200E, U+FB50-FDFF, U+FE70-FEFF }
+* { box-sizing: border-box }
+:root { --ok: rgb(var(--tint)); --glow: rgba(var(--tint), .13); --ok-ink: var(--card); --warn: #d98a00; --crit: #dc4b40; --shade: rgba(0, 0, 0, .2) }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--back); color: var(--ink); font: var(--size)/1.55 var(--face) }
+[hidden] { display: none !important }
+button, textarea, select, input { font: inherit; color: inherit; margin: 0 }
+button { border: 0; background: none; padding: 0; cursor: pointer } button:disabled { opacity: .45; cursor: default }
+:focus-visible { outline: 2px solid var(--ok); outline-offset: 2px }
+svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; display: block; flex: none }
+@keyframes beat { 50% { opacity: .3 } }
+#all { height: 100%; display: grid; grid-template: 100% / 264px 1fr; transition: grid-template-columns .18s ease } #all.folded { grid-template-columns: 0 1fr }
+#side { background: var(--side); border-inline-end: 1px solid var(--line); padding: 12px 10px 10px; overflow: hidden; display: flex; flex-direction: column; gap: 10px; min-width: 0; font: 14px/1.4 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif } #side > * { width: 243px; flex: none } #all.folded #side { visibility: hidden; border: 0; padding-inline: 0 }
+#side h1 { display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 700; letter-spacing: -.01em; margin: 0; padding: 4px 8px; height: 36px } #side h1 img { width: 26px; height: 26px; border-radius: 8px }
+#new, #hubs { display: flex; align-items: center; justify-content: center; gap: 8px; height: 40px; border-radius: 12px; background: var(--glow); color: var(--ok); font-weight: 650 } #new svg, #hubs svg { width: 18px; height: 18px; stroke-width: 2.4 } #new:hover, #hubs:hover { background: var(--ok); color: var(--ok-ink) }
+#side #lists { flex: 1; min-height: 0; overflow-y: auto } #side #chats { display: flex; flex-direction: column; gap: 3px }
+.chat { display: flex; align-items: center; gap: 11px; width: 100%; flex: none; text-align: start; padding: 8px 10px; border-radius: 12px } .chat:hover { background: var(--lift) } .chat[aria-current=true] { background: var(--card); box-shadow: 0 0 0 1px var(--line), 0 1px 3px var(--shade) }
+.chat > span:last-child { flex: 1; min-width: 0 } .chat b, .chat small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .chat b { font-weight: 600 } .chat small { color: var(--soft); font-size: 12px }
+.chat .mark, #badge .mark { width: 32px; height: 32px; border-radius: 10px; font-size: 12px } .mark i { position: absolute; right: -3px; bottom: -3px; width: 11px; height: 11px; border-radius: 50%; border: 2.5px solid var(--side); background: var(--soft) } #badge .mark i { border-color: var(--back) } .works .mark i { background: var(--ok); animation: beat 1.4s ease-in-out infinite } .asks .mark i { background: var(--warn) }
+@keyframes beat { 50% { transform: scale(.72) } } @media (prefers-reduced-motion: reduce) { .mark i { animation: none !important } #all { transition: none } }
+#newer { display: flex; align-items: center; gap: 9px; margin: 0 2px 9px; padding: 10px 10px 10px 13px; border-radius: 13px; border: 1px solid var(--ok); background: var(--glow, var(--card)) } #newer[hidden] { display: none } #newer span { flex: 1; min-width: 0 } #newer b, #newer small { display: block; overflow-wrap: anywhere } #newer b { font-size: 13.5px } #newer small { color: var(--soft); font-size: 12px; line-height: 1.4 } #newer button { flex: none; height: 32px; padding: 0 13px; border: 0; border-radius: 9px; background: var(--ok); color: var(--ok-ink); font-weight: 650; font-size: 13px } #newer progress { width: 100%; height: 5px; margin-top: 6px; accent-color: var(--ok) } #foot { display: flex; gap: 6px; border-top: 1px solid var(--line); padding-top: 9px } #foot button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 7px; height: 36px; border-radius: 10px; color: var(--soft); font-size: 13px; font-weight: 550 } #foot button:hover { background: var(--lift); color: var(--ink) } #foot svg { width: 16px; height: 16px }
+#veil { display: none }
+/* a computer is not a phone: buttons as large as their words, a cross to close */
+#new, #hubs { justify-content: flex-start; height: 36px; padding: 0 10px; gap: 11px; border-radius: 10px; background: none; color: var(--ink); font-size: 14px; font-weight: 550 } #new svg, #hubs svg { width: 17px; height: 17px; stroke-width: 2; color: var(--soft) } #new kbd { margin-inline-start: auto; font: 11.5px/1 -apple-system, system-ui, "Segoe UI", sans-serif; color: var(--soft); opacity: .75; background: none; border: 0; padding: 0; box-shadow: none } #new:hover, #hubs:hover { background: var(--lift); color: var(--ink) }
+dialog[open] { display: flex; flex-direction: column } dialog > * { flex: none } dialog { padding: 20px 22px; border-radius: 16px; box-shadow: 0 24px 70px -20px rgba(0, 0, 0, .55) } dialog > h2:first-child, #sheet > h2:first-child { font-size: 16px; font-weight: 650; padding-inline-end: 40px; min-height: 26px }
+dialog > .quiet.full:last-child { order: -1; position: sticky; top: 0; z-index: 3; align-self: flex-end; width: 28px; min-height: 28px !important; height: 28px; margin: -2px -6px -26px 0 !important; padding: 0; border-radius: 8px !important; display: grid; place-items: center; background: var(--card); font-size: 0 !important } dialog > .quiet.full:last-child::before { content: '✕'; font-size: 14px; color: var(--soft) } dialog > .quiet.full:last-child:hover { background: var(--lift) } dialog > .quiet.full:last-child:hover::before { color: var(--ink) } dialog > button:not(.big, .quiet, .acc) { align-self: flex-start } dialog > h2:not(:first-child) { margin-top: 12px !important } dialog > h3 { margin-top: 13px } dialog > .note { margin: 0; padding: 4px 2px 8px !important }
+.big, #sheet .big, #box .big { width: auto; min-height: 36px; padding: 0 17px; border-radius: 10px; font-size: 14px; font-weight: 600 } .big:hover { filter: brightness(1.08) } dialog > .big { align-self: flex-end; margin-top: 6px }
+.quiet, #sheet .quiet { min-height: 36px; padding: 0 15px; border-radius: 10px; font-size: 14px; font-weight: 550 } .feet { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px } .feet > * { width: auto !important; margin: 0 !important }
+#sheet .three { gap: 7px } #sheet .three button:not(.sure) { background: none } #sheet .three button { display: flex; justify-content: center; align-items: center; min-height: 38px; border-radius: 10px; gap: 8px } #sheet .three button:not(.sure):hover { background: var(--lift) } #sheet .three svg { width: 15px; height: 15px }
+#sheet .ais { grid-template-columns: repeat(auto-fill, minmax(134px, 1fr)); gap: 7px } #sheet .ais button { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 9px; padding: 7px 10px; border-radius: 11px; border-width: 1px; text-align: start } #sheet .ais .mark { width: 28px; height: 28px; border-radius: 9px; font-size: 11px }
+.rows { border-radius: 12px } .rows button { min-height: 46px; padding: 7px 13px } .rows b { font-size: 14px } .acc { border-radius: 12px; padding: 11px 13px 12px }
+.home .ais button { padding: 13px 6px 10px; border-radius: 14px; border-width: 1px } .home .big { display: inline-flex; margin: 20px auto 0 }
+#before .old_ { margin: 0 0 1.45em; font: inherit; max-width: none; color: inherit } #before .dim_ { color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: .4em } #before .dim_ + .say { margin-top: 1em } #before .say { display: grid; grid-template-columns: 2ch minmax(0, 1fr); background: none; padding: 0; white-space: normal } #before .say > div > * { white-space: pre-wrap } #before .user_ { background: var(--lift); border-radius: 6px; padding: 5px 8px; margin-inline: -8px } #before .ur > div { font-family: var(--urdu); line-height: var(--high) } #before .ar > div { font-family: system-ui, sans-serif; line-height: 1.85 } #before .sign { color: var(--soft) }
+#main { position: relative } #down { position: absolute; z-index: 4; bottom: 104px; inset-inline-start: calc(50% - 21px); width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; background: var(--card); border: 1px solid var(--line); box-shadow: 0 6px 20px -6px var(--shade); color: var(--ink) } #down[hidden] { display: none } #down:hover { border-color: var(--ok) } #down svg { width: 19px; height: 19px }
+#rows .link { color: inherit; text-decoration: underline; text-decoration-color: var(--soft); text-underline-offset: 3px; cursor: pointer } #rows .link:hover { color: var(--ok) } .say .link.file { color: inherit; text-decoration-style: dotted; text-decoration-color: var(--soft) } .say .link.file:hover { color: var(--ok) }
+#past { display: flex; flex-direction: column; gap: 2px } #past h3, .home h3 { font-size: 12px; font-weight: 600; color: var(--soft); margin: 16px 10px 5px; text-align: start } .chat.old { padding: 6px 10px } .chat.old .mark { width: 26px; height: 26px; border-radius: 8px; font-size: 10.5px } .chat.old b { font-weight: 500 }
+.home { max-width: 620px; width: 100%; margin: 0 auto; padding: 7vh 0 24px !important } .home > b { font-size: 27px !important; font-weight: 700 !important; letter-spacing: -.02em; margin-bottom: 8px !important } .home .ais { margin: 28px 0 10px; color: var(--ink) } .home .ais button { transition: transform .15s, border-color .15s } .home .ais button:hover { transform: translateY(-2px); border-color: var(--ok) } .home .rows b { display: block; font-size: 14px; font-weight: 550; margin: 0; color: var(--ink) } .home .ais { display: flex; flex-wrap: wrap; justify-content: center } .home .ais button { width: 112px } .home .rows { text-align: start; color: var(--ink) } .home .big { max-width: 240px; margin: 20px auto 0 }
+#write { box-shadow: 0 4px 20px -8px var(--shade); border-radius: 20px; transition: border-color .15s } #write .round span { display: none } #ear { display: none !important } #send { border-radius: 13px }
+.term:not(.has) #write { width: auto; margin: 6px auto 14px; padding: 4px; gap: 2px; border-radius: 99px; align-items: center } .term:not(.has) #write :is(#words, #send) { display: none } .term:not(.has) #write .round { width: auto; height: 34px; padding: 0 14px; border-radius: 99px; display: flex; align-items: center; gap: 7px; font: 550 13px/1 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif } .term:not(.has) #write .round span { display: inline } .term:not(.has) #write .round svg { width: 17px; height: 17px } .term:not(.has) #write #ear { display: flex !important }
+.did { align-self: flex-start; max-width: 100%; padding: 6px 12px; border-radius: 10px; background: var(--lift); font-size: 12px } .say.user { box-shadow: 0 1px 2px var(--shade) }
+.both { display: flex !important; flex-direction: column; min-width: 0 } .both .under { opacity: 0; transition: opacity .15s; margin-top: 2px } .both:is(:hover, :focus-within) .under, .both:last-of-type .under, .both:has(.on) .under { opacity: 1 } @media (hover: none) { .both .under { opacity: 1 } }
+.dots { display: flex; align-items: center; gap: 5px; height: 24px; font-size: 0 } .dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); animation: hop 1.2s ease-in-out infinite } .dots i:nth-child(2) { animation-delay: .15s } .dots i:nth-child(3) { animation-delay: .3s } @keyframes hop { 0%, 60%, 100% { opacity: .3; transform: none } 30% { opacity: 1; transform: translateY(-4px) } } @media (prefers-reduced-motion: reduce) { .dots i, .cur { animation: none !important } }
+#in { gap: 14px } #said { padding-top: 26px }
+.ais button[aria-checked=true] { border-color: var(--ok); background: var(--glow) } .path { display: flex; align-items: center; gap: 9px; margin-bottom: 10px } .path b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis } .path .round { width: 36px; height: 36px; background: var(--lift) } #make { display: flex; gap: 8px; margin-bottom: 10px } #make input { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 11px; background: var(--back); color: inherit; font: inherit; padding: 8px 12px } #sheet .rows.long_ { max-height: 44vh; overflow: auto } .rows [aria-checked=true] { background: var(--glow) }
+#top { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto; align-items: center; gap: 6px; height: 60px; flex: none; padding: 0 12px; border-bottom: 1px solid var(--line); font: 14px/1.3 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif } #top #tabs { grid-column: 4 } #end { grid-column: 5; justify-self: end; display: flex; align-items: center; gap: 6px; min-width: 0 }
+#top .tool svg { width: 20px; height: 20px } #plus { display: none } .folded #plus { display: grid } #who { grid-column: 3; display: flex; align-items: center; gap: 11px; min-width: 0; padding-inline-start: 4px } #who > div { min-width: 0 } #badge:empty { display: none }
+#top b { display: block; font-size: 15px; font-weight: 650; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } #top small { display: block; color: var(--soft); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } #who.works small em { color: var(--ok) } #who.asks small em { color: var(--warn) } #who em { font-style: normal; font-weight: 600 }
+@media (min-width: 1180px) { #top { grid-template-columns: auto auto minmax(0, 1fr) auto minmax(0, 1fr) } }
+@media (max-width: 860px) { #top #left span:nth-child(2) { display: none } }
+@media (max-width: 720px) {
+  #all, #all.folded { grid-template-columns: 1fr } #side { position: fixed; inset: 0 auto 0 0; width: 264px; z-index: 6; box-shadow: 0 0 40px var(--shade); transition: transform .18s ease } #all.folded #side { transform: translateX(-105%); padding-inline: 10px }
+  #all:not(.folded) #veil { display: block; position: fixed; inset: 0; z-index: 5; background: rgba(0, 0, 0, .45) } #plus { display: none !important } #top { grid-template-columns: auto minmax(0, 1fr) auto auto } #who { grid-column: 2 } #top #tabs { grid-column: 3 } #end { grid-column: 4 } #tabs button { padding: 5px 10px }
+}
+@media (max-width: 540px) { #top #left span { display: none } #top #left { padding: 9px } #badge { display: none } }
+#main { display: flex; flex-direction: column; min-width: 0; min-height: 0 }
+#top .tool { flex: none } .tool { width: 36px; height: 36px; border-radius: 9px; display: grid; place-items: center; color: var(--soft); font-size: 15px; font-weight: 600 } .tool:hover { background: var(--lift); color: var(--ink) }
+#said { flex: 1; min-height: 0; overflow-y: auto; padding: 22px 24px 12px; outline: none } #in { max-width: var(--wide); margin: 0 auto; display: flex; flex-direction: column; gap: 12px }
+.say { overflow-wrap: anywhere; white-space: pre-wrap; unicode-bidi: plaintext; text-align: start; min-width: 0; max-width: 100% }
+.say.user { align-self: flex-end; max-width: 82%; background: var(--mine); border-radius: 18px; border-end-end-radius: 6px; padding: 10px 16px } .say.user:has(.table) { align-self: flex-end; max-width: 82% } .say.wait { opacity: .6 }
+.say :is(code, .link) { unicode-bidi: isolate } .say code { font: .88em var(--mono); background: var(--lift); border-radius: 5px; padding: 1px 5px }
+.say pre { direction: ltr; text-align: left; margin: 10px 0; padding: 13px 15px; border-radius: 12px; border: 1px solid var(--line); background: var(--code); font: .86em/1.5 var(--mono); overflow: auto; white-space: pre }
+.right { direction: rtl; unicode-bidi: isolate !important; text-align: right !important } .ar { line-height: 1.85; font-size: 1.08em } .ur { font-family: var(--urdu); line-height: var(--high); font-size: 1.08em; word-spacing: .05em } .ur code { line-height: 1.5 }
+.say .h { font-size: 17px; font-weight: 650; margin-top: 4px } .say .gap { margin-top: 10px } .say .h.gap { margin-top: 16px } .say > :first-child { margin-top: 0 }
+.say hr { border: 0; border-top: 1px solid var(--line); margin: 12px 0; width: 100% } .say .quote { border-inline-start: 3px solid var(--ok); padding-inline-start: 11px; color: var(--soft) }
+.li { display: flex; gap: 8px; margin-top: 4px } .li .dot { flex: none; min-width: 15px; color: var(--ok); font-weight: 650; font-variant-numeric: tabular-nums } .li > div { min-width: 0; flex: 1 }
+.p, .li > div, .quote, .h, th, td { unicode-bidi: plaintext } .right :is(.p, .li > div, .quote, .h) { unicode-bidi: isolate }
+.say .link { color: var(--ok); text-decoration: underline; text-underline-offset: 3px }
+.say:has(.table) { align-self: stretch; max-width: 100% }
+.table { overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; margin: 10px 0 4px; border: 1px solid var(--line); border-radius: 14px; background: var(--back); max-width: 100%; white-space: normal } .table.left { direction: ltr; text-align: left }
+.table table { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 14px; line-height: 1.4 } .table.many table { width: max-content; min-width: 100% }
+.table :is(th, td) { padding: 9px 12px; text-align: start; vertical-align: top; min-width: 56px; overflow-wrap: break-word; word-break: normal } .table.many :is(th, td) { max-width: 210px }
+.table.right :is(th, td) { text-align: right; unicode-bidi: isolate } .table.left :is(th, td) { text-align: left }
+.table th { background: var(--lift); font-weight: 650; font-size: 13px; color: var(--soft) } .table td { border-top: 1px solid var(--line) } .table tr :is(th, td) + :is(th, td) { border-inline-start: 1px solid var(--line) }
+.table td:first-child { font-weight: 600 } .table tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--lift) 45%, var(--back)) } .table .num { font-variant-numeric: tabular-nums; white-space: nowrap }
+.table .mid { text-align: center !important } .table .end { text-align: end !important }
+.table.many :is(th, td):first-child { position: sticky; inset-inline-start: 0; z-index: 1; max-width: 130px; background: var(--back) } .table.many tr :is(th):first-child { background: var(--lift) } .table.many tbody tr:nth-child(even) td:first-child { background: color-mix(in srgb, var(--lift) 45%, var(--back)) }
+.table.ur table { font-size: 15px; line-height: 2.05 } .table.ar table { line-height: 1.7 }
+.say .h { font-size: 1.18em } .table table { font-size: .94em; line-height: 1.5 } .table th { font-size: .92em } .table.ur table { font-size: .96em; line-height: var(--high) } .table { max-width: 100%; width: fit-content; min-width: min(100%, 340px) } .table.many :is(th, td) { max-width: 340px }
+.copy { align-self: flex-start; display: flex; align-items: center; gap: 6px; margin-top: -6px; padding: 4px 8px; border-radius: 8px; color: var(--soft); font: 12.5px -apple-system, system-ui, "Segoe UI", sans-serif; opacity: .55 } .copy:hover { background: var(--lift); opacity: 1 } .copy svg { width: 14px; height: 14px }
+.did { color: var(--soft); font: 12.5px/1.45 var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap } [data-steps=hidden] .did { display: none }
+.note { color: var(--soft); text-align: center; padding: 26px 0; font-size: 14.5px } .note b { display: block; color: var(--ink); font-size: 18px; margin-bottom: 6px } .early { align-self: center; padding: 6px 14px; border-radius: 99px; border: 1px solid var(--line); color: var(--soft); font-size: 13px }
+.dots { color: var(--ok); font-size: 14px }
+#screen { flex: 1; min-height: 0; overflow: auto; position: relative; padding: 18px 24px 8px; background: var(--back); color: var(--term-ink); font: var(--letters, 15px)/1.45 var(--mono); outline: none; cursor: text; -webkit-font-smoothing: antialiased } #rows div { white-space: pre; min-height: 1.45em; unicode-bidi: plaintext; text-align: left } #screen.wrap { overflow-x: hidden } #screen.wrap #rows div { white-space: pre-wrap; overflow-wrap: anywhere } #screen.wrap #rows span[style*=background] { padding-block: .15em } #rows .rule { white-space: pre; overflow: hidden; overflow-wrap: normal } #screen.wrap #rows .framed { white-space: pre; overflow: hidden; overflow-wrap: normal; font-size: var(--small, 1em); unicode-bidi: normal; direction: ltr }
+#older { display: flex; align-items: center; gap: 12px; margin: 10px 24px 0; padding: 8px 8px 8px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); font-size: 13.5px } #older[hidden] { display: none } #older span { flex: 1; min-width: 0 } #older button { flex: none; padding: 6px 13px; border-radius: 9px; background: var(--lift); font-weight: 600 } #older button.sure { background: #f0a020; color: #1a1200 }
+#screen.on .cur { animation: blink 1.1s steps(2, jump-none) infinite } @keyframes blink { 50% { opacity: .15 } } #screen:not(.on) .cur { background: none !important; box-shadow: inset 0 0 0 1.5px var(--soft) }
+#screen .b { font-weight: 700 } #screen .d { opacity: .7 } #screen .i { background: var(--term-ink); color: var(--term) } #screen .cur { position: absolute; width: 1ch; height: 1.45em; background: var(--ok); opacity: .55; pointer-events: none }
+.c0 { color: var(--c0) } .c1, .c9 { color: var(--c1) } .c2, .c10 { color: var(--c2) } .c3, .c11 { color: var(--c3) } .c4, .c12 { color: var(--c4) } .c5, .c13 { color: var(--c5) } .c6, .c14 { color: var(--c6) } .c7, .c15 { color: var(--term-ink) } .c8 { color: var(--c8) }
+#into { position: absolute; width: 1ch; height: 1.45em; padding: 0; border: 0; opacity: 0; resize: none; overflow: hidden; font: inherit; outline: none; pointer-events: none }
+#top #tabs { flex: none } #tabs[hidden], #left[hidden] { display: none !important } #tabs { display: flex; padding: 3px; border-radius: 11px; background: var(--lift); margin-inline-end: 6px; flex: none } #tabs button { padding: 5px 13px; border-radius: 8px; font-size: 13px; font-weight: 600; color: var(--soft) } #tabs [aria-selected=true] { background: var(--card); color: var(--ink) } .term #said, .term #ask { display: none } .term #write { margin-top: 10px }
+#ask { max-width: var(--wide); width: calc(100% - 48px); margin: 0 auto 8px; border: 1px solid #f0a020; border-radius: 14px; padding: 12px 15px; background: var(--card) } #ask pre { font: 13px/1.5 var(--mono); white-space: pre-wrap; margin: 0 0 10px; max-height: 220px; overflow: auto } #ask div { display: flex; gap: 7px; flex-wrap: wrap }
+.key { min-width: 38px; padding: 6px 12px; border-radius: 9px; background: var(--lift); font-weight: 600; font-size: 14px } .key:hover { background: var(--line) }
+.over_ { box-sizing: border-box; flex: none; max-width: var(--wide); width: calc(100% - 48px); margin: 0 auto 8px } .term .over_ { display: none } #write { max-width: var(--wide); width: calc(100% - 48px); margin: 0 auto 18px; display: flex; align-items: flex-end; gap: 8px; border: 1px solid var(--line); border-radius: 18px; background: var(--card); padding: 7px 7px 7px 16px } #write:focus-within { border-color: var(--ok) }
+#words { flex: 1; border: 0; outline: 0; resize: none; background: none; padding: 6px 0; line-height: 1.5; max-height: 40vh; unicode-bidi: plaintext; text-align: start } #words.ur { line-height: 2 }
+#send { width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center; background: var(--ok); color: var(--card) }
+#tell { position: fixed; z-index: 9; top: 74px; box-shadow: 0 6px 24px var(--shade); left: 50%; transform: translateX(-50%); max-width: 80%; background: var(--ink); color: var(--back); padding: 9px 16px; border-radius: 12px; font-size: 14px }
+.mark { width: 42px; height: 42px; border-radius: 13px; display: grid; place-items: center; font-weight: 700; font-size: 15px; letter-spacing: -.02em; color: #fff; background: #5b6d63; flex: none; position: relative }
+.mark.claude { background: #c4643f } .mark.codex { background: #0d8a68 } .mark.antigravity { background: #3b6fe0 } .mark.opencode { background: #56606b } .mark.copilot { background: #7a4fd6 } .mark.cursor { background: #37424a } .mark.qwen { background: #6247d9 } .mark.kimi { background: #23315e } .mark.deepseek { background: #3f5bf0 } .mark.pi { background: #a3487d } .mark.grok { background: #2b2f36 } .mark.gemini { background: #2f7de1 } .mark.kiro { background: #7c3aed } .mark.devin { background: #127a72 } .mark.muse { background: #0a66d8 }
+.pill { flex: none; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 99px; background: var(--lift); color: var(--soft); display: inline-flex; align-items: center; gap: 6px }
+.pill.works, .pill.opens { color: var(--ok) } .pill.asks { color: var(--back); background: var(--warn) }
+.big { width: 100%; min-height: 54px; border-radius: 17px; background: var(--ok); color: var(--ok-ink); font-weight: 650; font-size: 17px; display: flex; align-items: center; justify-content: center; gap: 9px }
+.ais { display: grid; grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); gap: 9px }
+.ais button { display: grid; justify-items: center; gap: 7px; padding: 14px 6px 11px; background: var(--card); border: 1.5px solid var(--line); border-radius: 18px; font-size: 13px; font-weight: 600 }
+.rows { background: var(--card); border: 1px solid var(--line); border-radius: 18px; overflow: hidden }
+.rows button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 54px; padding: 9px 15px; text-align: left }
+.rows button + button { border-top: 1px solid var(--line) }
+.rows button:active { background: var(--lift) }
+.rows .t { flex: 1; min-width: 0 } .rows .mark { width: 34px; height: 34px; border-radius: 11px; font-size: 13px } .rows em { font-style: normal } .rows b, .rows small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.rows .tick { visibility: hidden } .rows [aria-checked=true] .tick { visibility: visible }
+.rows b { font-weight: 550 } .rows small { color: var(--soft); font-size: 12px }
+.rows svg { color: var(--soft) } .rows [aria-checked=true] svg { color: var(--ok) } .rows [aria-checked=true] b { color: var(--ok) }
+.rows small.long { white-space: normal }
+#reads { margin: 0 14px 10px; padding: 9px 9px 9px 10px; border-radius: 20px; background: var(--card); border: 1px solid var(--ok) } #reads[hidden] { display: none }
+#reads .top { display: flex; align-items: center; gap: 8px } #rSays { flex: 1; min-width: 0; font-size: 14px; color: var(--soft); line-height: 1.3 } #reads .small { margin: 0; flex: none; min-height: 38px; padding: 0 11px } #reads .round { flex: none }
+#rText { margin: 9px 6px 3px; max-height: 27vh; overflow-y: auto; font-size: 16px; line-height: 1.65; white-space: pre-line }
+.hear { display: flex; align-items: center; gap: 6px; align-self: flex-start; min-height: 36px; margin: -4px 0 2px 4px; padding: 0 11px; border-radius: 12px; background: none; color: var(--soft); font-size: 13px } .hear .i { width: 17px; height: 17px } .hear.on { color: var(--ok) } .hear:disabled { opacity: .6 } .voice.mine { background: var(--glow); box-shadow: inset 3px 0 0 var(--ok) } .voice.mine b { color: var(--ok) } #trying { position: sticky; top: 0; z-index: 1 } p#trying { background: var(--card); padding: 8px 4px; border-radius: 0 }
+.under { display: flex; flex-wrap: wrap; margin: -4px 0 2px 4px } .under .hear { margin: 0 }
+.rate { display: flex; align-items: center; gap: 14px; margin: 2px 4px 10px } .rate input { flex: 1; min-width: 0; height: 38px; accent-color: var(--ok) } .rate b { min-width: 52px; text-align: right; font-size: 19px; font-variant-numeric: tabular-nums }
+#shots .clip { width: auto; max-width: 100%; height: auto; padding: 10px 12px; display: flex; align-items: center; gap: 9px; border-radius: 14px; background: var(--glow); font-size: 14px } #shots .clip button { position: static; width: auto; height: auto }
+.round { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; flex: none }
+.acc { display: block; width: 100%; text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 13px 15px 14px; margin-bottom: 9px }
+.acc.now { border-color: var(--ok); background: var(--glow) } button.acc:active { background: var(--lift) }
+.acc .who { display: flex; align-items: center; gap: 10px; font-weight: 600 } .acc .who .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.acc .mark { width: 30px; height: 30px; border-radius: 10px; font-size: 12px }
+.acc .do { color: var(--ok-ink); background: var(--ok); font-size: 13px; padding: 7px 14px } .acc .best { color: var(--ok) }
+.acc .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 12px; font-size: 12px; color: var(--soft); font-variant-numeric: tabular-nums }
+.acc .two span { min-width: 0; white-space: nowrap } .acc .two b { color: var(--ink) } .acc progress { display: block; width: 100%; height: 6px; margin: 6px 0 5px }
+.three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; margin: 6px 0 10px }
+.three button { display: grid; justify-items: center; align-content: center; gap: 8px; min-height: 88px; border-radius: 18px; background: var(--card); border: 1px solid var(--line); font-size: 13px; font-weight: 600 }
+.three button:active { background: var(--lift) } .three .bad svg { color: var(--crit) } .three .sure { background: var(--crit); border-color: var(--crit); color: #fff } .three .sure svg { color: #fff }
+#better { display: flex; align-items: center; gap: 6px; margin: 10px 12px 0; padding: 7px 5px 7px 15px; border-radius: 16px; background: var(--glow); border: 1px solid var(--ok); font-size: 13.5px }
+#better span { flex: 1; min-width: 0 } #better .do { min-height: 38px; padding: 0 14px; border-radius: 12px; background: var(--ok); color: var(--ok-ink); font-weight: 650; flex: none } #better .round { width: 36px; height: 36px; color: var(--soft) } #better .round svg { width: 16px; height: 16px }
+#shots { display: flex; gap: 9px; overflow-x: auto; padding: 12px 14px 0 }
+#shots div { position: relative; flex: none } #shots img { width: 68px; height: 68px; object-fit: cover; border-radius: 14px; display: block; border: 1px solid var(--line) }
+#shots .up img { opacity: .4 }
+#shots button { position: absolute; top: -9px; right: -9px; width: 32px; height: 32px; display: grid; place-items: center }
+#shots button span { width: 22px; height: 22px; border-radius: 50%; background: var(--ink); color: var(--back); display: grid; place-items: center }
+#shots svg { width: 13px; height: 13px; stroke-width: 3 }
+#hear { display: flex; align-items: center; gap: 10px; margin: 10px 12px 0; padding: 7px 7px 7px 15px; border-radius: 16px; background: var(--glow); font-size: 14px; font-weight: 600 }
+#hear::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--crit); flex: none }
+#hear::before { transform: scale(calc(1 + var(--loud, 0) * 1.3)); transition: transform .1s }
+#hear span { flex: 1; font-variant-numeric: tabular-nums } #hear.done::before { background: var(--ok) } #hear { min-height: 52px }
+#hear select { min-height: 38px; max-width: 128px; border: 1px solid var(--line); border-radius: 11px; background: var(--card); padding: 0 8px; font-weight: 500 }
+.quiet { min-height: 54px; padding: 0 18px; border-radius: 17px; background: var(--lift); font-weight: 600; flex: none }
+.full { width: 100% }
+.small { display: inline-flex; align-items: center; gap: 6px; border-radius: 11px; background: var(--lift); font-size: 13px; font-weight: 600; padding: 8px 12px } .small svg { width: 15px; height: 15px }
+#reads, #better, #shots, #hear { max-width: var(--wide); width: calc(100% - 48px); margin: 0 auto 8px; font-family: -apple-system, system-ui, "Segoe UI", Roboto, sans-serif } #reads .round, #hear + *, #reads .round svg { flex: none } #reads .round { width: 38px; height: 38px } #rText.ur { font-family: var(--urdu); line-height: var(--high) } #rText { font-size: var(--size); white-space: pre-line }
+#shots { padding: 10px 2px 2px } #better { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 15px; border-radius: 16px; background: var(--glow); font-size: 14px } #better[hidden], #shots[hidden], #hear[hidden] { display: none }
+.both { display: contents } .under { margin: -6px 0 2px -9px } .hear:hover { background: var(--lift) } .hear, .rows, .acc { font-family: -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; line-height: 1.4 } .rows button:hover, button.acc:hover, .ais button:hover, .three button:hover { background: var(--lift) }
+#write .round { width: 36px; height: 36px; border-radius: 12px; color: var(--soft) } #write .round:hover { background: var(--lift) } #mic.hot { background: var(--crit) !important; color: #fff !important } #write { padding-inline-start: 7px }
+#left { display: flex; align-items: center; gap: 12px; padding: 7px 12px; border-radius: 11px; border: 1px solid var(--line); font-size: 12.5px; color: var(--soft); margin-inline-end: 6px } #left:hover { background: var(--lift) } #left span { display: grid; grid-template-columns: auto auto; gap: 1px 7px; min-width: 62px } #left b { color: var(--ink); text-align: end } #left progress { grid-column: 1 / 3 } #left svg { width: 15px; height: 15px }
+progress { appearance: none; border: 0; width: 100%; height: 4px; border-radius: 9px; background: var(--lift); overflow: hidden } progress::-webkit-progress-bar { background: var(--lift) } progress::-webkit-progress-value { background: var(--ok); border-radius: 9px } progress::-moz-progress-bar { background: var(--ok) } .warn progress::-webkit-progress-value { background: var(--warn) } .crit progress::-webkit-progress-value { background: var(--crit) }
+#sheet > h2 { margin: 16px 2px 9px; font-size: 15px } #sheet > h2:first-child { margin-top: 0 } #sheet .full + .full { margin-top: 10px } #sheet .big, #sheet .quiet { min-height: 44px; border-radius: 12px; font-size: 15px } #sheet .rows { margin-bottom: 10px } .note.left { text-align: start; padding: 0 2px 10px } #sheet .note { padding: 0 2px 10px; font-size: 13.5px } .rows .mark { width: 32px; height: 32px }
+#drop { position: fixed; inset: 10px; border: 2.5px dashed var(--ok); border-radius: 20px; background: var(--glow); display: grid; place-items: center; font-weight: 650; font-size: 20px; pointer-events: none; z-index: 5; backdrop-filter: blur(3px) }
+dialog { border: 1px solid var(--line); border-radius: 18px; background: var(--card); color: var(--ink); padding: 22px 24px; width: min(520px, 92vw); max-height: 86vh; font: 15px/1.45 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif } dialog::backdrop { background: rgba(0, 0, 0, .38) } dialog h2 { margin: 0 0 14px; font-size: 18px } dialog h3 { margin: 18px 0 6px; font-size: 12.5px; color: var(--soft); font-weight: 600 }
+.pick { display: flex; flex-wrap: wrap; gap: 6px } .pick button { padding: 7px 13px; border-radius: 10px; background: var(--lift); border: 1.5px solid transparent } .pick button[aria-pressed=true] { border-color: var(--ok); background: rgba(var(--tint), .14); font-weight: 600 }
+.keys { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; align-items: center } kbd { font: 12.5px var(--mono); background: var(--lift); border: 1px solid var(--line); border-radius: 6px; padding: 2px 7px; white-space: nowrap } .done { margin-top: 20px; width: 100%; padding: 10px; border-radius: 11px; background: var(--ok); color: var(--card); font-weight: 650 }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important } }
+/* choosing messages, and sharing them */
+#chosen { display: flex; align-items: center; gap: 6px; padding: 7px 8px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); box-shadow: 0 6px 24px var(--shade, rgba(0, 0, 0, .2)); font-size: 14px; z-index: 3 } #chosen[hidden], #marked[hidden] { display: none } #chosen b { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis } #chosen button:not(.round) { display: flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 11px; border-radius: 11px; background: var(--lift); font-weight: 600 } #chosen button:last-child { background: var(--ok) !important; color: var(--ok-ink, #fff) } #chosen .round { width: 38px; height: 38px; flex: none } #chosen svg { width: 17px; height: 17px; flex: none }
+.picking .say { cursor: pointer; -webkit-user-select: none; user-select: none; transition: box-shadow .12s } .picking .under { visibility: hidden } .picking .say a { pointer-events: none } .say.taken { box-shadow: 0 0 0 2.5px var(--ok) !important; border-radius: 16px } #sheet .pick { margin-bottom: 10px } #sheet .pick + .pages_:not(:empty) { margin-bottom: 10px } .pages_ { display: flex; gap: 8px; overflow-x: auto; color: var(--soft) } .pages_ img { max-height: 230px; max-width: 100%; border: 1px solid var(--line); border-radius: 12px; background: var(--back) } #sheet .rows[hidden] { display: none } .doc_ { display: flex; align-items: center; gap: 7px } .hear .i { flex: none }
+#chosen { max-width: var(--wide); width: calc(100% - 48px); margin: 0 auto 8px } .term #chosen { display: none } .say { position: relative } .take { position: absolute; top: 2px; inset-inline-end: calc(100% + 5px); width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--soft); background: var(--back); opacity: 0; transition: opacity .12s; padding: 0 } .say.assistant > .take { top: 4px } .say:hover > .take, .picking .take { opacity: .75 } .say.taken > .take { opacity: 1; border-color: var(--ok); background: radial-gradient(circle, var(--ok) 52%, transparent 58%) } .say::before { content: ''; position: absolute; inset-inline-end: 100%; top: 0; width: 30px; height: 100% } .say.taken { outline: 0; background: var(--glow); box-shadow: 0 0 0 7px var(--glow) !important; border-radius: 4px } .say.user.taken { box-shadow: 0 0 0 2.5px var(--ok) !important; border-radius: 18px }
+#marked { position: fixed; z-index: 9; display: flex; gap: 2px; padding: 4px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 8px 26px var(--shade) } #marked button { padding: 6px 12px; border-radius: 9px; font-size: 13px; font-weight: 600 } #marked button:hover { background: var(--lift) }
+@media print { .take, #chosen, #marked { display: none !important } }
+@media print { #side, #top, #write, .copy, #ask { display: none !important } #all, #main, html, body, #said { display: block; height: auto; overflow: visible } }
+.shots_ { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px } .shots_:not(:last-child) { margin-bottom: 8px } .say.assistant > .shots_ { margin-top: 12px }
+.shots_ .pic { all: unset; box-sizing: border-box; cursor: zoom-in; display: block; height: 150px; min-width: 84px; max-width: 100%; border-radius: 12px; overflow: hidden; background: var(--glow); border: 1px solid var(--line) } .shots_ .pic:focus-visible { outline: 2px solid var(--ok) }
+.shots_ .pic img { height: 100%; max-width: 100%; min-width: 84px; object-fit: cover; display: block } .shots_ .pic img:not([src]) { visibility: hidden } .shots_ span.pic { cursor: default }
+.shots_ .doc { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; padding: 8px 12px; border-radius: 12px; background: var(--glow); font-size: 14px } .shots_ .doc svg { width: 16px; height: 16px; flex: none } .shots_ .doc span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: ltr }
+dialog.large { border: 0; padding: 0; margin: 0; width: 100vw; height: 100vh; height: 100dvh; max-width: none; max-height: none; background: rgba(0, 0, 0, .92) } dialog.large::backdrop { background: none } dialog.large::before, dialog.large::after { display: none } dialog.large { animation: none; border-radius: 0 } .large .room_ { position: absolute; inset: 0; overflow: auto; display: grid; padding: calc(12px + env(safe-area-inset-top)) 12px calc(84px + env(safe-area-inset-bottom)); box-sizing: border-box }
+.large .room_ img { margin: auto; max-width: 100%; max-height: 100%; min-height: 0; object-fit: contain; border-radius: 8px; cursor: zoom-in } .large.real .room_ { display: block } .large.real .room_ img { max-width: none; max-height: none; cursor: zoom-out }
+.large .bar_ { position: absolute; left: 0; right: 0; bottom: calc(18px + env(safe-area-inset-bottom)); display: flex; justify-content: center; gap: 10px; pointer-events: none } .large .bar_ button { all: unset; pointer-events: auto; cursor: pointer; display: flex; align-items: center; gap: 8px; min-height: 46px; box-sizing: border-box; padding: 0 18px; border-radius: 15px; background: #26302b; color: #fff; font: 600 15px -apple-system, system-ui, sans-serif } .large .bar_ svg { width: 18px; height: 18px }
+#said { overflow-x: hidden }
+#pasting { max-width: var(--wide, none); display: flex; align-items: center; gap: 10px; box-sizing: border-box; padding: 7px 7px 7px 14px; border-radius: 16px; border: 1px solid var(--line); background: var(--glow); font-size: 14px } #pasting[hidden] { display: none } #pasting > svg { width: 18px; height: 18px; flex: none } #pasting > span { flex: 1; min-width: 0 } #pasting button:not(.round) { all: unset; cursor: pointer; flex: none; padding: 9px 14px; border-radius: 12px; background: var(--ok); color: var(--back); font-weight: 600 } #pasting .round { width: 34px; height: 34px; flex: none } .picking ~ #pasting { display: none }
+#pasting { width: calc(100% - 48px); margin: 0 auto 8px } .term #pasting { display: none }
+#sheet .name { display: flex; gap: 9px; margin: 4px 0 10px } #sheet .name input { flex: 1; min-width: 0; min-height: 42px; box-sizing: border-box; border-radius: 12px; border: 1px solid var(--line); background: var(--back); color: var(--ink); padding: 0 14px; font: inherit; outline: 0 } #sheet .name input:focus { border-color: var(--ok) } #name { cursor: text } #name:hover { text-decoration: underline dotted; text-underline-offset: 4px }
+.item { position: relative } .acts { position: absolute; inset-inline-end: 5px; top: 50%; transform: translateY(-50%); display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--card); box-shadow: 0 0 0 1px var(--line); opacity: 0; pointer-events: none; transition: opacity .12s } .item:hover .acts, .item:focus-within .acts { opacity: 1; pointer-events: auto }
+.acts button { min-width: 28px; height: 28px; display: grid; place-items: center; border-radius: 7px; color: var(--soft); font-size: 12px; font-weight: 600 } .acts svg { width: 16px; height: 16px } .acts button:hover { background: var(--lift); color: var(--ink) } .acts .bad:hover, .acts .sure { color: var(--crit) } .acts .sure { padding: 0 8px } @media (hover: none) { .acts { opacity: 1; pointer-events: auto; background: none; box-shadow: none } .item .chat { padding-inline-end: 72px } }
+.credit { display: flex; align-items: center; gap: 10px; padding: 10px 8px 4px; border-top: 1px solid var(--line); color: var(--soft); text-decoration: none; font-size: 11.5px; line-height: 1.4 } .credit img { width: 28px; height: 28px; border-radius: 9px; flex: none } .credit > span { min-width: 0 } .credit b, .credit small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .credit b { color: var(--ink); font-size: 13px; font-weight: 650 } .credit small { font-size: 11.5px } .credit i { font-style: normal; color: var(--crit) } .credit em { font-style: normal; font-weight: 600; font-size: 11px; color: var(--soft); background: var(--lift); border-radius: 6px; padding: 1px 6px; margin-inline-start: 6px }
+#side > .credit { width: 243px; box-sizing: border-box; padding-block: 9px 0 }
+.tune { display: flex; align-items: center; gap: 7px; padding: 6px 12px 0; overflow-x: auto; scrollbar-width: none; flex: none } .tune[hidden] { display: none } .tune .chip { display: flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px; border-radius: 99px; border: 1px solid var(--line); background: var(--card); color: var(--soft); font-size: 13px; font-weight: 550; white-space: nowrap; flex: none } .tune .chip svg { width: 15px; height: 15px } .tune .main { color: var(--ok); border-color: var(--ok) } .tune .doing { font-size: 13px; color: var(--soft); padding: 7px 4px }
+.marker { box-sizing: border-box; border: 0; border-radius: 0; margin: 0; padding: calc(8px + env(safe-area-inset-top, 0px)) 10px calc(10px + env(safe-area-inset-bottom, 0px)); width: 100vw; max-width: none; height: 100vh; height: 100dvh; max-height: none; background: #0b0d0c; color: #f3f7f5; overflow: hidden } .marker[open] { display: flex; flex-direction: column; gap: 10px; animation: none } .marker::before { display: none }
+.marker button { color: inherit } .bar_ { display: flex; align-items: center; gap: 6px } .bar_ b { flex: 1; font-size: 16px } .bar_ button { min-width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center } .bar_ button:disabled { opacity: .3 } .bar_ .ok { background: #3ddc84; color: #06210f; font-weight: 650; padding: 0 20px }
+.marker .paper { flex: 1; min-height: 0; display: grid; place-items: center; grid-template: minmax(0, 1fr) / minmax(0, 1fr) } .paper canvas { max-width: 100%; max-height: 100%; touch-action: none; cursor: crosshair; border-radius: 8px }
+.inks { display: flex; justify-content: center; gap: 14px } .inks.off { visibility: hidden } .inks button { width: 34px; height: 34px; border-radius: 50%; background: var(--ink_); border: 3px solid #0b0d0c } .inks [aria-pressed=true] { box-shadow: 0 0 0 2.5px #fff }
+.tools_ { display: flex; justify-content: center; gap: 4px } .tools_ button { flex: 1; max-width: 84px; min-height: 56px; display: grid; justify-items: center; align-content: center; gap: 5px; border-radius: 14px; font-size: 11.5px; font-weight: 600; color: #a9b8b0 } .tools_ [aria-pressed=true] { background: #1d2723; color: #3ddc84 }
+#shots .see { all: unset; position: relative; display: block; cursor: pointer; width: auto; height: auto } #shots .see .pen { position: absolute; inset-inline-start: 5px; bottom: 5px; width: 24px; height: 24px; border-radius: 8px; background: rgba(0, 0, 0, .66); color: #fff; display: grid; place-items: center } #shots .see .pen svg { width: 14px; height: 14px; stroke-width: 2.2 } #shots .see:focus-visible { outline: 2px solid var(--ok); border-radius: 14px }
+form.tall { flex-wrap: wrap } form.tall textarea { order: -1; flex: 0 0 100% !important; box-sizing: border-box; max-height: 38vh !important; padding: 10px 12px 6px !important } form.tall #mic { margin-inline-start: auto } form.tall { border-radius: 24px !important }
+#main > .tune { box-sizing: border-box; max-width: var(--wide); width: calc(100% - 48px); margin: 0 auto 8px; padding: 0 }
+:is(#ask, #peek) .title { display: block; font: 650 15px/1.4 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif } :is(#ask, #peek) p { margin: 4px 0 0; color: var(--soft); font: 13px/1.45 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; overflow-wrap: anywhere }
+#peek:has(.answers) { background: var(--card); color: var(--ink); max-height: 60dvh } :is(#ask, #peek) .answers { display: flex; flex-direction: column; gap: 8px; margin-top: 12px } .answers button { min-height: 46px; padding: 9px 14px; border-radius: 13px; border: 1px solid var(--line); background: var(--lift); color: var(--ink); font: 600 14px/1.35 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; overflow-wrap: anywhere; white-space: normal } .answers .yes { background: var(--ok); color: var(--ok-ink, #fff); border-color: transparent } .answers button:disabled { opacity: .5 }
+.pageTop { display: flex; align-items: center; gap: 6px; margin-bottom: 8px } .pageTop h2 { margin: 6px 4px !important; font-size: 18px !important } .pageTop .round { width: 40px; height: 40px; flex: none } .pageTop .round svg { transform: scaleX(-1) } h3.over { font-size: 13px; font-weight: 600; color: var(--soft); margin: 18px 4px 8px } .rows em.now { color: var(--soft); font-size: 13.5px; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: none }
+.rows button[role=switch], .rows button[role=switch] b { color: var(--ink) } .rows button[role=switch] { background: none }
+.flip { flex: none; width: 44px; height: 26px; border-radius: 13px; background: var(--line); position: relative; transition: background .15s } .flip::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .35); transition: transform .15s } [aria-checked=true] > .flip { background: var(--ok) } [aria-checked=true] > .flip::after { transform: translateX(18px) }
+.rows .plain { display: flex; padding: 10px 15px } .rows .plain + .plain { border-top: 1px solid var(--line) } .usage { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 13px 15px; margin-bottom: 10px } .usage .whose { display: flex; align-items: center; gap: 10px; margin-bottom: 8px } .usage .whose b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .usage em { font-style: normal } .usage .mark { width: 28px; height: 28px; border-radius: 9px; font-size: 11px }
+.usage .meter { display: grid; grid-template-columns: 58px minmax(40px, 1fr) 42px 104px; align-items: center; gap: 9px; font-size: 13px; min-height: 26px } .usage .meter small { color: var(--soft); font-size: 11.5px; text-align: end } .usage .meter b { text-align: end; font-variant-numeric: tabular-nums } .usage progress { appearance: none; width: 100%; height: 7px; border: 0; border-radius: 4px; overflow: hidden; background: var(--line) } .usage progress::-webkit-progress-bar { background: var(--line) } .usage progress::-webkit-progress-value { background: var(--ok) } .usage progress::-moz-progress-bar { background: var(--ok) } .usage .warn progress::-webkit-progress-value { background: var(--warn) } .usage .crit progress::-webkit-progress-value { background: var(--crit) } .usage .warn progress::-moz-progress-bar { background: var(--warn) } .usage .crit progress::-moz-progress-bar { background: var(--crit) }
+@media (prefers-reduced-motion: reduce) { .flip, .flip::after { transition: none } }
+.player { display: block; width: 100%; max-height: 62vh; border-radius: 14px; background: #000; margin: 4px 0 14px; object-fit: contain } audio.player { background: none } img.player { background: var(--glow); max-height: 40vh }
+.shots_ .film { position: relative; cursor: pointer; width: 240px; background: #000 } .film video { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none } .film .go_ { position: absolute; inset: 0; margin: auto; width: 48px; height: 48px; border-radius: 50%; background: rgba(0, 0, 0, .55); color: #fff; display: grid; place-items: center } .film .go_ svg { width: 22px; height: 22px } .film small { position: absolute; inset: auto 0 0; padding: 18px 10px 7px; color: #fff; font-size: 12px; background: linear-gradient(transparent, rgba(0, 0, 0, .7)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: ltr; text-align: left } .shots_ .docs_ { all: unset; cursor: pointer; max-width: 100% } .shots_ .docs_:focus-visible { outline: 2px solid var(--ok); border-radius: 12px }
+.leaves_ { max-height: 60vh; overflow-y: auto; border-radius: 14px; background: var(--glow); padding: 8px; margin: 4px 0 14px; -webkit-overflow-scrolling: touch } .leaves_ img { display: block; width: 100%; border-radius: 6px; background: #fff; cursor: zoom-in } .leaves_ img + img { margin-top: 8px } .leaves_ .next_:not([src]) { aspect-ratio: 1 / 1.35; opacity: .25 } .web_ { height: 60vh; border: 0; background: #fff } img.player { cursor: zoom-in }
+.peek { max-height: 46vh; overflow: auto; margin: 4px 0 14px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere } pre.peek { white-space: pre-wrap; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px }
+#waiting_ { display: grid; gap: 7px; flex: none; max-width: var(--wide); width: calc(100% - 48px); margin: 0 auto 8px } #waiting_ button { display: flex; align-items: center; gap: 10px; width: 100%; text-align: start; padding: 9px 13px; border-radius: 13px; border: 1px solid var(--warn); background: var(--card) } #waiting_ span { flex: 1; min-width: 0 } #waiting_ b, #waiting_ small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } #waiting_ b { font-size: 14px; font-weight: 600 } #waiting_ small { color: var(--soft); font-size: 12.5px }
+:is(#ask, #peek) .tag_ { display: inline-block; margin-bottom: 7px; padding: 3px 10px; border-radius: 20px; background: var(--warn); color: var(--back); font: 650 11.5px/1.5 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif } :is(#ask, #peek) .code_ { margin: 10px 0 0; padding: 10px 12px; border-radius: 11px; background: var(--term, var(--lift)); color: var(--term-ink, var(--ink)); font: 12.5px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 26dvh; overflow: auto; direction: ltr; text-align: left }
+.answers button:has(i) { display: flex; align-items: center; gap: 11px; text-align: start } .answers button i { flex: none; width: 24px; height: 24px; border-radius: 8px; display: grid; place-items: center; font: 600 12.5px/1 system-ui, sans-serif; background: rgba(127, 127, 127, .2) } .answers button span { flex: 1; min-width: 0 } .answers button b { display: block; font: 550 14.5px/1.4 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; overflow-wrap: anywhere } .answers button small { display: block; opacity: .75; font: 12.5px/1.4 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif } .answers form { display: flex; gap: 8px } .answers input { flex: 1; min-width: 0; min-height: 46px; padding: 0 13px; border-radius: 13px; border: 1px solid var(--line); background: var(--back); color: var(--ink); font-size: 16px }
+/*TALKSTYLE*/
+/* before something is closed or taken away */
+.certain_[open] { display: block; box-sizing: border-box; width: min(330px, 88vw); max-width: none; height: fit-content; inset: 0; margin: auto; padding: 24px 20px 18px; border: 1px solid var(--line); border-radius: 24px; background: var(--card); color: var(--ink); text-align: center; box-shadow: 0 30px 90px -20px rgba(0, 0, 0, .6); animation: certain_ .2s cubic-bezier(.2, 1.3, .5, 1) } .certain_::backdrop { background: rgba(0, 0, 0, .42); backdrop-filter: blur(3px) } @keyframes certain_ { from { opacity: 0; transform: scale(.92) } }
+.certain_ .top_ { display: grid; place-items: center; width: 54px; height: 54px; margin: 0 auto 13px; border-radius: 50%; color: var(--ok); background: color-mix(in srgb, var(--ok) 15%, transparent) } .certain_ .top_.bad_ { color: var(--crit); background: color-mix(in srgb, var(--crit) 14%, transparent) } .certain_ .top_ svg { width: 25px; height: 25px } .certain_ h3 { margin: 0; font-size: 17px; font-weight: 650; line-height: 1.35; overflow-wrap: anywhere } .certain_ p { margin: 7px 0 0; font-size: 14px; line-height: 1.5; color: var(--soft) }
+.certain_ .two_ { display: flex; gap: 9px; margin-top: 19px } .certain_ .two_ button { flex: 1; min-height: 44px; padding: 0 10px; border: 0; border-radius: 13px; font-size: 15px; font-weight: 600; background: var(--lift, rgba(127, 127, 127, .18)); color: var(--ink); cursor: pointer } .certain_ .two_ .bad_ { background: var(--crit); color: #fff } .certain_ .two_ .ok_ { background: var(--ok); color: var(--ok-ink, #fff) } .certain_ button:focus-visible { outline: 2.5px solid var(--ok); outline-offset: 2px } @media (prefers-reduced-motion: reduce) { .certain_[open] { animation: none } }
+</style>
+<svg hidden>
+  <symbol id="i-side" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="M9.5 4.5v15"/></symbol>
+  <symbol id="i-chats" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.500l1.400-4.900A8 8 0 1 1 21 12z"/></symbol>
+  <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4"/></symbol>
+  <symbol id="i-pc" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2.5"/><path d="M9 20h6M12 16v4"/></symbol>
+  <symbol id="i-wide" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+  <symbol id="i-dots" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></symbol>
+  <symbol id="i-keys" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2.5"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></symbol>
+  <symbol id="i-apps" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><path d="M16.75 13.5v6.5M13.5 16.75h6.5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+  <symbol id="i-picture" viewBox="0 0 24 24"><rect x="3" y="4.500" width="18" height="15" rx="3"/><circle cx="8.500" cy="10" r="1.500"/><path d="M4 17.500l5-4.500 3.500 3 3-2.500 4.500 4"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></symbol>
+  <symbol id="i-again" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.300 6.200M20 5v6h-6"/></symbol>
+  <symbol id="i-swap" viewBox="0 0 24 24"><path d="M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4"/></symbol>
+  <symbol id="i-off" viewBox="0 0 24 24"><path d="M12 4v8M7 7a7.500 7.500 0 1 0 10 0"/></symbol>
+  <symbol id="i-ear" viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+  <symbol id="i-tongue" viewBox="0 0 24 24"><path d="M4 6h9M8.500 4v2M11 6c-.8 3.500-3.300 6-6.500 7.500M6 9c1 2 3 3.500 5.500 4.500M12.500 20l4-9 4 9M14 17h5"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.500v13l10.500-6.500z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8.500 5.500v13M15.500 5.500v13"/></symbol>
+  <symbol id="i-wait" viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V4M8 7.500 12 3.500l4 4M6 11H5a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7a1 1 0 0 0-1-1h-1"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.500"/><path d="m4 7.500 8 6 8-6"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 20l1.300-4A8.200 8.200 0 1 1 8.500 19z"/></symbol>
+  <symbol id="i-text" viewBox="0 0 24 24"><path d="M5 6h14M12 6v13M9 19h6"/></symbol>
+  <symbol id="i-clip" viewBox="0 0 24 24"><path d="m20 11-8.200 8.200a5 5 0 0 1-7-7L13 4a3.400 3.400 0 0 1 4.800 4.800l-8.200 8.200a1.700 1.700 0 0 1-2.400-2.400L14.500 7.300"/></symbol>
+  <symbol id="i-get" viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></symbol><symbol id="i-tick" viewBox="0 0 24 24"><path d="M5 12.500l4.500 4.500L19 7.500"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.500 7h15M9.500 7V4.500h5V7M6.500 7l.900 12.500h9.200L17.500 7M10 11v5M14 11v5"/></symbol><symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20l1-4.500L16 4.500a2.100 2.100 0 0 1 3 0l.500.500a2.100 2.100 0 0 1 0 3L8.500 19z"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+</svg>
+<div id="all">
+  <nav id="side" aria-label="Open chats"><h1><img src="/icon.png" alt="">LimitRelay</h1>
+    <span id="door" hidden></span>
+    <button id="new" type="button" title="New chat"><svg class="i"><use href="#i-plus"/></svg>New chat<kbd id="newKey"></kbd></button>
+    <button id="hubs" type="button" title="Apps and skills for every AI"><svg class="i"><use href="#i-apps"/></svg>Apps and skills</button>
+    <div id="lists"><div id="chats"></div><div id="past"></div></div>
+    <div id="newer" role="status" hidden></div>
+    <div id="foot"><button id="set" type="button"><svg class="i"><use href="#i-sliders"/></svg>Settings</button><button id="help" type="button"><svg class="i"><use href="#i-keys"/></svg>Shortcuts</button></div><a class="credit" href="https://www.wasiaxis.com/" target="_blank" rel="noopener"><img src="/icon.png" alt=""><span><b>LimitRelay<em id="version" hidden></em></b><small>Made with <i>♥</i> by WasiAxis</small></span></a></nav>
+  <button id="veil" type="button" aria-label="Hide the sidebar" tabindex="-1"></button>
+  <main id="main">
+    <header id="top"><button id="fold" class="tool" type="button" aria-label="Sidebar"><svg class="i"><use href="#i-side"/></svg></button><button id="plus" class="tool" type="button" title="New chat" aria-label="New chat"><svg class="i"><use href="#i-plus"/></svg></button>
+      <div id="who"><span id="badge"></span><div><b id="name">LimitRelay</b><small id="state"></small></div></div>
+      <div id="tabs" role="tablist" hidden><button id="asChat" type="button" role="tab" aria-selected="true">Chat</button><button id="asScreen" type="button" role="tab" aria-selected="false">Terminal</button></div>
+      <div id="end"><button id="left" type="button" title="Change account or AI"></button><button class="tool" id="menu" type="button" title="More" aria-label="More"><svg class="i"><use href="#i-dots"/></svg></button></div></header>
+    <section id="said" tabindex="0" aria-label="Conversation"><div id="in"></div></section>
+    <button id="down" type="button" title="To the latest" aria-label="To the latest" hidden><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button><div id="older" role="status" hidden><span></span><button type="button">Restart</button></div><div id="screen" aria-label="Terminal" hidden><div id="before"></div><div id="rows"></div><i class="cur" hidden></i><textarea id="into" aria-label="Type into the terminal" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea></div>
+    <div id="ask" hidden></div>
+    <div id="better" hidden></div>
+    <div id="reads" hidden aria-live="polite"><div class="top"><button id="rPlay" class="round go" aria-label="Pause"><svg class="i"><use href="#i-wait"/></svg></button><span id="rSays"></span><button id="rFast" class="small" title="Speed" aria-label="Speed">1×</button><button id="rSet" class="small" aria-label="Voice, language and speed">Voice</button><button id="rEnd" class="round" aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button></div><p id="rText" dir="auto" hidden></p></div>
+    <div id="shots" hidden></div>
+    <div id="hear" hidden><span>Listening…</span><select id="tongue" aria-label="Language you speak"></select></div>
+    <div class="over_"><div id="model" hidden></div><button type="button" id="diffs" title="What was changed in this folder" hidden></button></div>
+    <form id="write" hidden><button type="button" id="attach" class="round" title="Add files, pictures or a voice message (F4)" aria-label="Add files, pictures or a voice message"><svg class="i"><use href="#i-clip"/></svg><span>Attach</span></button><input id="file" type="file" multiple hidden><textarea id="words" rows="1" placeholder="Message" aria-label="Message"></textarea><button type="button" id="mic" class="round" title="Speak (F2)" aria-label="Speak"><svg class="i"><use href="#i-mic"/></svg><span>Speak</span></button><button type="button" id="ear" class="round" title="Hear the last answer (F3)" aria-label="Hear the last answer"><svg class="i"><use href="#i-ear"/></svg><span>Listen</span></button><button id="send" title="Send" aria-label="Send"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></form>
+  </main>
+</div>
+<div id="tell" role="status" hidden></div>
+<div id="drop" hidden>Drop pictures or voice messages here</div>
+<dialog id="box"></dialog><dialog id="sheet"></dialog>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id), MAC = /Mac/.test(navigator.platform), CMD = MAC ? '⌘' : 'Ctrl+';
+function make(tag, cls = '', text = '') { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
+const button = (cls, text, act) => { const b = make('button', cls, text); b.type = 'button'; b.onclick = act; return b; };
+/*PASTE*/
+/*SHARE*/
+/** Words with `code`, **bold**, *italic* and links in them. */
+function inline(t) {
+  return t.split(/(`[^`\n]+`|\*\*[^\n]+?\*\*|!?\[[^\]\n]*\]\((?:<[^>\n]+>|(?:[^()\n]|\([^()\n]*\))+)\)|<https?:[^>\s]+>|https?:\/\/[^\s<>|]+|(?:file:\/\/)?(?:~|\.{1,2}|[A-Za-z]:)?[\/\\]?(?:[\w@.()%-]{1,100}[\/\\]){1,20}[\w@.()%-]{1,120}\.(?:mp4|m4v|mov|webm|mp3|m4a|wav|pdf|png|jpe?g|gif|webp|docx?|xlsx?|pptx?|csv|html?|zip|psd|svg|heic|rtf|avif|tiff?|mkv|avi|aac|flac|ogg|opus|srt|vtt|txt|md|json|log|epub|apk|dmg|gz)\b|(?:file:\/\/)?(?:~|\/(?:Users|Volumes|home|tmp|private)|[A-Za-z]:)(?:[\/\\][\w@.()%+-]{1,120}){1,20}[\/\\]?|\*[^\s*](?:[^*\n]*[^\s*])?\*|~~[^\s~][^~\n]*~~)/).filter(Boolean).flatMap((x) => {
+    let m;
+    if (/^`.+`$/.test(x)) { const w = x.slice(1, -1), c = make('code', '', w); if (/^https?:\/\/[^\s*{}<>$|]+$/.test(w)) { const a = link_(w, ''); a.append(c); return a; } return FILE.test(w) || (ROOTED.test(w) && !/\s-|[;&]/.test(w)) ? file_(w, c) : c; }
+    if (/^\*\*.+\*\*$/.test(x)) { const b = make('b'); b.append(...inline(x.slice(2, -2))); return b; }
+    if (/^<https?:/.test(x)) return link_(x.slice(1, -1), x.slice(1, -1).replace(/^https?:\/\/(www\.)?/, ''));
+    if ((m = /^!?\[(.*?)\]\((.+)\)$/.exec(x)) && (m[2] = m[2].trim().replace(/^<(.*)>$/, '$1').replace(/\s+"[^"]*"$/, '')) && !(/\s/.test(m[2]) && !/[\\/]|\.\w{2,5}$/.test(m[2])) && (m[1] ||= m[2].split(/[\\/]/).pop())) return /^https?:\/\//.test(m[2]) ? link_(m[2], m[1].replace(/[`*]/g, '')) : /^#|^[a-z][\w+.-]+:(?![\\/][^\\/])/i.test(m[2]) && !/^file:/i.test(m[2]) ? make('code', '', m[1].replace(/`/g, '')) : file_(m[2], m[1].replace(/[`*]/g, ''));
+    if (/^https?:/.test(x)) { const end = /[.,;:!?)\]}'"*،۔]*$/.exec(x)[0], url = x.slice(0, x.length - end.length); return [link_(url, url.replace(/^https?:\/\/(www\.)?/, '')), document.createTextNode(end)]; }
+    if (PATH_.test(x) && !/^www\./.test(x)) return file_(x, x); // a file named without any marks
+    if (ROOTED.test(x) && /[\/\\][^\/\\]+[\/\\]/.test(x)) { const end = /[.,;:!?)]*$/.exec(x)[0], at = x.slice(0, x.length - end.length); return [file_(at, at), document.createTextNode(end)]; }
+    if (/^~~.+~~$/.test(x)) { const s = make('s'); s.append(...inline(x.slice(2, -2))); return s; }
+    if (/^\*.+\*$/.test(x)) { const i = make('i'); i.append(...inline(x.slice(1, -1))); return i; }
+    return document.createTextNode(x);
+  });
+}
+function link_(url, words) { const a = make('a', 'link', words); a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer'; return a; }
+/** A file that is named in an answer: a click opens it on the computer. */
+function file_(at, words) { const a = make('a', 'link file'); a.href = '#'; a.dataset.file = at; a.title = 'Open on the computer'; a.append(words); return a; }
+const PATH_ = /^(?:file:\/\/)?(?:~|\.{1,2}|[A-Za-z]:)?[\/\\]?(?:[\w@.()%-]{1,100}[\/\\]){1,20}[\w@.()%-]{1,120}\.(?:mp4|m4v|mov|webm|mp3|m4a|wav|pdf|png|jpe?g|gif|webp|docx?|xlsx?|pptx?|csv|html?|zip|psd|svg|heic|rtf|avif|tiff?|mkv|avi|aac|flac|ogg|opus|srt|vtt|txt|md|json|log|epub|apk|dmg|gz)\b$/i;
+const ROOTED = /^(?:file:\/\/)?(?:~|\/(?:Users|Volumes|home|tmp|private)|[A-Za-z]:)[\/\\][^\n`*?<>|"]+$/; // a place on the computer, a folder too
+const FILE = /^(?:file:\/\/)?(?:~|\.{1,2}|[A-Za-z]:)?[\/\\]?(?:[\w@.()% -]+[\/\\])+[\w@.()% -]+\.\w{1,8}(?::\d+){0,2}$/;
+/** Text of the terminal with its addresses as links. */
+const linked = (text) => (/https?:\/\//.test(text) ? text.split(/(https?:\/\/[^\s<>|"'`│]+)/).filter(Boolean).map((t) => (/^https?:\/\//.test(t) ? link_(t, t) : document.createTextNode(t))) : [document.createTextNode(text)]);
+/** The whole of an address that a terminal broke at its edge, from the line it starts in. */
+function whole(lines, i, url) {
+  const say = (n) => (lines[n] ?? []).map((p) => p[0]).join('').trimEnd(), edge = lines.reduce((n, l, k) => Math.max(n, say(k).length), 0) - 6;
+  for (let part = url; say(i).endsWith(part) && say(i).length >= edge; i++) {
+    const next = say(i + 1).trimStart(), m = /^[^\s<>|"'`│─]+/.exec(next); if (!m || /^https?:/.test(next)) break;
+    url += part = m[0]; if (part.length < next.length) break;
+  }
+  return url.replace(/[.,;:!?)\]}*،۔]+$/, '');
+}
+const LINE = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/; // what stands under the head of a table
+const cells = (l) => l.trim().replace(/\\\|/g, '\u0001').replace(/^\||\|$/g, '').split('|').map((c) => c.replace(/\u0001/g, '|').trim());
+/** A table that stays readable on a phone: a few columns share the width, more of them scroll sideways inside it. */
+function table(lines) {
+  const [head, line, ...rest] = lines.map(cells), n = head.length, t = make('table'), box = make('div', 'table' + script(lines.filter((l, i) => i !== 1).join('\n')));
+  const row_ = (kind, list) => { const r = make('tr'); r.append(...Array.from({ length: n }, (_, i) => { const c = make(kind); c.append(...inline(list[i] ?? '')); if (/^:?-+:$/.test(line[i] ?? '')) c.className = line[i][0] === ':' ? 'mid' : 'end'; else if (kind === 'td' && /^[-+~≈]?[\d.,]+\s?(%|×|x|ms|s|MB|GB|KB|K|M)?$/.test(list[i] ?? '')) c.className = 'num'; return c; })); return r; };
+  if (!box.className.includes('right')) box.classList.add('left');
+  if (n > 3) box.classList.add('many');
+  if (head.some(Boolean)) { const h = make('thead'); h.append(row_('th', head)); t.append(h); }
+  const b = make('tbody'); b.append(...rest.map((l) => row_('td', l))); t.append(b); box.append(t); box.tabIndex = 0; return box;
+}
+/** A message with its headings, lists, tables, quotes and code, each as what it is. */
+function rich(text) {
+  const all = []; let para = [], gap = false;
+  const put = (e) => { if (gap && all.length) e.classList.add('gap'); gap = false; all.push(e); return e; };
+  const flush = () => { if (para.length) { const p = make('div', 'p'); p.append(...inline(para.join('\n'))); para = []; put(p); } };
+  for (const part of text.split(/(```[\s\S]*?(?:```|$))/)) {
+    if (part.startsWith('```')) { flush(); put(make('pre', '', part.replace(/^```[^\n]*\n?/, '').replace(/\n?\s*```$/, ''))); continue; }
+    const lines = part.split('\n');
+    for (let i = 0; i < lines.length; i++) {
+      const l = lines[i]; let m;
+      if (!l.trim()) { flush(); gap = true; }
+      else if (l.includes('|') && lines[i + 1]?.includes('|') && LINE.test(lines[i + 1])) { flush(); let to_ = i + 2; while (to_ < lines.length && lines[to_].includes('|')) to_++; put(table(lines.slice(i, to_))); i = to_ - 1; }
+      else if ((m = /^\s*#{1,6} (.+)$/.exec(l))) { flush(); put(make('div', 'h')).append(...inline(m[1].replace(/\*\*/g, ''))); }
+      else if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(l)) { flush(); put(make('hr')); }
+      else if ((m = /^(\s*)([-*+•]|\d{1,3}[.)])\s+(.+)$/.exec(l))) {
+        flush(); const e = put(make('div', 'li')), body = make('div'); e.style.marginInlineStart = Math.min(3, Math.floor(m[1].replace(/\t/g, '  ').length / 2)) * 20 + 'px';
+        while (lines[i + 1]?.trim() && /^\s{2,}/.test(lines[i + 1]) && !/^\s*([-*+•]|\d{1,3}[.)])\s/.test(lines[i + 1]) && !lines[i + 1].includes('|')) m[3] += '\n' + lines[++i].trim();
+        body.append(...inline(m[3].replace(/^\[([ xX])\] /, (_, x) => (x === ' ' ? '☐ ' : '☑ ')))); e.append(make('span', 'dot', /\d/.test(m[2]) ? m[2] : '•'), body);
+      } else if ((m = /^\s*>\s?(.*)$/.exec(l))) { flush(); let q = m[1]; while (/^\s*>/.test(lines[i + 1] ?? '')) q += '\n' + lines[++i].replace(/^\s*>\s?/, ''); put(make('div', 'quote')).append(...inline(q)); }
+      else para.push(l);
+    }
+    flush();
+  }
+  return all;
+}
+function script(t) {
+  const words = t.replace(/```[\s\S]*?(```|$)|`[^`\n]*`/g, ''), n = (words.match(/[\u0600-\u06ff]/g) ?? []).length;
+  if (n < 2) return '';
+  const first = /[a-z\u0600-\u06ff]/i.exec(words)?.[0] ?? '', right = n > (words.match(/[a-z]/gi) ?? []).length || /[\u0600-\u06ff]/.test(first);
+  return (right ? ' right' : '') + (/[ٹڈڑںےہھ]/.test(words) ? ' ur' : ' ar');
+}
+
+async function call(path, body) {
+  const r = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}), d = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(d.error || 'It did not work.'), { code: r.status });
+  return d;
+}
+const icon = (name, cls = '') => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), u = document.createElementNS('http://www.w3.org/2000/svg', 'use'); s.setAttribute('class', 'i ' + cls); u.setAttribute('href', '#i-' + name); s.append(u); return s; };
+const MARKS = { claude: 'Cl', codex: 'Cx', antigravity: 'Ag', opencode: 'Oc', copilot: 'Co', cursor: 'Cu', qwen: 'Qw', kimi: 'Ki', deepseek: 'Ds', pi: 'Pi', grok: 'Gr', gemini: 'Ge', kiro: 'Kr', devin: 'Dv', muse: 'Mu' };
+const mark = (tool, name) => { const m = make('span', 'mark ' + (tool || ''), MARKS[tool] ?? (name || '?').slice(0, 2)), l = typeof logo === 'function' && logo(tool); if (l) { m.classList.add('pic_'); m.replaceChildren(l); } m.ariaHidden = 'true'; return m; };
+const row = (title, small, side, act) => { const b = button('', undefined, act), s = make('span', 't'); s.append(make('b', '', title), make('small', 'long', small)); b.append(s, side); return b; };
+const attempt = async (work) => { try { return await work(); } catch (e) { tell(e.message); } };
+const to = (path) => path; // the app has several computers, this window one
+let state = { viewOnly: false, voice: null, chats: [] }, mode = '', shots = [];
+let telling; function tell(t) { $('tell').textContent = t; $('tell').hidden = false; clearTimeout(telling); telling = setTimeout(() => { $('tell').hidden = true; }, 4500); }
+
+// ---- how it looks ----
+let look = {}, choices = {};
+const night = matchMedia('(prefers-color-scheme: dark)');
+const term = { on: false, lines: null, v: '', kept: new Map(), queue: [], line: '' };
+function dress(l) {
+  look = l; const d = document.documentElement;
+  d.dataset.theme = l.theme === 'system' ? (night.matches ? 'dark' : 'light') : l.theme;
+  for (const k of ['letters', 'urdu', 'width', 'steps']) d.dataset[k] = l[k];
+  d.style.setProperty('--size', l.size + 'px');
+  const plain = ['system', 'light', 'dark'].includes(l.theme), own = plain && (l.tone === 'own' ? l.own : TONES[l.tone]?.[1]), dyed = own ? toned(own, d.dataset.theme === 'dark') : {};
+  for (const k of ['back', 'side', 'card', 'lift', 'line', 'mine', 'code']) if (dyed[k]) d.style.setProperty('--' + k, dyed[k]); else d.style.removeProperty('--' + k);
+  if (dyed.back) d.style.setProperty('--term', dyed.back); else d.style.removeProperty('--term');
+  grounded(); if (term.lines) { term.kept.clear(); lay(term.lines); }
+  if (plain) d.style.setProperty('--tint', dyed.tint ?? l.accent); else d.style.removeProperty('--tint');
+}
+/** A colour that a program chose for its own background, made readable on this one. */
+const shades = new Map(); let ground = '';
+function shade(hex) {
+  const key = ground + hex; if (shades.has(key)) return shades.get(key);
+  const rgb = (h) => (h.length === 4 ? [...h.slice(1)].map((c) => c + c) : h.slice(1).match(/../g)).map((c) => parseInt(c, 16));
+  const light = (c) => { const [r, g, b] = c.map((v) => { v /= 255; return v <= 0.04 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const back = light(rgb(ground)), to = back > 0.3 ? 0 : 255; let c = rgb(hex);
+  for (let i = 0; i < 9; i++) { const l = light(c); if ((Math.max(l, back) + 0.05) / (Math.min(l, back) + 0.05) >= 4.5) break; c = c.map((v) => Math.round(v + (to - v) * 0.2)); }
+  shades.set(key, 'rgb(' + c.join(',') + ')'); return shades.get(key);
+}
+/** The colour behind words: as it is where it suits this theme, else a breath of it. */
+const behind = (c) => {
+  if (c[0] !== '#') return `color-mix(in srgb, var(--c${c.slice(1) % 8}) 30%, var(--term))`;
+  const rgb = (c.length === 4 ? [...c.slice(1)].map((x) => x + x) : c.slice(1).match(/../g)).map((x) => parseInt(x, 16)), most = Math.max(...rgb), dark = parseInt(ground.slice(1, 3), 16) < 128;
+  if (dark && most < 110) return c;
+  return most - Math.min(...rgb) < 24 ? 'color-mix(in srgb, var(--term-ink) 9%, var(--term))' : `color-mix(in srgb, ${c} ${dark ? 40 : 26}%, var(--term))`;
+};
+const grounded = () => { ground = getComputedStyle(document.documentElement).getPropertyValue('--term').trim(); };
+night.onchange = () => dress(look);
+const change = async (patch) => { dress({ ...look, ...patch }); try { dress(await call('/api/look', patch)); } catch (e) { tell(e.message); } };
+const sizes = () => [...choices.size].sort((a, b) => a - b);
+const letter = (by) => { const all = sizes(), at = all.indexOf(look.size) + by; if (all[at]) change({ size: all[at] }); };
+const NAMES = { theme: ['Theme', { system: 'Like the computer', light: 'Light', dark: 'Dark', paper: 'Paper', night: 'Black' }], size: ['Letter size', {}], letters: ['Letters', { system: 'Plain', serif: 'Book', mono: 'Terminal' }], urdu: ['Urdu', { nastaliq: 'Nastaliq نستعلیق', naskh: 'Naskh نسخ' }], width: ['Width of the text', { normal: 'Easy to read', wide: 'Wide', full: 'Whole window' }], steps: ['What the AI does between answers', { shown: 'Shown', hidden: 'Hidden' }], send: ['Send with', { enter: 'Enter', ctrl: CMD + 'Enter' }], tone: ['Colours', {}] };
+function sheet(title, ...parts) { const b = $('box'); b.replaceChildren(make('h2', '', title), ...parts, button('quiet full', 'Close', () => b.close())); if (!b.open) b.showModal(); }
+const looks_ = () => { // the pictures of the themes, and the colours
+  const dark = document.documentElement.dataset.theme === 'dark', ink = (d) => (d ? '#e8efeb' : '#17211c'), plain = { light: { back: '#f7f8f7', side: '#eef1ef', card: '#fff', line: '#dbe2de', mine: '#dff3e6', tint: look.accent }, dark: { back: '#111614', side: '#0c100e', card: '#19201d', line: '#2a3630', mine: '#1b4430', tint: look.accent }, paper: { back: '#f8f1e3', side: '#efe6d3', card: '#fdf8ee', line: '#e0d3b8', mine: '#ecdfc2', tint: '150, 90, 20' }, night: { back: '#000', side: '#000', card: '#0d0d0f', line: '#26262b', mine: '#1c2b4a', tint: '110, 168, 255' } };
+  const hex = (k) => (k === 'own' ? look.own : TONES[k]?.[1]), of = (k, d) => (hex(k) ? toned(hex(k), d) : plain[d ? 'dark' : 'light']);
+  const pic = (k) => (plain[k] && !['light', 'dark'].includes(k) ? mini(plain[k], ink(k === 'night')) : mini(of(look.tone, k === 'dark'), ink(k === 'dark')));
+  const pick_ = (now, picture, name, act) => { const b = button('', undefined, act); b.append(picture, make('span', '', name)); b.ariaPressed = String(now); return b; }, grid = (...all) => { const g = make('div', 'tones_'); g.append(...all); return g; };
+  const modes = choices.theme.map((k) => { const b = pick_(look.theme === k, pic(k === 'system' ? 'light' : k), NAMES.theme[1][k], () => wearing({ theme: k })); if (k === 'system') { const h = pic('dark'); h.classList.add('half_'); b.prepend(h); } return b; });
+  const colour = (k) => wearing({ tone: k, ...(['paper', 'night'].includes(look.theme) ? { theme: 'system' } : {}) }), plainly = !['paper', 'night'].includes(look.theme);
+  const own = make('label'), into = make('input'); into.type = 'color'; into.value = look.own; into.ariaLabel = 'Your own colour'; into.oninput = () => dress({ ...look, tone: 'own', own: into.value, theme: plainly ? look.theme : 'system' }); into.onchange = () => wearing({ own: into.value, tone: 'own', ...(plainly ? {} : { theme: 'system' }) });
+  own.append(mini(of('own', dark), ink(dark)), make('span', '', 'Your own colour'), into); own.setAttribute('aria-pressed', String(plainly && look.tone === 'own'));
+  const themes = grid(...modes); themes.classList.add('five_');
+  return [make('h3', '', 'Theme'), themes, make('h3', '', 'Colours'), grid(...choices.tone.filter((k) => k !== 'own').map((k) => pick_(plainly && look.tone === k, mini(of(k, dark), ink(dark)), TONES[k]?.[0] ?? 'LimitRelay', () => colour(k))), own), make('h3', '', 'Text')];
+};
+let again_s = () => {};
+const wearing = async (patch) => { await change(patch); again_s(); };
+const asked_ = (key, sub = '') => ({ key, title: NAMES[key][0], sub, value: String(look[key]), number: key === 'size', options: (key === 'size' ? sizes() : choices[key]).map((v) => [String(v), NAMES[key][1][v] ?? String(v)]) });
+const asCame = (...keys) => () => change(Object.fromEntries(keys.map((k) => [k, k === 'keys' ? {} : choices[k][0]])));
+/** Keys of one's own: each action, with the keys that do it. */
+function keyRows(again) {
+  const c = make('div', 'card_s');
+  c.append(...Object.entries(ACT).map(([id, [title]]) => {
+    const d = make('div', 'set_'), t = make('span', 't'), b = button('combo_', undefined, () => hears(id, b, again)); t.append(make('b', '', title)); b.append(...caps(comboFor(id))); b.ariaLabel = title + ': ' + spelt(comboFor(id)) + '. Press to change'; d.append(t, b); return d;
+  }));
+  const fixed = make('div', 'card_s'); fixed.append(...FIXED().map(([k, title]) => { const d = make('div', 'set_'), t = make('span', 't'), s = make('span', 'combo_'); t.append(make('b', '', title)); s.append(...k.split('  ').map((x) => make('kbd', '', x))); d.append(t, s); return d; }));
+  return [make('p', 'lead_', 'Press the keys beside an action, then the new ones.'), c, make('h3', '', 'Always the same'), fixed];
+}
+function hears(id, b, again) {
+  b.dataset.hears = '1'; b.textContent = 'Press the new keys…';
+  const off = () => { removeEventListener('keydown', on, true); b.onblur = null; again(); }, on = (e) => {
+    if (e.isComposing || ['Shift', 'Control', 'Alt', 'Meta', 'Fn', 'CapsLock', 'Dead'].includes(e.key)) return;
+    e.preventDefault(); e.stopImmediatePropagation(); if (e.key === 'Escape') return off();
+    const k = comboOf(e), had = Object.keys(ACT).find((x) => x !== id && comboFor(x) === k);
+    if (!/^(Shift\+)?F\d|(Meta|Ctrl|Alt)\+/.test(k)) return tell('Use ' + (MAC ? '⌘, ⌃ or ⌥' : 'Ctrl or Alt') + ' with a key, or one of F1 to F12.');
+    if (TAKEN.test(k)) return tell(spelt(k) + ' belongs to your computer. Choose others.');
+    if (had) return tell(spelt(k) + ' is already “' + ACT[had][0] + '”.');
+    off(); change({ keys: { ...look.keys, [id]: k } }).then(again);
+  };
+  addEventListener('keydown', on, true); b.onblur = off;
+}
+const pages_ = () => [
+  { id: 'look', title: 'Appearance', over: 'This app', sign: 'look', draw: (b, again) => { again_s = again; return looks_(); }, words: 'theme colour color dark light paper black own leaf sea clay iris rose sun slate', items: [asked_('size'), asked_('letters', 'For what you and the AI write'), asked_('urdu', 'The letters of Urdu'), asked_('width')], set: (k, v) => change({ [k]: v }), fresh: asCame('theme', 'tone', 'size', 'letters', 'urdu', 'width') },
+  { id: 'chat', title: 'Chat', over: 'This app', sign: 'chat', items: [asked_('send', 'The other one makes a new line'), asked_('steps', 'Files it reads and commands it runs')], set: (k, v) => change({ [k]: v }), fresh: asCame('send', 'steps') },
+  { id: 'voice', title: 'Voice', over: 'This app', sign: 'voice', items: [{ title: 'Listening to answers', sub: 'Voice, language, speed, and how much is read', now: heed.listen ? 'Now at ' + heed.listenSpeed + '×' : '', go: () => { $('sheet').close(); listenSheet(); } }] },
+  { id: 'keys', title: 'Shortcuts', over: 'This app', sign: 'keys', draw: (b, again) => keyRows(again), words: 'keys keyboard keybindings ' + Object.values(ACT).map(([t]) => t).join(' '), fresh: asCame('keys') },
+  { id: 'apps', title: 'Apps and skills', over: 'AIs', sign: 'apps', items: [{ title: 'Apps', sub: 'Connect Notion, GitHub and others to your AIs', go: () => hubs('apps') }, { title: 'Skills', sub: 'Teach your AIs how you want a thing done', go: () => hubs('skills') }] },
+  { id: 'about', title: 'About', over: 'More', sign: 'about', sub: 'LimitRelay ' + ($('version').textContent || '') + ', made by WasiAxis.', items: [{ title: 'What is new', sub: 'What each version brought', go: () => { $('sheet').close(); $('version').click(); } }, { title: 'Guide', sub: 'Every command and how things work', go: () => window.open('https://github.com/wasiaxis/limitrelay#readme', '_blank', 'noopener') }, { title: 'Report a problem or ask for something', sub: 'Opens the public page for it. Leave names, keys and private files out', go: () => window.open('https://github.com/wasiaxis/limitrelay/issues/new/choose', '_blank', 'noopener') }] },
+];
+const works_ = workPages((p, b) => call(p, b), async (id) => { id = Number(id); if (!chats.some((c) => c.id === id)) chats = state.chats = (await call('/api/chats')).chats; if (!chats.some((c) => c.id === id)) return tell('This chat has ended.'); $('sheet').close(); pick(id); });
+function settings(at) { tuningSheet({ begin: works_.begin, notes: works_.notes, box: $('sheet'), get: () => call('/api/settings'), save: (b) => call('/api/settings', b), used: () => call('/api/used'), pages: () => [...pages_(), ...works_.pages()] }, typeof at === 'string' ? at : null); }
+const shortcuts = () => settings('keys');
+// ---- keys ----
+const ACT = { speak: ['Speak, and again when you are done', 'F2'], hear: ['Hear the last answer in your language, and again to stop', 'F3'], files: ['Add files, pictures or a voice message', 'F4'], fresh: ['New chat', MAC ? 'Ctrl+KeyN' : 'Alt+KeyN'], move: ['Another account or AI', (MAC ? 'Meta' : 'Ctrl') + '+KeyK'], side: ['Show or hide the sidebar', (MAC ? 'Meta' : 'Ctrl') + '+KeyB'], face: ['Chat or Terminal', MAC ? 'Ctrl+KeyT' : 'Alt+KeyT'], above: ['The chat above', 'Alt+ArrowUp'], below: ['The chat below', 'Alt+ArrowDown'], larger: ['Larger letters', (MAC ? 'Meta' : 'Ctrl') + '+Equal'], smaller: ['Smaller letters', (MAC ? 'Meta' : 'Ctrl') + '+Minus'], normal: ['Normal letters', (MAC ? 'Meta' : 'Ctrl') + '+Digit0'], settings: ['Settings', (MAC ? 'Meta' : 'Ctrl') + '+Comma'], keys: ['This list of shortcuts', (MAC ? 'Meta' : 'Ctrl') + '+Slash'] };
+const TAKEN = MAC ? /^Meta\+(Shift\+)?Key[ACFHMPQRVWXZ]$|^Meta\+(Space|Backquote)$/ : /^Ctrl\+(Shift\+)?Key[ACFPRVWXZ]$|^Alt\+(F4|Space)$/;
+const FIXED = () => [[look.send === 'enter' ? 'Enter' : CMD + 'Enter', 'Send'], [look.send === 'enter' ? 'Shift+Enter' : 'Enter', 'New line'], ['Esc', 'Stop the AI while it works'], [CMD + 'V', 'Paste: tables and lists keep their shape'], [CMD + 'Shift+V', 'Paste as plain text'], [CMD + 'F', 'Find in this chat'], [CMD + 'P', 'Print, or save as PDF'], ['Shift+Click', 'Choose messages up to here, after the circle beside one']];
+const comboFor = (id) => look.keys?.[id] ?? ACT[id][1];
+/** The keys of a press, the same on every keyboard: letters by their place, so that an Urdu keyboard works too. */
+function comboOf(e) { const sign = { ',': 'Comma', '/': 'Slash', '+': 'Equal', '=': 'Equal', '-': 'Minus' }[e.key]; return (e.metaKey ? 'Meta+' : '') + (e.ctrlKey ? 'Ctrl+' : '') + (e.altKey ? 'Alt+' : '') + (e.shiftKey && !sign ? 'Shift+' : '') + (sign ?? (/^Numpad\d$/.test(e.code) ? 'Digit' + e.code.at(-1) : e.code || e.key)); }
+const cap_ = (x) => ({ Meta: MAC ? '⌘' : 'Win', Ctrl: MAC ? '⌃' : 'Ctrl', Alt: MAC ? '⌥' : 'Alt', Shift: MAC ? '⇧' : 'Shift', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Comma: ',', Slash: '/', Equal: '+', Minus: '−', Period: '.', Semicolon: ';', Quote: '’', BracketLeft: '[', BracketRight: ']', Backslash: '\\', Backquote: '`' }[x] ?? x.replace(/^(Key|Digit)/, '')), caps = (k) => k.split('+').map((x) => make('kbd', '', cap_(x))), spelt = (k) => k.split('+').map(cap_).join(MAC ? '' : '+');
+const hubs = (tab) => hubSheet({ box: $('sheet'), call, tools: () => PAST.tools ?? [], opens: async (id) => { round.at = 0; const d = await call('/api/chats'); chats = state.chats = d.chats; pick(id); } }, tab); $('hubs').onclick = () => hubs();
+$('set').onclick = settings; $('help').onclick = shortcuts;
+for (const id of ['box', 'sheet']) $(id).onclick = (e) => { if (e.target === $(id)) $(id).close(); };
+$('sheet').onclose = () => { if (reads?.trial) quiet_(); };
+
+// ---- the conversation ----
+let chats = [], chat = null, want = 40, heard = '', now_ = null, sent = [], drafts = (() => { try { const h = JSON.parse(sessionStorage.getItem('lr-half')); sessionStorage.removeItem('lr-half'); return h ?? {}; } catch { return {}; } })(), going = 0;
+const STATES = { works: 'Working', asks: 'Has a question for you', waits: 'Your turn', opens: 'Opening', unseen: 'Open in the terminal' };
+const plain = (t) => t.replace(/\s+/g, ' ').trim();
+const badge = (c) => { const m = mark(c.tool, c.name); m.append(make('i')); return m; };
+/** The list of chats at the side: shown or not, as you left it. In a narrow window it opens over the chat. */
+const narrow = matchMedia('(max-width: 720px)');
+function fold(on, keep) { $('all').classList.toggle('folded', on); $('fold').ariaExpanded = String(!on); $('fold').title = (on ? 'Show' : 'Hide') + ' the sidebar (' + (MAC ? '⌘B' : 'Ctrl+B') + ')'; if (keep) try { localStorage.setItem('side', on ? 'hidden' : 'shown'); } catch { /* until it is closed */ } }
+const folding = () => fold(!$('all').classList.contains('folded'), !narrow.matches);
+const asLeft = () => { let was; try { was = localStorage.getItem('side'); } catch { /* shown */ } fold(narrow.matches || was === 'hidden'); };
+$('fold').onclick = folding; $('veil').onclick = () => fold(true); $('plus').onclick = () => newChat(); narrow.onchange = asLeft; asLeft();
+$('side').addEventListener('transitionend', () => { if (term.on) { fit(); place(); } }); $('all').addEventListener('transitionend', () => { if (term.on) { fit(); place(); } });
+/** A chat in the sidebar with its two buttons: a name, and away with it, which asks first. */
+function acts(b, name, words, away) {
+  const d = make('div', 'item'), side = make('span', 'acts'), pen = button('', undefined, name), bin = button('bad'); pen.append(icon('pen')); pen.title = pen.ariaLabel = 'Rename'; bin.append(icon('trash')); bin.title = bin.ariaLabel = words;
+  const called = b.querySelector('b')?.textContent ?? '', shut = /^Close/.test(words);
+  bin.onclick = async () => { if (await certain({ title: (shut ? 'Close' : 'Remove') + ' “' + called + '”?', detail: shut ? 'The AI in it ends. The conversation is kept, and you can open it again under Recent.' : 'It goes from this list. The conversation itself stays on this computer.', yes: shut ? 'Close it' : 'Remove' })) away(); };
+  side.append(pen, bin); d.append(b, side); return d;
+}
+function list() {
+  $('chats').replaceChildren(...chats.map((c) => { const b = button('chat ' + c.state, '', () => { pick(c.id); if (narrow.matches) fold(true); }), t = make('span'); t.append(make('b', '', c.title || c.folder), make('small', '', [c.twice ? 'Open twice: close one' : '', c.title ? c.folder : '', c.name, c.account].filter(Boolean).join(' · '))); b.append(badge(c), t); b.ariaCurrent = String(c.id === chat); b.title = [c.title, STATES[c.state], c.folder, c.name, c.account, c.hosted ? 'in this window' : 'in a terminal'].filter(Boolean).join(' · ') + '. Right-click: rename'; b.oncontextmenu = (e) => { e.preventDefault(); naming(c.id); }; return acts(b, () => naming(c.id), 'Close this chat', () => attempt(async () => { tell('Closing…'); await call('/api/chat/' + c.id + '/close', {}); round.at = 0; round(); tell('Closed. Its conversation is kept.'); })); }));
+}
+/** The name of an open chat: from the ⋯ menu, a click on it above the chat, or a right-click at the side. */
+function naming(id = chat) {
+  const c = chats.find((x) => x.id === id); if (!c) return;
+  nameSheet($('sheet'), c.title ?? '', c.folder, (name) => attempt(async () => { await call('/api/chat/' + id + '/rename', { name }); round.at = 0; round(); tell(name ? 'Renamed.' : 'The name was taken away.'); }));
+}
+$('name').onclick = () => { if (chat) naming(); };
+/** Chats of before at the side: a click goes on with one. */
+const PAST = { list: [], tools: [] };
+const resume_ = (c) => begin({ tool: c.tool, chat: c.id });
+async function past() {
+  try { const d = await call('/api/new'); PAST.list = d.recent; PAST.tools = d.tools; } catch { setTimeout(past, 5000); return; }
+  const some = PAST.list.slice(0, 8);
+  $('past').replaceChildren(...(some.length ? [make('h3', '', 'Recent')] : []), ...some.map((c) => { const b = button('chat old', '', () => { resume_(c); if (narrow.matches) fold(true); }), t = make('span'); t.append(make('b', '', c.title), make('small', '', c.folder)); b.append(mark(c.tool), t); b.title = 'Go on with this chat. Right-click: rename'; const rename_ = () => nameSheet($('sheet'), c.named ? c.title : '', c.title, (name) => attempt(async () => { await call('/api/rename', { chat: c.id, name }); past(); })); b.oncontextmenu = (e) => { e.preventDefault(); rename_(); }; return acts(b, rename_, 'Remove from this list', () => attempt(async () => { await call('/api/hide', { chat: c.id }); past.was = ''; round.at = 0; round(); tell('Removed. The conversation stays with its AI.'); })); }));
+  if (!chat && $('first')) home();
+}
+setInterval(() => { if (!document.hidden) past(); }, 120000); setTimeout(past, 300);
+/** No chat is open: what can be started, and what was left. */
+function home() {
+  empty('What shall we work on?', 'Choose an AI. It opens here, with no terminal needed.');
+  const box = $('in').firstChild, ais = make('div', 'ais'); box.id = 'first'; box.classList.add('home');
+  ais.append(...PAST.tools.map((t) => { const b = button('', '', () => { picked.tool = t.id; newChat(); }); b.append(mark(t.id, t.name), make('span', '', t.name)); return b; }));
+  box.append(PAST.tools.length ? ais : button('big', 'New chat', () => newChat()));
+  if (PAST.list.length) { const old = make('div', 'rows'); old.append(...PAST.list.slice(0, 4).map((c) => { const b = row(c.title, c.folder, make('span'), () => resume_(c)); b.prepend(mark(c.tool)); return b; })); box.append(make('h3', '', 'Go on where you stopped'), old); }
+}
+function empty(title, text) { const n = make('div', 'note', text); n.prepend(make('b', '', title)); $('in').replaceChildren(n); $('write').hidden = true; $('ask').hidden = true; $('who').className = ''; $('badge').replaceChildren(); $('name').textContent = 'LimitRelay'; chips_?.see(null); $('diffs').hidden = true; $('state').textContent = ''; $('tabs').hidden = true; $('menu').hidden = $('left').hidden = true; face(false); }
+function pick(id) {
+  if (chat) keepDraft(chat);
+  if (hearing) stopped(); quiet_(); picks.stop(); shots = []; draw(); $('better').hidden = true;
+  chat = id; heard = ''; want = 40; sent = []; now_ = null; $('diffs').hidden = true; $('words').value = drafts[id] ?? ''; $('in').replaceChildren(); $('write').hidden = false; $('menu').hidden = $('left').hidden = false; grow(); $('ask').hidden = true; list(); round(); $('tabs').hidden = false; term.v = ''; term.lines = null; before_.was = ''; before_.chat = null; further.busy = further.more = false; older.clear(); bareOf.clear(); $('before').replaceChildren(); $('down').hidden = true; term.line = ''; term.queue = []; $('rows').replaceChildren(); if (term.on) watch(); (term.on ? $('into') : $('words')).focus(); picks.offer();
+}
+const drawn = new Map(); // a long chat is not drawn again for every new line
+const keyed = ([who, text, n, with_]) => who + n + text + (with_ ? with_.map((s) => s.id).join() : '');
+function one([who, text, n, with_]) {
+  const key = keyed([who, text, n, with_]); if (drawn.has(key)) return drawn.get(key);
+  let all;
+  if (who === 'tool') all = [make('div', 'did', '› ' + (n > 1 ? n + ' steps · ' : '') + didWhat(plain(text)))];
+  else if (who === 'summary') all = [make('div', 'note', 'Earlier messages were summed up here.')];
+  else { const e = make('div', 'say ' + who + script(text)); if (with_) e.append(attachments(picks.on, with_)); e.append(...rich(text.trim())); if (who === 'assistant') named(picks.on, e, text); if (text.trim() || with_) e.turn = [who, text, with_]; all = [e];
+    if (who === 'assistant' && text.trim()) { const both = make('div', 'both'); both.append(e, below(text, e)); all = [both]; } }
+  return all;
+}
+/** More of the conversation, back to its first words: asked for by itself as you scroll up. */
+function further() { if (further.busy || !further.more || want >= 5000) return; further.busy = true; want = Math.min(5000, want * 2); speak.early = true; round(); }
+for (const id of ['said', 'screen']) $(id).addEventListener('scroll', () => { const s = $(id); if (s.scrollTop < 900 && s.scrollHeight > s.clientHeight + 40) further(); $('down').hidden = s.scrollHeight - s.scrollTop - s.clientHeight < 500; }, { passive: true });
+$('down').onclick = () => { const s = term.on ? $('screen') : $('said'); s.scrollTop = s.scrollHeight; (term.on ? $('into') : $('words')).focus({ preventScroll: true }); };
+const LETTERS = /[^\p{L}\p{N}]+/gu, bareOf = new Map();
+const onlyLetters = (t) => { let b = bareOf.get(t); if (b === undefined) { b = t.slice(0, 2000).split('\n').map((l) => l.replace(/\]\([^)]*\)/g, '').replace(LETTERS, '')).find((l) => l.length > 3)?.slice(0, 40) ?? ''; bareOf.set(t, b); } return b; };
+/** Where the terminal itself begins to show the conversation: what is before that is put above it. */
+function shownFrom(turns, lines) {
+  const live = lines.map((l) => l.map(([t]) => t).join('')).join('').replace(LETTERS, ''); let cut = turns.length;
+  for (let i = turns.length - 1; i >= 0; i--) { const [who, text] = turns[i]; if (who === 'tool' || who === 'summary') continue; const b = onlyLetters(text); if (b.length < 4) continue; if (!live.includes(b)) break; cut = i; }
+  return cut;
+}
+const older = new Map(); // what was drawn above the terminal, by its words
+/** The conversation from its first words, above what the terminal shows now: so it scrolls like any page. */
+function before_() {
+  if (!term.on || !term.lines || before_.chat !== chat) return;
+  const turns = before_.turns.slice(0, shownFrom(before_.turns, term.lines)), box = $('before'), s = $('screen'), now = chat + ' ' + turns.length + ' ' + (turns.length ? before_.v : '');
+  if (now === before_.was) return; before_.was = now;
+  const low = s.scrollHeight - s.scrollTop - s.clientHeight < 60, fromEnd = s.scrollHeight - s.scrollTop, used = new Set();
+  const rows = turns.map(([who, text, n]) => {
+    const key = who + n + text; let e = older.get(key); if (e && used.has(e)) e = e.cloneNode(true);
+    if (!e) {
+      e = make('div', who === 'tool' || who === 'summary' ? 'old_ dim_' : 'old_ say ' + who + '_' + script(text));
+      if (who === 'tool') e.textContent = '⏺ ' + (n > 1 ? n + ' steps · ' : '') + didWhat(plain(text)); else if (who === 'summary') e.textContent = '── Earlier messages were summed up here ──';
+      else { const body = make('div'); body.append(...rich(text.trim())); e.append(make('span', 'sign', who === 'user' ? '❯' : '⏺'), body); }
+      older.set(key, e);
+    }
+    used.add(e); return e;
+  });
+  // only what is new is put in: a long chat stays light, and selected text selected
+  rows.forEach((e, i) => { if (box.children[i] !== e) box.insertBefore(e, box.children[i] ?? null); }); while (box.children.length > rows.length) box.lastChild.remove();
+  place(); s.scrollTop = low ? s.scrollHeight : s.scrollHeight - fromEnd;
+  if (s.scrollHeight < s.clientHeight * 2) further();
+}
+function speak(turns, more) {
+  further.more = more; further.busy = false; Object.assign(before_, { turns, chat, v: heard + turns.length + (turns.at(-1)?.[1].length ?? 0) }); before_();
+  if (term.on) { speak.due = true; return; } // drawn when it is looked at
+  const box = $('said'), low = box.scrollHeight - box.scrollTop - box.clientHeight < 90, fromEnd = box.scrollHeight - box.scrollTop, early = speak.early; speak.early = false;
+  const users = turns.filter(([w]) => w === 'user').slice(-5).map(([, t]) => plain(t)); sent = sent.filter((s) => !users.some((u) => (plain(s.text) ? u.endsWith(plain(s.text)) : !u)));
+  const all = turns.map((t) => [t, one(t)]); drawn.clear(); const seen = new Set();
+  for (const [t, e] of all) { const k = keyed(t); if (!seen.has(k)) { seen.add(k); drawn.set(k, e); } }
+  const used = new Set();
+  $('in').replaceChildren(...(more ? [button('early', 'Show earlier messages', () => further())] : []), ...all.flatMap(([t, e]) => { if (used.has(e)) return e.map((x) => { const c = x.cloneNode(true), a = [x, ...x.querySelectorAll('.say')], b = [c, ...c.querySelectorAll('.say')]; a.forEach((o, i) => { b[i].turn = o.turn; }); return c; }); used.add(e); return e; }));
+  if (!turns.length) $('in').append(make('div', 'note', now_?.readable === false ? 'This AI keeps no chat that can be shown here. You can write to it below, and read it in the terminal.' : 'Nothing was said yet. Write the first message below.'));
+  $('in').append(...sent.map((s) => { const e = make('div', 'say user wait' + script(s.text)); if (s.with_.length) e.append(attachments(picks.on, s.with_)); e.append(...rich(s.text)); return e; }));
+  if (now_?.state === 'works') { const w = make('div', 'dots'); w.ariaLabel = 'Working'; w.append(make('i'), make('i'), make('i')); $('in').append(w); }
+  if (early) box.scrollTop = box.scrollHeight - fromEnd; else if (low || speak.first !== chat) box.scrollTop = box.scrollHeight;
+  speak.first = chat;
+}
+// ---- moving to another account or AI ----
+const SHORTLY = { '5-hour': '5h', weekly: 'week', monthly: 'month' };
+const level = (w, name) => { const p = make('progress'); p.max = 100; p.value = w.left; p.ariaLabel = name + ' ' + w.tag; return p; };
+let gauged = '';
+function gauge(limits) {
+  const whose = chats.find((c) => c.id === chat)?.tool, now = JSON.stringify([whose, ...limits.map((w) => [w.tag, w.left, w.level])]);
+  if (now === gauged && $('left').children.length) return;
+  gauged = now;
+  $('left').ariaLabel = 'Change account or AI. ' + limits.map((w) => w.tag + ' ' + w.left + '% ' + w.figures).join(', ');
+  $('left').replaceChildren(...(whose ? [mark(whose)] : []), ...limits.slice(0, 2).map((w) => { const e = make('span', w.level); e.append(SHORTLY[w.tag] ?? w.tag, make('b', '', w.left + '%'), level(w, 'This account')); return e; }), ...(limits.length ? [] : ['Switch']), icon('swap'));
+}
+const act = (path, body, said) => attempt(async () => { await call('/api/chat/' + chat + path, body); tell(said); round(); });
+const sure = (b, words, go_, always = false, ask = null) => { let asked = false; return async () => { if ((always || mode === 'works') && !asked) { if (typeof certain === 'function') { if (await certain(ask ?? { title: 'It is still working', detail: 'It stops what it is doing now. The conversation is kept.', yes: 'Go on', sign: 'swap', bad: false })) go_(); return; } asked = true; words(); b.classList.add('sure'); return; } go_(); }; };
+function account(a, tool, best) {
+  const b = make(a.now ? 'div' : 'button', 'acc' + (a.now ? ' now' : '')), who = make('div', 'who'), two = make('div', 'two');
+  who.append(mark(tool, a.label), make('span', 't', a.label));
+  if (best) who.append(make('span', 'pill best', 'Most room'));
+  const side = make('span', 'pill' + (a.now ? ' works' : ' do'), a.now ? 'In use' : 'Switch'); side.classList.remove('works'); who.append(side);
+  two.append(...a.limits.slice(0, 2).map((w) => { const s = make('span', w.level); s.append(w.tag + ' ', make('b', '', w.left + '%'), ' ' + w.figures, level(w, a.label), w.resets ? 'resets in ' + w.resets : 'not started'); return s; }));
+  b.append(who); if (a.limits.length) b.append(two);
+  if (!a.now) { b.type = 'button'; b.onclick = sure(b, () => { side.textContent = 'Stop it and switch?'; }, () => { $('sheet').close(); act('/switch', { account: a.name }, 'Changing to ' + a.label + '…'); }); }
+  return b;
+}
+const switching = () => attempt(async () => {
+  if (state.viewOnly || !chat) return;
+  const id = chat, w = await call('/api/chat/' + id + '/ways'), box = $('sheet'), tool = state.chats.find((c) => c.id === id)?.tool;
+  if (chat !== id) return;
+  const ais = make('div', 'ais');
+  ais.append(...w.tools.map((t) => { const b = button(''), name = make('span', '', t.name); b.append(mark(t.id, t.name), name); if (t.full) b.append(make('span', 'pill', 'limit reached')); b.onclick = sure(b, () => { name.textContent = 'Stop and move?'; }, () => { box.close(); act('/relay', { tool: t.id }, 'Moving the work to ' + t.name + '…'); }); return b; }));
+  box.replaceChildren(make('h2', '', 'Account'),
+    ...(w.now.label || w.now.limits.length ? [account({ ...w.now, label: w.now.label || 'This account', now: true }, tool)] : []),
+    ...w.accounts.map((a, i) => account(a, tool, i === 0 && w.accounts.length > 1 && a.used !== null && a.used < 90)),
+    button('small', '', () => {}), make('p', 'note', w.accounts.length ? (w.kind === 'same' ? 'The same conversation goes on.' : 'The other account gets a summary of the work.') : w.kind === 'signin' ? 'This AI keeps one account at a time. Change it on the computer.' : 'Add more accounts on the computer, from the LimitRelay widget.'),
+    ...(w.tools.length ? [make('h2', '', 'Or go on with another AI'), ais] : []), button('quiet full', 'Cancel', () => box.close()));
+  const renew_ = box.querySelector('.small'); renew_.append(icon('again'), 'Refresh the figures');
+  renew_.onclick = () => attempt(async () => { renew_.disabled = true; try { await call('/api/refresh', {}); } finally { renew_.disabled = false; } if (chat === id && box.open) { box.close(); switching(); } });
+  box.lastChild.style.marginTop = '14px';
+  box.showModal(); box.scrollTop = 0; document.activeElement?.blur();
+});
+$('left').onclick = switching;
+/** The small +12 −3 beside the message box. */
+async function counted(id = chat) { if (typeof changeSheet !== 'function' || !id) return; let c = null; try { c = await call('/api/chat/' + id + '/changes?brief=1'); } catch { /* an older computer */ } if (id !== chat) return; $('diffs').hidden = !c?.count; if (c?.count) { $('diffs').replaceChildren(...(c.plus || c.minus ? [make('b', '', '+' + c.plus), make('b', '', '−' + c.minus)] : [make('b', '', c.count + (c.count === 1 ? ' file' : ' files'))])); $('diffs').ariaLabel = 'Changes: ' + c.count + ' files, ' + c.plus + ' lines new, ' + c.minus + ' gone'; } }
+const changes_ = () => { const id = chat, at = '/api/chat/' + id + '/changes'; changeSheet({ box: $('sheet'), chat: id, title: chats.find((c) => c.id === id)?.title || '', main: true, ask: (q) => call(at + '?' + q), act: (b) => call(at, b), write: (t) => { const i = $('words'); i.value = (i.value ? i.value.replace(/\s*$/, '\n') : '') + t; i.dispatchEvent(new Event('input', { bubbles: true })); i.focus(); }, open: (u) => window.open(u, '_blank', 'noopener'), done: () => counted(id) }); };
+$('diffs').onclick = changes_;
+const chips_ = pickBar({ at: $('model'), ask: (p, b) => call(p, b), get: (id) => call('/api/chat/' + id + '/pick'), set: (id, b) => call('/api/chat/' + id + '/pick', b), done: (id) => { round.at = 0; round(); if (id && id !== chat) setTimeout(() => { if (chats.some((c) => c.id === id)) pick(id); }, 1200); } });
+
+/** Only when this account is nearly used up and another has clearly more room. */
+const later = new Set();
+let suggested = '';
+function suggest(b) {
+  const key = b && chat + b.name, show_ = Boolean(b) && !later.has(key) && !state?.viewOnly;
+  $('better').hidden = !show_;
+  if (!show_ || suggested === key + b.used + b.mine) return;
+  suggested = key + b.used + b.mine;
+  const t = make('span'), close = button('round', undefined, () => { later.add(key); $('better').hidden = true; }), go_ = button('do', 'Switch');
+  t.append(make('b', '', b.mine + '% used here. '), b.label + ' has ' + (100 - b.used) + '% left.');
+  go_.onclick = sure(go_, () => { go_.textContent = 'Stop and switch?'; }, () => { later.add(key); $('better').hidden = true; act('/switch', { account: b.name }, 'Changing to ' + b.label + '…'); });
+  close.ariaLabel = 'Not now'; close.append(icon('x')); $('better').replaceChildren(t, go_, close);
+}
+
+$('menu').onclick = () => attempt(async () => {
+  const id = chat, w = await call('/api/chat/' + id + '/ways'), box = $('sheet'), three = make('div', 'three'), rows = make('div', 'rows');
+  const tile = (name, sign, cls = '') => { const b = button(cls), t = make('span', '', name); b.append(icon(sign), t); return [b, t]; };
+  const [stop] = tile('Stop', 'stop'), [again_, a] = tile('Restart', 'again'), [end, e] = tile('Close', 'off', 'bad');
+  stop.disabled = mode === 'unseen'; again_.disabled = !w.can.reopen; end.disabled = !w.can.close;
+  stop.onclick = () => { box.close(); act('/keys', { key: 'esc' }, 'Asked it to stop.'); };
+  again_.onclick = sure(again_, () => { a.textContent = 'Press again'; }, () => { box.close(); attempt(() => restart(id)); }, true, { title: 'Restart this chat?', detail: 'It ends and comes back with the same conversation.', yes: 'Restart', sign: 'again', bad: false });
+  end.onclick = sure(end, () => { e.textContent = 'Press again'; }, () => { box.close(); tell('Closing…'); attempt(async () => { const d = await call('/api/chat/' + id + '/close', {}); round.at = 0; round(); tell(d.again ? 'Closed. Its conversation is kept.' : 'Closed.'); }); }, true, { title: 'Close this chat?', detail: 'The AI in it ends. The conversation is kept, and you can open it again under Recent.', yes: 'Close it' });
+  three.append(stop, again_, end);
+  rows.append(row('Rename this chat', chats.find((c) => c.id === id)?.title || 'For the sidebar, your phone and alerts', icon('pen'), () => naming(id)), row('Share this chat', 'The whole conversation, as text or pictures', icon('share'), () => { box.close(); picks.entire(); }), row('Changes', 'Every changed file, commit and pull request', icon('clip'), () => { box.close(); changes_(); }), row('Change account or AI', w.now.label ? 'Now on ' + w.now.label : 'The work goes with it', icon('swap'), () => { box.close(); switching(); }), row('Settings', 'Theme, letters, width, voice', icon('sliders'), () => { box.close(); settings(); }), row('Shortcuts', 'Every key of this window', icon('keys'), () => { box.close(); shortcuts(); }));
+  box.replaceChildren(make('h2', '', 'This chat'), three, make('p', 'note', w.can.reopen ? (w.can.moves ? 'Restart opens it again here, in this window. Its old terminal is then free. The conversation is kept.' : 'Restart and Close end the AI on the computer. The conversation is kept.') : 'This chat was opened before the update: close it in the terminal and open it again.'), rows, button('quiet full', 'Cancel', () => box.close()));
+  box.showModal(); box.scrollTop = 0; document.activeElement?.blur();
+});
+
+let turns = [], more_ = false, askedFor = '';
+function paint(d) {
+  const was = now_?.state; now_ = d; mode = d.state; gauge(d.limits ?? []); suggest(d.better); { const c = chats.find((x) => x.id === chat); chips_.see(c ? { ...c, state: d.state } : null); }
+  if (was !== d.state) counted();
+  document.title = (d.title || d.folder) + ' · LimitRelay'; $('name').textContent = d.title || d.folder; $('who').className = d.state; $('badge').replaceChildren(badge(d)); $('state').replaceChildren(make('em', '', d.snag || STATES[d.state]), ' · ' + [d.name, d.account, d.title ? d.folder : ''].filter(Boolean).join(' · '));
+  known(chat, d.of); if (d.turns) { turns = d.turns; more_ = d.more; heard = d.v; }
+  if (d.turns || was !== d.state || !d.readable && !$('in').childElementCount) speak(turns, more_);
+  elsewhere($('ask'), d.asking, (id) => pick(id));
+  const a = d.asks, key = JSON.stringify(a);
+  if (key !== askedFor) { askedFor = key; $('ask').hidden = !a;
+    if (a?.menu) $('ask').replaceChildren(...questioned(a.menu, (x, text) => call('/api/pick', { id: chat, answer: x, text }).then(round, (e) => { tell(e.message); round(); })));
+    else if (a && typeof unread === 'function') $('ask').replaceChildren(...unread(a.title, press, () => $('asScreen').click()));
+    else if (a) { const r = make('div'); r.append(...['1', '2', '3', '4'].filter((n) => a.lines.some((l) => new RegExp('(^|\\s)' + n + '[.)]\\s').test(l))).map((n) => button('key', n, () => press(n))), button('key', 'Enter', () => press('enter')), button('key', '↑', () => press('up')), button('key', '↓', () => press('down')), button('key', 'Esc', () => press('esc'))); $('ask').replaceChildren(make('pre', '', a.lines.join('\n')), r); } }
+}
+const press = async (key) => { try { await call('/api/key', { id: chat, key }); round(); } catch (e) { tell(e.message); } };
+/** In the app of this computer: the page can ask it for a new start, and show on its icon how many chats wait for you. */
+const inApp = window.webkit?.messageHandlers?.app ? (m) => { window.webkit.messageHandlers.app.postMessage(m); return true; } : null;
+/** The app was not allowed to hear you: one press leads to the switch. */
+const micHelp = async () => { if (await certain({ title: 'Let LimitRelay hear you', detail: !/LimitRelayDesk/.test(navigator.userAgent) ? 'macOS has the microphone turned off for LimitRelay. Turn it on in the list that opens. If LimitRelay is not in that list, quit it and open it once more, then press the microphone again.' : /Windows/.test(navigator.userAgent) ? 'Windows has the microphone turned off for apps. In the page that opens, turn on “Microphone access” and “Let desktop apps access your microphone”, then press the microphone again.' : 'No microphone could be used. Look in the sound settings that open whether one is connected and turned on, then press the microphone again.', yes: 'Open settings', sign: 'mic', bad: false })) inApp({ settings: 'microphone' }); };
+/** A new version: one press installs it, and this window goes on in it by itself. */
+let hadNew = '', renewedAt = 0;
+function updated(u) {
+  if (u && !u.going && (u.ready || u.done)) return stands({ ...u, ready: u.ready || u.v }); const el = $('newer'), k = JSON.stringify(u); if (k === hadNew) return; hadNew = k; upSign(u?.newer && !u.going ? 'Update' : '', () => offer_());
+  const t = make('span'), go = (words, act) => button('', words, act), begin_ = () => attempt(async () => { asks_ = true; const d = await call('/api/update', {}); hadNew = ''; updated(d); }), offer_ = () => newsSheet({ sheet: $('sheet'), get: () => call('/api/news'), title: 'Version ' + u.newer + ' is out', note: 'You have ' + (state.shown || '') + '. Downloading it changes nothing yet: you are asked before it opens.', yes: 'Download', act: begin_ });
+  if (u?.going) { t.append(make('b', '', 'Downloading' + (u.v ? ' ' + u.v : '') + '…'), make('small', '', 'You can go on working.'), make('progress')); el.replaceChildren(t); }
+  else if (u?.newer) { t.append(make('b', '', u.said ? 'The update did not finish' : 'Version ' + u.newer + ' is ready'), make('small', '', u.said || 'Your chats stay open.')); el.replaceChildren(t, u.said ? go('Try again', begin_) : go('Update', offer_)); if (!u.said && updated.told !== u.newer) { updated.told = u.newer; if ($('all').classList.contains('folded')) tell('Version ' + u.newer + ' is ready. Open the sidebar to update.'); } }
+  el.hidden = !(u?.going || u?.newer);
+}
+/** Its files are here already: one press, and this window goes on in it. What is being worked on is finished first. */
+let wanted_ = false, asks_ = false;
+/** The sign at the top, for when the sidebar is folded away. */
+function upSign(words, act) { let b = $('up_'); if (!b) { b = button('', undefined, () => b.act()); b.id = 'up_'; b.type = 'button'; b.append(icon('get'), make('span')); $('left').before(b); } b.hidden = !words; b.lastChild.textContent = words; b.act = act; }
+function stands(u) {
+  const el = $('newer'), t = make('span'), k = JSON.stringify([u.ready, u.works, wanted_]); if (wanted_ && !u.works) { wanted_ = false; hadNew = ''; t.append(make('b', '', 'Updating to ' + u.ready + '…'), make('small', '', 'It opens here in a moment.'), make('progress')); el.replaceChildren(t); return anew(); } if (k === hadNew && !el.hidden) return; hadNew = k;
+  const confirm_ = () => newsSheet({ sheet: $('sheet'), get: () => call('/api/news'), title: 'Update to ' + u.ready + '?', note: (u.works ? 'Your assistant is working now: the update waits until it is done. ' : 'It takes a few seconds. ') + 'Your chats go on working, and what you are writing is kept.', yes: 'Update now', act: () => { wanted_ = true; hadNew = ''; stands(u); } });
+  t.append(make('b', '', wanted_ ? 'Updating to ' + u.ready + ' soon' : 'Version ' + u.ready + ' is ready'), make('small', '', wanted_ ? 'As soon as the work that is going on is done.' : 'You have ' + (state.shown || '') + '. Your chats and their work go on.'));
+  el.replaceChildren(t, button('', wanted_ ? 'Not now' : 'Update', wanted_ ? () => { wanted_ = false; hadNew = ''; stands(u); } : confirm_)); el.hidden = false; upSign(wanted_ ? '' : 'Update', confirm_);
+  if (asks_ && !$('sheet').open) { asks_ = false; confirm_(); } // you asked for it just now, and it is here
+  if (updated.told !== u.ready) { updated.told = u.ready; if ($('all').classList.contains('folded')) tell('Version ' + u.ready + ' is ready. Press Update at the top.'); }
+}
+async function anew() {
+  if (Date.now() - renewedAt < 20000) return; renewedAt = Date.now(); if (chat) keepDraft(chat); carry_(drafts, $('words')); if (typeof talk_ !== 'undefined') talk_?.again?.(); if (inApp) return inApp({ again: true });
+  try { const { key } = await call('/api/update', { fresh: true }); for (let i = 0; i < 40; i++) { await new Promise((r) => setTimeout(r, 500)); if (i > 2) try { const r = await fetch('/', { cache: 'no-store' }); if (r.ok) break; } catch { /* it is just coming */ } } history.replaceState(null, '', '/#k=' + key + (chat ? '&chat=' + chat : '')); location.reload(); } catch (e) { tell(e.message); }
+}
+let timer; async function round() {
+  clearTimeout(timer); const mine = ++going; let next = document.hidden ? 15000 : 1000;
+  try {
+    if (!round.at || Date.now() - round.at > 2500) { const d = await call('/api/chats'); round.at = Date.now(); round.lost = 0; chats = state.chats = d.chats; state.shown = d.shown; inApp?.({ asks: chats.filter((c) => c.state === 'asks').length }); $('version').textContent = d.shown ?? d.version; $('version').hidden = !d.version; $('version').title = 'What is new'; $('version').onclick ??= (e) => { e.preventDefault(); e.stopPropagation(); newsSheet({ sheet: $('sheet'), get: () => call('/api/news'), title: 'What is new', note: 'You have version ' + (state.shown || '') + '.' }); }; { let w = ''; try { w = localStorage.getItem('lr-had') ?? ''; localStorage.setItem('lr-had', state.shown); } catch { /* private mode */ } if (w && w !== state.shown) tell('Updated to ' + state.shown + '. Press the version to see what is new.'); } updated(d.update); state.voice = d.voice; choices = d.choices; if (JSON.stringify(d.look) !== JSON.stringify(look)) dress(d.look); list(); }
+    if (chat && !chats.some((c) => c.id === chat)) { const id = chat; if (ended(id)) tell('This chat was closed. What you wrote is kept: open it again from Recent.'); drafts[0] = $('words').value; chat = null; }
+    if (!chat && chats.length) return pick(chats[0].id);
+    if (!chat) { if (!$('in').querySelector('#first')) home(); }
+    else { const d = await call('/api/talk?id=' + chat + '&n=' + want + '&v=' + heard + (document.hasFocus() ? '&eyes=1' : '')); if (mine !== going) return; paint(d); }
+  } catch (e) {
+    if (mine !== going) return;
+    if (e.code === 401 || e.code === 403) return inApp?.({ again: true }) ?? empty('Open this window again', e.message);
+    if (!e.code && inApp && ++round.lost > 3) { round.lost = -20; inApp({ again: true }); } // the app starts it again by itself
+    if (e.code === 410) { if (chat) ended(chat); chat = null; round.at = 0; } else if (e.code) tell(e.message); else { $('state').textContent = 'Not connected. Press F6 in a chat, or type lmr chat, to open it again.'; next = 4000; }
+  }
+  if (mine === going) timer = setTimeout(round, next);
+}
+document.onvisibilitychange = () => { if (!document.hidden) round(); };
+
+// ---- a new chat ----
+const picked = { tool: '', at: null };
+/** Which AI, and where; or one of the chats of before. It runs without a terminal, and goes on when this window is closed. */
+const feet = (...all) => { const f = make('div', 'feet'); f.append(...all); return f; };
+const newChat = () => attempt(async () => {
+  const d = await call('/api/new'), box = $('sheet'), ais = make('div', 'ais'), where = make('div', 'rows');
+  if (!d.tools.length) return tell('No AI is installed here yet. See: lmr guide');
+  if (!d.tools.some((t) => t.id === picked.tool)) picked.tool = (d.tools.find((t) => t.id === chats.find((c) => c.id === chat)?.tool) ?? d.tools.find((t) => !t.full) ?? d.tools[0]).id;
+  if (!picked.at) picked.at = d.folders[0] ?? null;
+  const go = button('big full', '', () => begin({ tool: picked.tool, at: picked.at?.path }));
+  const show_ = () => {
+    ais.replaceChildren(...d.tools.map((t) => { const b = button('', '', () => { picked.tool = t.id; show_(); }); b.append(mark(t.id, t.name), make('span', '', t.name)); if (t.full) b.append(make('span', 'pill', 'limit reached')); b.ariaChecked = String(t.id === picked.tool); b.setAttribute('role', 'radio'); return b; }));
+    const list = picked.at && !d.folders.some((f) => f.path === picked.at.path) ? [picked.at, ...d.folders] : d.folders;
+    where.replaceChildren(...list.map((f) => { const b = row(f.name, f.path, icon('folder'), () => { picked.at = f; show_(); }); b.ariaChecked = String(f.path === picked.at?.path); b.setAttribute('role', 'radio'); return b; }), row('Another folder…', 'Anywhere on this computer', icon('next'), () => browse()));
+    go.textContent = picked.at ? 'Start ' + d.tools.find((t) => t.id === picked.tool).name + ' in ' + picked.at.name : 'Choose a folder'; go.disabled = !picked.at;
+  };
+  show_();
+  const old = make('div', 'rows long_'); old.append(...d.recent.map((c) => { const b = row(c.title, c.folder, make('span'), () => begin({ tool: c.tool, chat: c.id })); b.prepend(mark(c.tool)); return b; }));
+  box.replaceChildren(make('h2', '', 'New chat'), ais, make('h2', '', 'In which folder?'), where, go, make('p', 'note left', 'It needs no terminal, and goes on when you close this window. To see it again: lmr chat'), ...(d.recent.length ? [make('h2', '', 'Or go on with an earlier one'), old] : []), button('quiet full', 'Cancel', () => box.close()));
+  go.style.marginBottom = '10px'; if (!box.open) box.showModal(); box.scrollTop = 0; go.focus({ preventScroll: true });
+});
+const browse = (at) => attempt(async () => {
+  const d = await call('/api/folders' + (at ? '?at=' + encodeURIComponent(at) : '')); lookIn(d);
+});
+function lookIn(d) {
+  const box = $('sheet'), top = make('div', 'path'), rows = make('div', 'rows long_'), up = button('round', undefined, () => (d.at ? browse(d.up) : newChat()));
+  up.append(icon('up')); up.ariaLabel = 'Back'; top.append(up, make('b', '', d.at ? d.name : 'Where on this computer?'));
+  if (d.at) { const more = button('round', undefined, () => { if ($('make')) return $('make').remove(); const f = make('form'), i = make('input'); f.id = 'make'; i.placeholder = 'Name of the new folder'; i.ariaLabel = i.placeholder; const b = make('button', 'small', 'Make'); f.append(i, b); f.onsubmit = (e) => { e.preventDefault(); attempt(async () => lookIn(await call('/api/folders', { at: d.at, name: i.value }))); }; top.after(f); i.focus(); }); more.append(icon('plus')); more.ariaLabel = more.title = 'New folder'; top.append(more); }
+  rows.append(...(d.places ?? d.folders).map((f) => row(f.name, d.places ? f.path : '', icon('next'), () => browse(f.path))));
+  box.replaceChildren(top, ...(rows.children.length ? [rows] : [make('p', 'note left', 'No folders in here.')]), ...(d.at ? [button('big full', 'Use this folder', () => { picked.at = { name: d.name, path: d.at }; newChat(); })] : []), button('quiet full', 'Cancel', () => box.close()));
+}
+async function begin(what) {
+  if (begin.busy) return; begin.busy = true; $('sheet').close(); tell('Starting…');
+  try { const { cols, rows } = space(), { id } = await call('/api/start', { ...what, cols, rows }); round.at = 0; const d = await call('/api/chats'); chats = state.chats = d.chats; pick(id); tell('Ready.'); } catch (e) { tell(e.message); }
+  begin.busy = false;
+}
+$('new').onclick = newChat; $('newKey').textContent = MAC ? '⌃N' : 'Alt+N';
+
+// ---- the terminal ----
+/** Chat or Terminal: the same chat, as messages or exactly as its terminal shows it. */
+function face(on) {
+  term.on = on; $('main').classList.toggle('term', on); $('screen').hidden = !on; $('asChat').ariaSelected = String(!on); $('asScreen').ariaSelected = String(on);
+  $('words').placeholder = on ? 'Goes into the terminal when you send it' : 'Message';
+  if (!on && speak.due) { speak.due = false; speak(turns, more_); }
+  $('down').hidden = true; dated(); ready(); if (on) { term.v = ''; watch(); $('into').focus({ preventScroll: true }); }
+}
+const turnFace = (on) => { face(on); try { localStorage.setItem('face', on ? 'terminal' : 'chat'); } catch { /* until it is closed */ } if (!on) { $('said').scrollTop = $('said').scrollHeight; $('words').focus(); } };
+$('asChat').onclick = () => turnFace(false); $('asScreen').onclick = () => turnFace(true);
+/** Asks what the terminal shows; the answer comes as soon as something changes there. */
+async function watch() {
+  const mine = watch.turn = (watch.turn ?? 0) + 1;
+  while (term.on && chat && mine === watch.turn) {
+    if (document.hidden) { await new Promise((r) => setTimeout(r, 400)); continue; }
+    try {
+      const d = await call('/api/screen?id=' + chat + '&v=' + term.v); if (mine !== watch.turn) return;
+      if (d.none) { $('rows').replaceChildren(make('div', '', 'The terminal is opening here. If this stays, close the chat and open it again with LimitRelay.')); await new Promise((r) => setTimeout(r, 700)); continue; }
+      // an AI that draws itself anew is empty for a moment: what was there stays until then
+      const bare_ = !d.lines.some((l) => l.some(([t]) => t.trim())); if (bare_ && term.lines?.length && (watch.bare ??= Date.now()) > Date.now() - 6000) { term.v = d.v; watch.late ??= setTimeout(() => { watch.late = null; if (watch.bare) { term.v = ''; watch(); } }, 6100); continue; }
+      watch.bare = null;
+      if (d.v !== term.v) { term.v = d.v; d.lines = ownGround(d.lines); Object.assign(term, { lines: d.lines, cols: d.cols, fits: d.fits, at: d.at, modes: d.modes }); lay(d.lines); }
+    } catch (e) { if (mine !== watch.turn) return; await new Promise((r) => setTimeout(r, 1200)); }
+  }
+}
+function lay(lines) {
+  const s = $('screen'), low = s.scrollHeight - s.scrollTop - s.clientHeight < 60, was = term.kept, now = new Map(), rows = [];
+  for (const line of lines) {
+    const key = JSON.stringify(line); let e = was.get(key)?.pop();
+    if (!e) { e = make('div'); e.append(...line.flatMap(([text, colour, marks, back]) => {
+      if (!colour && !marks && !back) return linked(text);
+      const x = make('span', [colour[0] === 'c' ? colour : '', ...marks].join(' ').trim()); x.append(...linked(text));
+      if (colour[0] === '#' && !marks.includes('i')) x.style.color = shade(colour);
+      if (back && !marks.includes('i')) x.style.background = behind(back);
+      return x; })); }
+    e.classList.toggle('framed', /^\s*[│┃|╭╰┌└├╔╚║]/.test(e.textContent));
+    e.classList.toggle('rule', /[─━═╌┄]{12}/.test(e.textContent));
+    if (now.has(key)) now.get(key).push(e); else now.set(key, [e]);
+    rows.push(e);
+  }
+  // only what changed is put in again, so that selected text stays selected
+  const box = $('rows'); term.kept = new Map([...now].map(([k, l]) => [k, [...l].reverse()]));
+  rows.forEach((e, i) => { if (box.children[i] !== e) box.insertBefore(e, box.children[i] ?? null); });
+  while (box.children.length > rows.length) box.lastChild.remove();
+  fit(); place(); if (low) s.scrollTop = s.scrollHeight;
+  clearTimeout(lay.late); lay.late = setTimeout(before_, 120);
+}
+/** A chat with no terminal of its own is as large as this window: how many letters fit. */
+const advance = () => { const f = $('screen'), k = getComputedStyle(f).fontFamily; if (advance.of !== k) { const g = make('canvas').getContext('2d'); g.font = '100px ' + k; advance.is = g.measureText('0'.repeat(10)).width / 1000 || 0.603; advance.of = k; } return advance.is; }; // how wide a letter is, for one that is 1 high
+const space = () => { const s = $('screen'), m = $('main'), size = look.size - 1; return { size, cols: Math.floor(((s.clientWidth || m.clientWidth) - 50) / (size * advance())), rows: Math.floor(((s.clientHeight || m.clientHeight - 150) - 28) / (size * 1.45)) }; };
+function room() {
+  const { size, cols, rows } = space(), id = chat, now = [id, cols, rows].join(' '); $('screen').style.setProperty('--letters', size + 'px');
+  if (!term.on || !term.fits || room.was === now) return;
+  clearTimeout(room.wait); room.wait = setTimeout(() => { if (chat !== id || !term.on) return; room.was = now; call('/api/size', { id, cols, rows }).catch(() => {}); }, 180);
+}
+/** Closes the AI and opens the same conversation again; one from an old version goes on in this window. */
+async function restart(id) {
+  tell('Restarting. The conversation comes back.');
+  const { cols, rows } = space(), d = await call('/api/chat/' + id + '/reopen', { cols, rows });
+  if (d.id) { round.at = 0; const now = await call('/api/chats'); chats = state.chats = now.chats; pick(d.id); tell('Ready.'); } else round();
+}
+/** Such a chat says so, with the one press that brings it up to date. */
+function dated() {
+  const box = $('older'), c = chats.find((x) => x.id === chat), show = Boolean(term.on && term.lines && !term.fits && c); box.hidden = !show; if (!show || box.of === chat) return;
+  const b = box.querySelector('button'), id = chat; box.of = id; b.className = ''; b.disabled = false; b.textContent = 'Restart'; box.querySelector('span').textContent = 'This chat was opened before the last update. Restart it to fit this window: it goes on here, and the conversation is kept.';
+  b.onclick = sure(b, () => { b.textContent = 'It is working. Press again'; }, async () => { b.disabled = true; b.textContent = 'Restarting…'; try { await restart(id); } catch (e) { tell(e.message); box.of = null; dated(); } });
+}
+/** The letters as large as chosen; the AI writes as many of them to a line as fit. A chat opened before it could do that has its long lines folded. */
+function fit() {
+  const s = $('screen'), old = !term.fits; s.classList.toggle('wrap', old);
+  // a frame or a table folded is a heap of pieces: it is drawn whole, in smaller letters
+  if (old) s.style.setProperty('--small', Math.max(7, Math.min(look.size - 1, Math.floor((s.clientWidth - 50) / ((term.cols || 80) * advance()) * 10) / 10)) + 'px');
+  dated(); return room();
+}
+addEventListener('resize', () => { if (term.on) { fit(); place(); } });
+function place() {
+  const [x, y, on] = term.at ?? [0, 0, false], s = $('screen'), c = s.querySelector('.cur'), row = $('rows').children[y], at = s.getBoundingClientRect();
+  let left = 24, top = row ? row.offsetTop : $('rows').offsetTop + $('rows').offsetHeight;
+  if (row) { // where that letter is drawn, also in a folded line or one with wide letters
+    let n = x, hit = null; const walk = document.createTreeWalker(row, 4);
+    for (let t; !hit && (t = walk.nextNode());) { if (n < t.length) { const r = document.createRange(); r.setStart(t, n); r.setEnd(t, n + 1); hit = r.getClientRects()[0] ?? null; if (!hit) break; } else n -= t.length; }
+    if (hit) { left = hit.left - at.left + s.scrollLeft; top = hit.top - at.top + s.scrollTop; } else { const r = document.createRange(); r.selectNodeContents(row); const e = [...r.getClientRects()].at(-1), w = space().size * advance(); if (e) { top = e.top - at.top + s.scrollTop; left = e.right - at.left + s.scrollLeft + n * w; } else left += x * w; }
+  }
+  c.hidden = !on; for (const e of [c, $('into')]) { e.style.top = top + 'px'; e.style.left = Math.min(left, s.clientWidth - 12) + 'px'; }
+}
+/** Keys go in the order they were pressed. Letters pressed meanwhile go together, every other key alone: some AIs take several for one. */
+async function keys(text) {
+  const q = term.queue, plain_ = (t) => !/[\x00-\x1f\x7f]/.test(t);
+  if (text) { if (q.length && plain_(text) && plain_(q.at(-1)) && q.at(-1).length < 8000) q[q.length - 1] += text; else q.push(text); }
+  if (keys.busy) return; keys.busy = true; const id = chat;
+  try { while (q.length) await call('/api/type', { id, data: q.shift() }); } catch (e) { q.length = 0; tell(e.message); }
+  keys.busy = false; if (term.queue.length) keys('');
+}
+function typed(text) { term.line = text.length > 1 && /[\n\x1b]/.test(text) ? '\0' : term.line + text; keys(text); }
+const OURS = { switch: () => switching(), listen: () => last_(), li: () => last_(), speak: () => $('mic').click(), picture: () => $('file').click(), keys: () => shortcuts() };
+const ARROWS = { ArrowUp: 'A', ArrowDown: 'B', ArrowRight: 'C', ArrowLeft: 'D', Home: 'H', End: 'F' }, TILDE = { Insert: 2, Delete: 3, PageUp: 5, PageDown: 6, F5: 15, F7: 18, F8: 19, F9: 20, F10: 21, F11: 23, F12: 24 };
+$('into').onkeydown = (e) => {
+  if (e.isComposing || e.keyCode === 229) return;
+  const mods = 1 + (e.shiftKey ? 1 : 0) + (e.altKey ? 2 : 0) + (e.ctrlKey ? 4 : 0), k = e.key; let out = '';
+  if (e.metaKey && MAC) { if (k === 'Backspace') out = '\x15'; else if (k === 'ArrowLeft') out = '\x01'; else if (k === 'ArrowRight') out = '\x05'; else return; }
+  else if (['F1', 'F2', 'F3', 'F4', 'F6'].includes(k)) return;
+  else if (e.shiftKey && ['PageUp', 'PageDown', 'Home', 'End'].includes(k)) { e.preventDefault(); const s = $('screen'); s.scrollTop = k === 'Home' ? 0 : k === 'End' ? s.scrollHeight : s.scrollTop + (k === 'PageUp' ? -.9 : .9) * s.clientHeight; return; }
+  else if (e.ctrlKey && !e.altKey && k === ']') { e.preventDefault(); e.stopPropagation(); return $('menu').click(); }
+  else if (!MAC && e.ctrlKey && !e.altKey && k.toLowerCase() === 'c' && (e.shiftKey || String(getSelection()))) return void navigator.clipboard.writeText(String(getSelection())).then(() => getSelection().removeAllRanges(), () => {}) ?? e.preventDefault();
+  else if (!MAC && e.ctrlKey && !e.altKey && (k.toLowerCase() === 'v' || [',', '=', '+', '-', '0', '/'].includes(k))) return; // paste, and the window's own
+  else if (k === 'Enter') {
+    const ours = /^\s*\/(?:lmr|limitrelay)\b\s*(\w*)/.exec(term.line);
+    if (ours && mods === 1) { e.preventDefault(); for (const _ of term.line) keys('\x7f'); term.line = ''; return (OURS[ours[1]] ?? (() => $('menu').click()))(); }
+    out = mods === 1 ? '\r' : '\x1b\r'; if (mods === 1) term.line = '';
+  } else if (k === 'Backspace') { out = (e.altKey ? '\x1b' : '') + (e.ctrlKey ? '\x17' : '\x7f'); if (mods === 1) term.line = [...term.line].slice(0, -1).join(''); else term.line = '\0'; }
+  else if (k === 'Tab') out = e.shiftKey ? '\x1b[Z' : '\t';
+  else if (k === 'Escape') out = '\x1b';
+  else if (ARROWS[k]) out = mods > 1 ? '\x1b[1;' + mods + ARROWS[k] : (term.modes?.includes(1) ? '\x1bO' : '\x1b[') + ARROWS[k];
+  else if (TILDE[k]) out = '\x1b[' + TILDE[k] + (mods > 1 ? ';' + mods : '') + '~';
+  else if (e.ctrlKey && !e.altKey && k.length === 1) { const c = k === ' ' ? 0 : k.toUpperCase().charCodeAt(0) - 64; if (c < 0 || c > 31) return; out = String.fromCharCode(c); }
+  else if (e.altKey && !e.ctrlKey && !MAC && k.length === 1) out = '\x1b' + k;
+  else return; // letters come as input, so that every keyboard and language works
+  e.preventDefault(); e.stopPropagation();
+  if (!'\r\x7f'.includes(out)) term.line = out === '\x15' || out === '\x03' ? '' : '\0';
+  $('screen').scrollTop = $('screen').scrollHeight; keys(out);
+};
+const taken = () => { const t = $('into').value; $('into').value = ''; if (t) { $('screen').scrollTop = $('screen').scrollHeight; typed(t.replace(/\n/g, '\r')); } };
+$('into').oninput = (e) => { if (!e.isComposing) taken(); };
+$('into').addEventListener('compositionend', () => setTimeout(taken));
+$('into').onpaste = (e) => {
+  e.preventDefault(); const f = [...e.clipboardData.files], text = markdown(e.clipboardData.getData('text/html')) || e.clipboardData.getData('text/plain');
+  if (!text) return f.length ? add(f) : undefined;
+  const clean = text.replace(/\r\n?/g, '\n').replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, '');
+  if (clean.length > 50000) return tell('This is too long to paste. Save it as a file and name the file.');
+  term.line = '\0'; keys(clean.includes('\n') ? '\x1b[200~' + clean + '\x1b[201~' : clean);
+};
+$('into').onfocus = () => $('screen').classList.add('on'); $('into').onblur = () => $('screen').classList.remove('on');
+/** Every link leaves this window for the browser of the computer, where you are signed in. */
+for (const kind of ['click', 'auxclick']) document.addEventListener(kind, (e) => {
+  const a = e.target.closest?.('a.link'); if (!a || e.button === 2) return; e.preventDefault();
+  if (kind === 'click' && String(getSelection()).trim()) return; // it was being selected
+  const row = a.closest('#rows > div'), at = a.dataset.file ?? (row ? whole(term.lines ?? [], [...$('rows').children].indexOf(row), a.textContent) : a.href);
+  attempt(async () => { const d = await call('/api/open', { what: at, id: chat }); if (d.how !== 'browser') tell(d.how === 'file' ? 'Opened ' + d.opened : 'Shown in its folder: ' + d.opened); });
+});
+$('screen').onmouseup = () => { if (!String(getSelection())) $('into').focus({ preventScroll: true }); };
+// a program that fills the screen scrolls by itself
+$('screen').addEventListener('wheel', (e) => {
+  if (!term.modes?.includes(1049) || ($('before').children.length && !e.altKey)) return; // the conversation is here already: it scrolls at once
+  e.preventDefault(); term.wheel = (term.wheel ?? 0) + e.deltaY; if (term.queue.length > 1) return; // what is on its way comes first, then all of the rest at once
+  const n = Math.trunc(term.wheel / 18); if (!n) return; term.wheel = 0;
+  const some = Math.min(30, Math.abs(n)); keys([1000, 1002, 1003].some((m) => term.modes.includes(m)) ? ('\x1b[<' + (n < 0 ? 64 : 65) + ';' + Math.ceil(term.cols / 2) + ';5M').repeat(some) : n < 0 ? '\x1b[5~' : '\x1b[6~');
+}, { passive: false });
+
+// ---- pictures and voice messages ----
+/** A picture on its way to the computer: what it is called there. */
+async function arrive(small) {
+  const r = await fetch(to('/api/picture'), { method: 'POST', headers: { 'Content-Type': small.type || 'image/jpeg' }, body: small }), d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || 'The picture did not arrive.');
+  return d.id;
+}
+/** With its marks it takes the place of the plain one; the marks can be changed until it is sent. */
+async function marked(s, blob, marks, plain) {
+  const was = { ...s }; Object.assign(s, { id: null, url: URL.createObjectURL(blob), marks, plain }); draw(); ready();
+  try { s.id = await arrive(await smaller(blob)); } catch (e) { Object.assign(s, { marks: undefined, ...was }); tell(e.message); }
+  draw(); ready();
+}
+function draw() {
+  $('shots').hidden = !shots.length;
+  $('shots').replaceChildren(...shots.map((s) => {
+    if (s.clip || s.doc) { const d = make('div', 'clip'), x = button('', undefined, () => { shots = shots.filter((o) => o !== s); draw(); ready(); }); x.ariaLabel = 'Take it out'; x.append(icon('x')); d.append(icon(s.doc ? 'clip' : 'mic'), make('span', '', s.says), x); return d; }
+    const d = make('div', s.id ? '' : 'up'), i = make('img'), x = button('', undefined, () => { shots = shots.filter((o) => o !== s); draw(); ready(); }), c = make('span');
+    i.src = s.url; i.alt = s.id ? 'Picture to send' : 'Sending the picture to the computer'; x.ariaLabel = 'Take it out'; c.append(icon('x')); x.append(c); const see = button('see', undefined, () => marking(s, (b, marks, plain) => marked(s, b, marks, plain))), pen = make('span', 'pen'); pen.append(icon('pen')); see.title = see.ariaLabel = 'Mark something on it'; see.append(i, pen); d.append(see, x); return d;
+  }));
+}
+/** Made smaller first: quick to send, and a kind of picture that every AI reads (an iPhone has one of its own). */
+async function smaller(file) {
+  const img = new Image(), url = URL.createObjectURL(file);
+  try {
+    img.src = url;
+    await img.decode();
+    const k = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight)), c = make('canvas');
+    if (k === 1 && file.size < 1500000 && /^image\/(png|jpeg|webp|gif)$/.test(file.type)) return file;
+    c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+    return await new Promise((r, no) => c.toBlob((b) => (b ? r(b) : no(new Error())), 'image/jpeg', 0.9));
+  } catch { throw new Error('This picture could not be read.'); } finally { URL.revokeObjectURL(url); }
+}
+const SOUND = /\.(opus|ogg|oga|m4a|mp3|wav|aac|amr|3gp|flac|weba|aiff?|caf)$/i;
+const isSound = (f) => f.type.startsWith('audio/') || SOUND.test(f.name ?? '');
+/** A voice message somebody sent: the computer writes down what is said, and the words come into the box. */
+async function clip(file) {
+  const s = { id: null, clip: true, url: '', says: 'Sending the voice message…' }, mine = chat, at = to('/api/sound');
+  shots.push(s); draw(); ready();
+  try {
+    if (file.size > 15000000) throw new Error('This voice message is too large (15 MB at most).');
+    const r = await fetch(at, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: await file.arrayBuffer() }), d = await r.json().catch(() => ({}));
+    if (r.status === 409) { voiceFirst(); throw new Error(d.error); }
+        if (!r.ok) throw new Error(d.error || 'The voice message did not arrive.');
+    s.says = 'Writing down what is said…'; draw();
+    for (let misses = 0; shots.includes(s);) {
+      await new Promise((r) => setTimeout(r, 1000));
+      const a = await fetch(at + '?id=' + d.id).then(async (r) => ({ ok: r.ok, ...await r.json() })).catch(() => null);
+      if (!a) { if (++misses > 30) throw new Error('The line broke. Send it again.'); continue; }
+      misses = 0;
+      if (a.error) throw new Error(a.error);
+      if (!a.done) continue;
+      if (chat === mine && shots.includes(s)) { const w = $('words'), was = w.value.replace(/\s+$/, ''); w.value = was + (was ? '\n' : '') + a.text + '\n'; }
+      break;
+    }
+  } catch (e) { tell(e.message || 'The voice message did not arrive.'); }
+  shots = shots.filter((o) => o !== s); draw(); ready();
+}
+function add(files) {
+  for (const f of [...files].filter(isSound).slice(0, 8)) clip(f);
+  for (const file of typeof sendFile === 'function' ? [...files].filter((f) => !isSound(f) && !f.type.startsWith('image/') && !/\.hei[cf]$/i.test(f.name)) : []) { // any other file, by its name
+    if (shots.length >= 8) { tell('Eight at a time.'); break; }
+    const s = { id: null, doc: true, url: '', says: file.name, name: file.name }; shots.push(s);
+    sendFile(to, file, (n) => { s.says = file.name + (n < 100 ? ' · ' + n + '%' : ''); draw(); }).then((id) => { s.id = id; s.says = file.name; }, (e) => { shots = shots.filter((o) => o !== s); tell(e.message || 'The file did not arrive.'); }).finally(() => { draw(); ready(); });
+  }
+  for (const file of [...files].filter((f) => !isSound(f)).filter((f) => f.type.startsWith('image/') || /\.hei[cf]$/i.test(f.name))) {
+    if (shots.length >= 8) { tell('Eight pictures at a time.'); break; }
+    const s = { id: null, url: URL.createObjectURL(file) };
+    shots.push(s);
+    (async () => {
+      try {
+        s.id = await arrive(await smaller(file));
+      } catch (e) { shots = shots.filter((o) => o !== s); tell(e.message || 'The picture did not arrive.'); }
+      draw(); ready();
+    })();
+  }
+  draw(); ready();
+}
+
+function voiceFirst() {
+  const v = state.voice, box = $('sheet');
+  if (v?.busy) return tell(v.said || 'Speech to text is being set up. A moment.');
+  if (!v?.can) return tell('Speech to text cannot be set up here. See: lmr voice');
+  if (box.open) return;
+  box.replaceChildren(make('h2', '', 'Speech, written down'), make('p', 'note left', 'Your computer writes down what you say, and voice messages you are sent, in any language. The sound goes to no company. It downloads about ' + v.size + ' MB once, and is free. Then try again.'),
+    button('big', 'Set it up', () => { box.close(); attempt(async () => { state.voice = await call('/api/voice/setup', {}); tell('Getting ready. It takes a few minutes, once.'); }); }), button('quiet full', 'Not now', () => box.close()));
+  box.lastChild.style.marginTop = '10px'; box.showModal();
+}
+$('attach').onclick = () => $('file').click();
+$('file').onchange = () => { add($('file').files); $('file').value = ''; };
+const files = (e) => [...(e.dataTransfer?.types ?? [])].includes('Files');
+addEventListener('dragover', (e) => { if (files(e)) { e.preventDefault(); $('drop').hidden = !chat; } });
+addEventListener('dragleave', (e) => { if (!e.relatedTarget) $('drop').hidden = true; });
+addEventListener('drop', (e) => { if (!files(e)) return; e.preventDefault(); $('drop').hidden = true; if (chat) { const all = [...e.dataTransfer.files]; add(all); } });
+
+// ---- listening to answers, and answers in other languages ----
+let reads = null; // { text, id, code, n, ... } of the answer that is being read
+const voiceBox = new Audio(), HUSH = URL.createObjectURL(new Blob([Uint8Array.from(atob('UklGRiYAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQIAAAAAAA=='), (c) => c.charCodeAt(0))], { type: 'audio/wav' }));
+const keptOf = (k, or) => { try { return localStorage.getItem(k) ?? or; } catch { return or; } }, keepAs = (k, v) => { try { localStorage.setItem(k, v); } catch { /* asked again next time */ } };
+const held = unsent(keptOf, keepAs);
+const whose = {}, came = {};
+/** Keeps what is written for a chat, also for after it was closed. */
+function keepDraft(id, text = $('words').value) { drafts[id] = text; held?.put(whose[id], text); }
+/** The conversation of a chat became known: what was left unsent in it comes back once. */
+function known(id, of) {
+  if (!of?.length) return; whose[id] = of; if (came[id]) return; came[id] = true;
+  const was = drafts[id] || held?.of(of); if (was && chat === id && !$('words').value && !sent.length) { $('words').value = was; ready(); }
+}
+/** The chat ended: what it did not take yet goes back to what you were writing. True when there is something to come back to. */
+function ended(id) {
+  const text = [...sent.filter((s) => s.text && !s.text.startsWith('/') && !(Date.now() - (s.at ?? Date.now()) > 120000)).map((s) => s.text), $('words').value].filter((t) => t.trim()).join('\n');
+  sent = []; $('words').value = text; keepDraft(id); return Boolean(text);
+}
+
+/** Text in the letters of Urdu, Arabic or Persian: each gets a type and a height it can be read in. */
+/** What was chosen for listening. The computer keeps it for every phone; `phone` as the voice is for this one alone. */
+let heed = { listen: '', listenVoice: 'woman', listenSpeed: 1, listenHow: 'simple', name: '' };
+try { heed = { ...heed, listen: keptOf('listen', ''), name: keptOf('listenName', ''), ...JSON.parse(keptOf('heed', '{}')) }; } catch { /* as it was */ }
+const LATE = 'Update LimitRelay on that computer first: it cannot do that yet.';
+function change_(patch) { heed = { ...heed, ...patch }; keepAs('heed', JSON.stringify(heed)); const { name, ...settings } = heed; call('/api/listen', { settings }).catch(() => {}); }
+const wish = () => { const { name, ...settings } = heed; return settings; };
+function below(text, bubble) {
+  const row_ = make('div', 'under'), hearing_ = () => reads?.text === text, t = turned.get(text);
+  const one = button('hear' + (hearing_() ? ' on' : ''), undefined, () => (hearing_() ? $('rPlay').click() : readOut(text)));
+  one.text = text; one.append(icon('ear'), make('span', '', 'Listen'));
+  const two = button('hear', undefined, () => { const had = turned.get(text); if (had?.on) { had.on = false; shown_(text, bubble, row_); } else turnTo(text, bubble, row_); });
+  two.append(icon('tongue'), make('span', '', t?.on ? 'Show original' : 'Translate'));
+  if (t?.on) { const three = button('hear on', undefined, () => turnTo(text, bubble, row_)); three.append(make('span', '', t.name), icon('next')); three.ariaLabel = 'Another language'; row_.append(one, two, three, ...ends(text, bubble)); return row_; }
+  row_.append(one, two, ...ends(text, bubble)); return row_;
+}
+const picks = sharing({ put: (text, ready_, files) => { const w = $('words'); w.focus(); w.setRangeText((w.selectionStart && !/\s$/.test(w.value.slice(0, w.selectionStart)) ? ' ' : '') + text, w.selectionStart, w.selectionEnd, 'end'); shots.push(...ready_); if (files.length) add(files); else draw(); ready(); w.dispatchEvent(new Event('input')); },
+  chats: async () => { chats = state.chats = (await call('/api/chats')).chats; return chats.filter((c) => c.state !== 'unseen').map((c) => ({ id: c.id, title: c.title || c.folder, about: [c.name, c.account, c.title ? c.folder : ''].filter(Boolean).join(' · ') })); },
+  give: (id, text, ready_, files) => { if (term.on) $('asChat').click(); pick(id); const w = $('words'); w.value = [w.value.trim(), text].filter(Boolean).join('\n\n'); shots.push(...ready_); if (files.length) add(files); else draw(); ready(); w.focus(); },
+  box: $('in'), scroller: $('said'), bar: $('write'), sheet: $('sheet'), name: () => now_?.name ?? 'AI', shown: (t) => (turned.get(t)?.on ? turned.get(t).by[turned.get(t).code] : t), chat: () => chat, address: (p) => p,
+  all: async () => (await call('/api/talk?id=' + chat + '&n=5000&v=')).turns ?? [], open: (what) => attempt(async () => { await call('/api/open', { what, id: chat }); }),
+  out: (url) => { if (/^https?:/.test(url)) return void attempt(() => call('/api/open', { what: url, id: chat })); const a = make('a'); a.href = url; a.click(); } });
+const ends = (text, bubble) => [picks.copy(text), picks.link(text), filesOf(picks.on, bubble)].filter(Boolean);
+const turned = new Map(); // answers in other languages: { on, code, name, by: { code: text } }
+/** Shows an answer again, as it was written or in the language it was turned into. */
+function shown_(text, bubble, row_) {
+  const t = turned.get(text), s = t?.on ? t.by[t.code] : text, next = below(text, bubble);
+  bubble.className = 'say assistant' + script(s); bubble.replaceChildren(...rich(s.trim())); named(picks.on, bubble, text); row_.replaceWith(next); return next;
+}
+/** Asks for the language each time; the ones used last are on top. */
+function turnTo(text, bubble, row_) {
+  let last = []; try { last = JSON.parse(keptOf('turns', '[]')); } catch { /* none yet */ }
+  whichTongue(async (code, name) => {
+    keepAs('turns', JSON.stringify([code, ...last.filter((c) => c !== code)].slice(0, 4)));
+    const t = turned.get(text) ?? { on: false, code, name, by: {} }; turned.set(text, t);
+    if (!t.by[code]) {
+      const b = row_.children[1], at = to('/api/listen');
+      for (const x of row_.children) x.disabled = true;
+      b.lastChild.textContent = 'Translating into ' + name + '…';
+      try {
+        let r; try { r = await call('/api/chat/' + chat + '/listen', { text, language: code, translate: true }); } catch (e) { throw e.code === 404 ? new Error(LATE) : e; }
+        t.by[code] = (await until_(at, r.id, (p) => p.done)).text;
+      } catch (e) { tell(e.message); shown_(text, bubble, row_); return; }
+    }
+    Object.assign(t, { on: true, code, name });
+    if (row_.isConnected) shown_(text, bubble, row_); else { heard = ''; round(); } // the chat was drawn anew meanwhile
+  }, 'Translate into which language?', 'Your AI translates it, which uses a little of your limit. It asks each time.', last, 'Used last');
+}
+/** Asks the computer how far it is until that is enough. */
+async function until_(at, id, enough, still = () => true) {
+  for (let misses = 0; still();) {
+    let p; try { p = await fetch(at + '?id=' + id).then((x) => x.json()); misses = 0; } catch { if (++misses > 20) throw new Error('The line broke. Try again.'); await new Promise((x) => setTimeout(x, 1000)); continue; }
+    if (p.error) throw new Error(p.error);
+    if (enough(p)) return p;
+    await new Promise((x) => setTimeout(x, 600));
+  }
+  return null;
+}
+async function readOut(text, code = heed.listen, trial = false) {
+  quiet_();
+  voiceBox.src = HUSH; voiceBox.play().catch(() => {}); // a phone allows sound only from a tap: this is it
+  if (!code) return tongue((c) => readOut(text, c));
+  const me = reads = { text, code, trial, n: 0, chat, at: to('/api/listen'), base: 1 };
+  $('reads').hidden = trial; $('rText').hidden = true; $('rFast').textContent = heed.listenSpeed + '×';
+  const say = (t) => { if (reads === me) { $('rSays').textContent = t; if (trial && $('trying')) $('trying').textContent = t || 'Playing…'; } };
+  say('Asking your computer…'); playing(true); mark_();
+  try {
+    let r;
+    try { r = trial ? await call('/api/listen', { settings: wish(), language: code, try: true }) : await call('/api/chat/' + me.chat + '/listen', { text, language: code, settings: wish() }); } catch (e) { throw e.code === 404 ? new Error(LATE) : e; }
+    const ahead = () => me.n + (me.n === 0 && heed.listenSpeed >= 3 ? 2 : 1); // very fast: two parts first, so that it does not halt
+    while (reads === me) {
+      const p = await until_(me.at, r.id, (p) => {
+        if (reads !== me) return true;
+        if (p.text && $('rText').hidden) { $('rText').textContent = p.text; $('rText').className = script(p.text).trim(); $('rText').hidden = false; }
+        say(p.says || 'Next part…');
+        return p.pieces || p.done || p.made >= ahead();
+      }, () => reads === me);
+      if (!p || reads !== me) return;
+      if (p.pieces) return own_(me, p.pieces);
+      if (me.n >= p.count) { say('That was all'); me.over = true; playing(false); return; }
+      me.base = p.base || 1;
+      const url = URL.createObjectURL(new Blob([await fetch(me.at + '?id=' + r.id + '&n=' + me.n).then((x) => { if (!x.ok) throw new Error('The line broke. Tap Listen again.'); return x.arrayBuffer(); })], { type: 'audio/wav' }));
+      if (reads !== me) return URL.revokeObjectURL(url);
+      me.n++; say('Reading ' + me.n + ' of ' + p.count);
+      await new Promise((ok) => { me.next = ok; voiceBox.onended = ok; voiceBox.onerror = ok; voiceBox.src = url; pace(); if (!me.held) voiceBox.play().catch((e) => { if (e.name === 'NotAllowedError') { me.held = true; playing(false); say('Tap play to hear it'); } }); });
+      URL.revokeObjectURL(url);
+    }
+  } catch (e) { if (reads === me) { say(e.message); me.over = true; playing(false); } }
+}
+function pace() { const by = heed.listenSpeed / (reads?.base || 1); voiceBox.preservesPitch = true; voiceBox.webkitPreservesPitch = true; voiceBox.defaultPlaybackRate = by; voiceBox.playbackRate = by; $('rFast').textContent = heed.listenSpeed + '×'; }
+/** The computer has no voice for this language: the phone's own reads it. */
+function own_(me, pieces) {
+  const v = speechSynthesis.getVoices().find((x) => x.lang.toLowerCase().startsWith(me.code));
+  if (!v && speechSynthesis.getVoices().length) { $('rSays').textContent = 'No voice for this language here: read it below.'; me.over = true; return playing(false); }
+  me.own = true; $('rSays').textContent = 'Reading with the browser’s voice';
+  pieces.forEach((t, i) => { const u = new SpeechSynthesisUtterance(t); u.lang = me.code; if (v) u.voice = v; u.rate = heed.listenSpeed; if (i === pieces.length - 1) u.onend = () => { if (reads === me) { $('rSays').textContent = 'That was all'; me.over = true; playing(false); } }; speechSynthesis.speak(u); });
+}
+const mark_ = () => { for (const b of document.querySelectorAll('.hear')) b.classList.toggle('on', Boolean(reads) && b.text === reads.text); };
+function playing(on) { $('rPlay').querySelector('use').setAttribute('href', on ? '#i-wait' : '#i-play'); $('rPlay').ariaLabel = on ? 'Pause' : 'Play'; }
+function quiet_() { const me = reads; reads = null; $('reads').hidden = true; voiceBox.pause(); if (window.speechSynthesis) speechSynthesis.cancel(); me?.next?.(); mark_(); }
+$('rEnd').onclick = quiet_;
+$('rPlay').onclick = () => {
+  const me = reads; if (!me) return;
+  if (me.over) return readOut(me.text, me.code, me.trial);
+  me.held = !me.held; playing(!me.held);
+  if (me.own) { if (me.held) speechSynthesis.pause(); else speechSynthesis.resume(); } else if (me.held) voiceBox.pause(); else if (me.next) voiceBox.play().catch(() => {});
+};
+const FAST = [1, 1.25, 1.5, 2, 3, 4];
+$('rFast').onclick = () => { change_({ listenSpeed: FAST.find((v) => v > heed.listenSpeed) ?? 1 }); pace(); };
+let goOn = null; // the reading that was going on when the settings were opened
+$('rSet').onclick = () => { goOn = reads && !reads.trial ? { text: reads.text, before: JSON.stringify(wish()) } : null; if (reads && !reads.held && !reads.over) $('rPlay').click(); listenSheet(); };
+/** All that can be chosen about listening, in one place. */
+async function listenSheet() {
+  let d; try { d = await call('/api/listen'); if (!d.settings) throw Object.assign(new Error(LATE), { code: 404 }); } catch (e) { return tell(e.code === 404 ? LATE : e.message); }
+  if (!heed.listen && d.settings.listen) heed = { ...heed, ...d.settings };
+  const box = $('sheet'), mine = d.languages.find((x) => x.code === heed.listen), who = mine?.voices.find((v) => v.id === heed.listenVoice) ?? mine?.voices.find((v) => v.who === (/^(man|.m_.*)$/.test(heed.listenVoice) ? 'man' : 'woman'));
+  const choose = (list, key) => { const p = make('div', 'pick'); p.append(...Object.entries(list).map(([k, t]) => { const b = button('', t, () => { change_({ [key]: k }); for (const x of p.children) x.ariaPressed = String(x === b); }); b.ariaPressed = String(heed[key] === k); return b; })); return p; };
+  const rate = make('div', 'rate'), slide = make('input'), shown = make('b', '', heed.listenSpeed + '×');
+  slide.type = 'range'; slide.min = 0.5; slide.max = 4; slide.step = 0.25; slide.value = heed.listenSpeed; slide.ariaLabel = 'Speed';
+  slide.oninput = () => { shown.textContent = Number(slide.value) + '×'; }; slide.onchange = () => { change_({ listenSpeed: Number(slide.value) }); if (reads) pace(); };
+  rate.append(slide, shown);
+  const list = make('div', 'rows'); list.append(row(mine?.title ?? 'Choose a language', mine ? (mine.title === mine.name ? '' : mine.name) + (mine.size ? ' · ' + mine.size + ' MB on the computer, once' : '') : 'The one answers are read in', icon('next'), () => tongue(() => listenSheet())),
+    ...(mine ? [row(heed.listenVoice === 'phone' ? 'The browser’s own voice' : who?.name ?? 'Our voice', heed.listenVoice === 'phone' ? 'Of your browser' : who ? (who.who === 'man' ? 'A man' : 'A woman') + (who.note ? ' · ' + who.note : '') + ' · ' + mine.voices.length + ' voices to choose from' : 'The one there is', icon('next'), () => voiceSheet(mine))] : []));
+  const done = () => { box.close(); if (reads?.trial) quiet_(); const g = goOn; goOn = null; if (g && (!reads || g.before !== JSON.stringify(wish()))) readOut(g.text); else if (g && reads?.held) $('rPlay').click(); };
+  const trying = make('span', '', 'Try the voice'), try_ = button('quiet full', undefined, () => (heed.listen ? readOut('', heed.listen, true) : tell('Choose a language first.'))); trying.id = 'trying'; try_.append(trying);
+  box.replaceChildren(make('h2', '', 'Listen'), list,
+    make('h2', '', 'Speed'), rate, make('h2', '', 'How much is read'), choose({ short: 'Short', simple: 'Simple', full: 'Everything' }, 'listenHow'), feet(try_, button('big', 'Done', done)));
+  if (!box.open) box.showModal();
+}
+async function whichTongue(then, title, note, top, mark) {
+  let d; try { d = await call('/api/listen'); } catch (e) { return tell(e.code === 404 ? LATE : e.message); }
+  const box = $('sheet'), list = make('div', 'rows'), order = [...top, heed.listen, navigator.language.slice(0, 2)], first = (x) => { const i = order.indexOf(x.code); return i < 0 ? 99 : i; };
+  list.append(...[...d.languages].sort((a, b) => first(a) - first(b)).map((x) => row(x.title, x.title === x.name ? '' : x.name, x.code === top[0] ? make('em', 'pill opens', mark) : make('span'), () => { box.close(); then(x.code, x.title); })));
+  box.replaceChildren(make('h2', '', title), make('p', 'note left', note), list, button('quiet full', 'Close', () => box.close()));
+  if (!box.open) box.showModal(); box.scrollTop = 0;
+}
+/** The language answers are read in. */
+const tongue = (then) => whichTongue((code, name) => { change_({ listen: code, name }); then(code); }, 'Listen in which language?', 'Your AI explains the answer in simple words, and a voice on your computer reads it. It uses a little of your limit.', heed.listen ? [heed.listen] : [], 'Yours');
+function voiceSheet(lang) {
+  const box = $('sheet'), now = heed.listenVoice, parts = [];
+  const one = (id, name, small) => { const b = row(name, small, icon('play'), () => { change_({ listenVoice: id }); for (const x of box.querySelectorAll('.voice')) x.classList.toggle('mine', x === b); readOut('', heed.listen, true); }); b.classList.add('voice'); if (id === now) b.classList.add('mine'); return b; };
+  for (const [who, title] of [['woman', 'Women'], ['man', 'Men']]) { const all = lang.voices.filter((v) => v.who === who); if (all.length) { const l = make('div', 'rows'); l.append(...all.map((v) => one(v.id, v.name, v.note || lang.name))); parts.push(make('h2', '', title), l); } }
+  if (!parts.length) { const l = make('div', 'rows'); l.append(one('woman', 'Our voice', 'The one there is for ' + lang.name)); parts.push(l); }
+  const own = make('div', 'rows'); own.append(one('phone', 'The browser’s own voice', 'Nothing to download')); parts.push(make('h2', '', 'Your browser'), own);
+  const says = make('p', 'note left', 'Tap a voice to choose it and hear it.'); says.id = 'trying';
+  box.replaceChildren(make('h2', '', 'Who reads to you?'), says, ...parts, button('big full', 'Done', () => { quiet_(); listenSheet(); }));
+  if (!box.open) box.showModal(); box.scrollTop = 0;
+}
+
+// ---- speaking ----
+const TONGUES = [['auto', 'Any language'], ['en-US', 'English'], ['ur-PK', 'اردو'], ['hi-IN', 'हिन्दी'], ['pa-IN', 'ਪੰਜਾਬੀ'], ['ar-SA', 'العربية'], ['bn-BD', 'বাংলা'], ['es-ES', 'Español'], ['fr-FR', 'Français'], ['de-DE', 'Deutsch'], ['pt-BR', 'Português'], ['id-ID', 'Indonesia'], ['tr-TR', 'Türkçe'], ['ru-RU', 'Русский'], ['zh-CN', '中文'], ['ja-JP', '日本語'], ['ko-KR', '한국어'], ['it-IT', 'Italiano'], ['nl-NL', 'Nederlands'], ['pl-PL', 'Polski'], ['uk-UA', 'Українська'], ['fa-IR', 'فارسی'], ['ps-AF', 'پښتو'], ['sd-PK', 'سنڌي'], ['ta-IN', 'தமிழ்'], ['te-IN', 'తెలుగు'], ['mr-IN', 'मराठी'], ['gu-IN', 'ગુજરાતી'], ['ne-NP', 'नेपाली'], ['vi-VN', 'Tiếng Việt'], ['th-TH', 'ไทย'], ['ms-MY', 'Melayu'], ['sw-KE', 'Kiswahili'], ['el-GR', 'Ελληνικά'], ['he-IL', 'עברית'], ['ro-RO', 'Română'], ['sv-SE', 'Svenska'], ['cs-CZ', 'Čeština'], ['hu-HU', 'Magyar']];
+$('tongue').append(...TONGUES.map(([v, n]) => new Option(n, v)));
+{ let was; try { was = localStorage.getItem('tongue'); } catch { /* any */ } if (TONGUES.some(([v]) => v === was)) $('tongue').value = was; $('tongue').addEventListener('change', () => { try { localStorage.setItem('tongue', $('tongue').value); } catch { /* only for now */ } }); }
+let hearing = null, ear = null; // hearing: from your tap until you stop; ear: the phone's listener, which ends by itself every few words
+let writing = 0, sendAfter = false, lastTongue = '';
+/** What the line above the message box says: listening, or writing down the rest. */
+function heardLine() {
+  const on = Boolean(hearing), line = $('hear').firstElementChild;
+  $('hear').hidden = !on && !writing; $('hear').classList.toggle('done', !on);
+  if (on && hearing.halt) { const s = Math.floor((Date.now() - hearing.began) / 1000); line.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + (writing ? ' · writing…' : ' · listening'); } else line.textContent = on ? 'Listening…' : sendAfter ? 'Writing, then sending…' : 'Writing the rest…';
+  $('tongue').hidden = !on;
+}
+/** One stretch of sound, sent until it arrives; the words come in the order they were said. */
+function writeDown(me, pcm) {
+  writing++; heardLine();
+  me.line = me.line.then(async () => {
+    for (let tries = 0; ; tries++) {
+      try {
+        const r = await fetch(to('/api/voice?language=' + $('tongue').value.split('-')[0] + '&last=' + lastTongue), { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: pcm });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) throw Object.assign(new Error(d.error || 'The computer could not write this down.'), { code: r.status });
+        if (d.language) lastTongue = d.language;
+        if (d.text && chat === me.chat) { window.tuner?.spoke(d.language); const w = $('words'), was = w.value.replace(/\s+$/, ''); w.value = was + (was ? ' ' : '') + d.text; w.scrollTop = w.scrollHeight; }
+        else if (d.text) keepDraft(me.chat, ((drafts[me.chat] ?? '') + ' ' + d.text).trim()); // said before the chat ended or was left
+        break;
+      } catch (e) {
+        if (tries >= 8 || (e.code && e.code < 500)) { sendAfter = false; tell('Some words were not written down: ' + e.message); break; }
+        await new Promise((r) => setTimeout(r, 500 + tries * 700)); // the line is poor, or a new version is taking over
+      }
+    }
+    writing--; heardLine(); ready();
+    if (!writing && sendAfter) { sendAfter = false; if (chat === me.chat) $('write').requestSubmit(); }
+  });
+}
+async function record() {
+  const me = hearing = { began: Date.now(), last: Date.now(), chat, line: Promise.resolve(), halt() {} };
+  const ctx = new (window.AudioContext || window.webkitAudioContext)(); // made at once: an iPhone allows it only during the tap
+  const wake = () => ctx.resume().catch(() => {});
+  wake();
+  $('mic').classList.add('hot'); $('mic').ariaLabel = 'Stop listening'; $('mic').querySelector('use').setAttribute('href', '#i-stop'); heardLine(); ready();
+  navigator.wakeLock?.request('screen').then((l) => { if (hearing === me) me.light = l; else l.release(); }, () => {});
+  let mic;
+  try { mic = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); } catch (e) {
+    ctx.close(); if (hearing === me) stopped();
+    if (e.name === 'NotAllowedError' && inApp) return micHelp();
+    return tell(e.name === 'NotAllowedError' ? 'Allow the microphone for this page in your browser settings.' : 'The microphone could not be opened.');
+  }
+  if (hearing !== me) { mic.getTracks().forEach((t) => t.stop()); ctx.close(); return; }
+  me.began = Date.now();
+  const from = ctx.createMediaStreamSource(mic), node = ctx.createScriptProcessor(4096, 1, 1), step = ctx.sampleRate / 16000;
+  let blocks = [], length = 0, voiced = 0, still = 0, floor = 0.01, at = 0, sum = 0, count = 0;
+  // sound is cut where you pause, or at the quietest moment when you do not; every bit of it belongs to one stretch
+  const cut = (n) => {
+    const mine = blocks.slice(0, n), size = mine.reduce((all, b) => all + b.pcm.length, 0), pcm = new Int16Array(size);
+    let o = 0; for (const b of mine) { pcm.set(b.pcm, o); o += b.pcm.length; }
+    blocks = blocks.slice(n); length = blocks.reduce((all, b) => all + b.pcm.length, 0); voiced = blocks.filter((b) => b.voice).length; still = 0;
+    if (mine.some((b) => b.loud > 0.0015)) writeDown(me, pcm);
+  };
+  node.onaudioprocess = (e) => {
+    if (hearing !== me) return;
+    me.got = true;
+    const x = e.inputBuffer.getChannelData(0), out = [];
+    let power = 0;
+    for (let i = 0; i < x.length; i++) {
+      power += x[i] * x[i]; sum += x[i]; count++; at++;
+      if (at >= step) { at -= step; out.push(Math.max(-1, Math.min(1, sum / count)) * 32767); sum = 0; count = 0; }
+    }
+    const loud = Math.sqrt(power / x.length), voice = loud > Math.max(0.005, floor * 2.2);
+    floor = loud < floor ? loud * 0.3 + floor * 0.7 : Math.min(0.03, floor * 1.01);
+    blocks.push({ pcm: Int16Array.from(out), loud, voice }); length += out.length;
+    if (voice) { voiced++; still = 0; me.last = Date.now(); } else still += x.length / ctx.sampleRate;
+    $('hear').style.setProperty('--loud', Math.min(1, loud * 9).toFixed(2));
+    const seconds = length / 16000;
+    if (voiced > 5 && still > 0.7 && seconds > 2.5) cut(blocks.length);
+    else if (seconds > 22) { let best = blocks.length - 1; for (let i = Math.floor(blocks.length * 0.7); i < blocks.length; i++) if (blocks[i].loud < blocks[best].loud) best = i; cut(best + 1); }
+  };
+  from.connect(node); node.connect(ctx.destination); // it plays nothing; without this some browsers do not run it
+  me.halt = () => { node.onaudioprocess = null; if (length > 1600) cut(blocks.length); mic.getTracks().forEach((t) => t.stop()); from.disconnect(); node.disconnect(); ctx.close(); };
+  mic.getTracks()[0].onended = () => { if (hearing === me) { stopped(); tell('Another app took the microphone. Press it to go on.'); } };
+  ctx.onstatechange = () => { if (hearing === me && ctx.state !== 'running') wake(); };
+  me.watch = setInterval(() => { heardLine(); if (ctx.state !== 'running') wake(); if (!length && !writing && Date.now() - me.began > 4000 && Date.now() - me.last > 4000 && !me.got) { stopped(); tell('No sound came from the microphone. Press it again.'); return; } if (Date.now() - me.last > 120000) stopped(); }, 500);
+}
+function stopped() {
+  const me = hearing, r = ear;
+  hearing = ear = null;
+  if (me) { clearInterval(me.watch); me.light?.release(); me.halt?.(); }
+  try { r?.abort(); } catch { /* it had ended */ }
+  heardLine(); $('mic').classList.remove('hot'); $('mic').ariaLabel = 'Speak'; $('mic').querySelector('use').setAttribute('href', '#i-mic'); ready();
+}
+
+$('ear').onclick = () => last_();
+$('mic').onclick = () => { if (hearing) return stopped(); if (state.voice?.ready) record(); else voiceFirst(); };
+const last_ = () => { if (reads) return quiet_(); const t = turns.filter(([w]) => w === 'assistant').at(-1)?.[1]; if (t) readOut(t); else tell('There is no answer to read yet.'); };
+
+// ---- writing ----
+function ready() { $('main').classList.toggle('has', Boolean($('words').value.trim() || shots.length || hearing || writing)); grow(); $('send').disabled = Boolean(send.busy) || bringing_.n > 0 || shots.some((s) => !s.id); }
+function grow() { const w = $('words'); w.className = script(w.value).trim(); looksLike($('write'), w); roomFor($('write'), w); window.tuner?.see(); }
+$('words').oninput = () => { grow(); clearTimeout(drafts.timer); drafts.timer = setTimeout(() => { if (chat) keepDraft(chat); }, 400); };
+async function send() {
+  if (hearing) { sendAfter = true; stopped(); if (writing) return heardLine(); sendAfter = false; }
+  if (writing) { sendAfter = true; return heardLine(); }
+  const text = $('words').value.trim(), at = chat, with_ = shots.map((s) => s.id), also = shots.map((s) => ({ url: s.url, name: s.name ?? 'Picture' })); if (!(text || with_.length) || !at || send.busy || bringing_.n || with_.includes(null)) return;
+  send.busy = $('send').disabled = true;
+  try {
+    await chips_.settle(at);
+    if ((await call('/api/say', { id: at, text, pictures: with_ })).sent) { keepDraft(at, ''); if (chat === at) { $('words').value = ''; shots = []; draw(); grow(); sent.push({ text, with_: also, at: Date.now() }); speak.first = null; speak(turns, more_); } }
+    else tell('Something is half written in the terminal. Send or delete it there first.');
+  } catch (e) { tell(e.message); }
+  send.busy = false; ready(); $('words').focus(); round();
+}
+$('write').onsubmit = (e) => { e.preventDefault(); send(); };
+$('words').onkeydown = (e) => { if (e.key !== 'Enter' || e.isComposing || e.shiftKey) return; if (look.send === 'enter' || e.metaKey || e.ctrlKey) { e.preventDefault(); send(); } };
+const near = (by) => pick(chats.at((chats.findIndex((c) => c.id === chat) + by) % chats.length).id);
+let bare = false; // Shift: as plain text
+$('words').onpaste = (e) => { if (!bare) return pasted(e, { words: $('words'), chat: () => chat, had: () => shots.length, add, changed: ready }); const f = [...e.clipboardData.files]; if (f.length) { e.preventDefault(); add(f); } };
+document.addEventListener('keydown', (e) => {
+  bare = e.shiftKey; const k = comboOf(e), id = Object.keys(ACT).find((x) => comboFor(x) === k); if (id && !e.isComposing) {
+    const open = document.querySelector('dialog[open]'), voice = { speak: () => $('mic').click(), hear: last_, files: () => $('file').click() }[id];
+    // a letter with Ctrl in the Terminal tab belongs to the program there, except on a Mac, where ⌘ is ours
+    const theirs = !MAC && document.activeElement === $('into') && /^Ctrl\+Key/.test(k);
+    if (voice ? chat : !open && !theirs && !(id === 'face' && !chat) && !(['above', 'below'].includes(id) && chats.length < 2)) {
+      e.preventDefault(); e.stopPropagation(); if (voice) return voice();
+      return { fresh: newChat, move: switching, side: folding, face: () => turnFace(!term.on), larger: () => letter(1), smaller: () => letter(-1), normal: () => change({ size: 16 }), settings, keys: shortcuts, above: () => near(-1), below: () => near(1) }[id]();
+    }
+  }
+  if (e.key === 'Escape' && !document.querySelector('dialog[open]') && now_?.state === 'works') { e.preventDefault(); press('esc'); tell('Stopping…'); }
+}, true);
+
+/** An alert was clicked while this window is open: to its chat. */
+addEventListener('hashchange', () => attempt(async () => {
+  if (new URLSearchParams(location.hash.slice(1)).get('k')) return location.reload(); // a new key: from a new version, which wants its own page
+  const id = Number(new URLSearchParams(location.hash.slice(1)).get('chat')); history.replaceState(null, '', '/'); if (!id) return;
+  if (!chats.some((c) => c.id === id)) chats = state.chats = (await call('/api/chats')).chats;
+  if (!chats.some((c) => c.id === id)) return tell('This chat has ended.');
+  if ($('sheet').open) $('sheet').close(); if (id !== chat) pick(id);
+}));
+/** The words in the message box in another language, before they are sent. */
+window.tuner = drafting({ words: $('words'), form: $('write'), chat: () => chat, changed: () => grow(),
+  ask: (then, last) => { let l = []; try { l = JSON.parse(keptOf('turns', '[]')); } catch { /* none yet */ } whichTongue(then, 'Send it in which language?', 'Your AI translates it, which uses a little of your limit. You see it before you send it.', last ? [last, ...l.filter((c) => c !== last)] : l, 'Used last'); },
+  lasts: (code, name) => { if (code) keepAs('draft', JSON.stringify({ code, name })); try { return JSON.parse(keptOf('draft', 'null')); } catch { return null; } },
+  // Urdu and Hindi sound alike: the one you choose is the one your speech is written in from now on
+  spoken: (was, code) => { const to_ = { ur: 'ur-PK', hi: 'hi-IN' }[code]; if (!to_ || !['ur', 'hi'].includes(was) || was === code || $('tongue').value === to_) return; $('tongue').value = to_; $('tongue').dispatchEvent(new Event('change')); tell('From now on what you say is written in ' + (code === 'ur' ? 'اردو' : 'हिन्दी') + '.'); },
+  turn: async (text, language) => { const at = to('/api/listen'); let r; try { r = await call('/api/chat/' + chat + '/listen', { text, language, translate: true, draft: true }); } catch (e) { throw e.code === 404 ? new Error(LATE) : e; } return (await until_(at, r.id, (p) => p.done)).text; } });
+(async () => {
+  const from = new URLSearchParams(location.hash.slice(1)); history.replaceState(null, '', '/');
+  try { term.on = localStorage.getItem('face') === 'terminal'; } catch { /* the chat */ } face(term.on);
+  try { if (from.get('k')) await call('/api/enter', { key: from.get('k') }); } catch (e) { return empty('Open this window again', e.message); }
+  if (from.get('chat')) { try { const d = await call('/api/chats'); chats = state.chats = d.chats; state.voice = d.voice; choices = d.choices; dress(d.look); } catch { /* said by round */ } const id = Number(from.get('chat')); if (chats.some((c) => c.id === id)) return pick(id); }
+  round();
+})();
+/*TALK*/
+if (talk_) { $('door').replaceWith(talk_.door()); }
+</script>
+</html>

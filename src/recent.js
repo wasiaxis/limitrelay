@@ -22,7 +22,7 @@ const list = (dir) => { try { return readdirSync(dir); } catch { return []; } };
 const newest = (files) => files.flatMap((f) => { try { return [[f, statSync(f).mtimeMs / 1000]]; } catch { return []; } }).sort((a, b) => b[1] - a[1]).slice(0, MOST);
 
 /** What a Claude chat is called, and the folder it belongs to. */
-export function claudeChat(file) {
+export function claudeChat(file, more = false) {
   let title = '', given = '', asked = '', cwd = '';
   for (const line of tail(file).split('\n')) {
     if (!/"(cwd|customTitle|aiTitle|lastPrompt)"/.test(line)) continue;
@@ -33,7 +33,7 @@ export function claudeChat(file) {
     if (e.lastPrompt && !/^We are now on the "/.test(e.lastPrompt)) asked = e.lastPrompt; // that one was ours
     if (e.cwd && slug(e.cwd) === path.basename(path.dirname(file))) cwd = e.cwd; // it may have moved around since
   }
-  return { cwd, title: short(given || title || asked) };
+  return { cwd, title: short(given || title || asked), ...(more ? { sure: Boolean(given || title) } : {}) };
 }
 
 const lists = {
@@ -61,6 +61,10 @@ const lists = {
       const field = (k) => new RegExp(`^${k}: (.*)$`, 'm').exec(about)?.[1].replace(/^(["'])(.*)\1$/, '$2');
       return { id: path.basename(path.dirname(f)), at: when, cwd: field('cwd'), title: short(field('name') || field('summary')) };
     });
+  },
+  grok() {
+    const at = path.join(process.env.GROK_HOME || path.join(home(), '.grok'), 'sessions');
+    return newest(list(at).flatMap((d) => list(path.join(at, d)).map((id) => path.join(at, d, id, 'summary.json')))).map(([f, when]) => { const s = JSON.parse(readFileSync(f, 'utf8')); return { id: s.info.id, at: when, cwd: s.info.cwd, title: short(s.session_summary) }; });
   },
   kimi() {
     const at = process.env.KIMI_CODE_HOME || path.join(home(), '.kimi-code');

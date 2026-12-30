@@ -29,6 +29,13 @@ Useful to you? **[Star it](https://github.com/wasiaxis/limitrelay)** so that oth
 - **Inside any chat:** type `/lmr switch`, `/lmr relay codex` or any other command in the chat box of any AI; it costs no tokens
 - **From your phone:** `lmr remote` shows your open chats anywhere; answer, write, or move them to another AI ([how](docs/remote.md))
 
+**All your chats in one app**
+- `lmr chat` or the LimitRelay icon: every AI's chats in one window, on a Mac, Windows and Linux
+- Choose the model, how long it thinks and what it may do with one press
+- See what an AI changed line by line, undo a file, commit or make a pull request
+- Paste with its layout, open and save the files an AI names, listen to an answer or translate it
+- Scheduled tasks, and updates for all your AIs in one place
+
 **Right where you work**
 - One panel with a running clock under Claude Code, Codex, Antigravity, OpenCode, Copilot CLI, Cursor CLI, Qwen Code, Kimi Code and Pi
 - A widget in the menu bar, taskbar or tray: six layouts, light and dark, your own colour

@@ -13,7 +13,7 @@ export function words(line) {
   return /^\/?(lmr|limitrelay)$/.test(all[0] ?? '') ? all.slice(1) : all;
 }
 
-const START = [['switch', 'change account, keep this chat'], ['relay', 'move this work to another AI'], ['remote', 'see and control your chats from your phone'], ['usage', 'every limit and when it resets'], ['help', 'all the others']];
+const START = [['switch', 'change account, keep this chat'], ['relay', 'move this work to another AI'], ['model', 'choose the model, how it thinks and what it may do'], ['remote', 'see and control your chats from your phone'], ['usage', 'every limit and when it resets'], ['help', 'all the others']];
 
 /** Runs one command here. True when it moves this chat, so that there is nothing to go back to. */
 function run(args) {
@@ -26,7 +26,7 @@ function run(args) {
   });
 }
 
-function ask(question) {
+export function ask(question) {
   return new Promise((resolve) => {
     const rl = createInterface({ input: process.stdin, output: process.stdout });
     let said = null;

@@ -77,7 +77,7 @@ $face = New-Object Windows.Controls.Border
 $face.Background = Paint $back; $face.BorderBrush = Paint $edge; $face.BorderThickness = 1; $face.CornerRadius = 14; $face.Padding = '14,12,12,12'; $face.Cursor = 'Hand'
 $grid = New-Object Windows.Controls.DockPanel
 $bar = New-Object Windows.Controls.Border
-$bar.Width = 4; $bar.CornerRadius = 2; $bar.Margin = '0,2,12,2'; $bar.Background = Paint $(if ($n.seconds -gt 60) { '#F5A623' } else { '#34C778' })
+$bar.Width = 4; $bar.CornerRadius = 2; $bar.Margin = '0,2,12,2'; $bar.Background = Paint $(if ($n.asks) { '#F5A623' } else { '#34C778' })
 [Windows.Controls.DockPanel]::SetDock($bar, 'Left'); [void]$grid.Children.Add($bar)
 $close = Words ([string][char]0x2715) 12 $soft 'Normal'
 $close.Padding = '10,2,4,10'; $close.VerticalAlignment = 'Top'
@@ -124,6 +124,6 @@ if (-not $n.pill) { $face.Add_MouseLeftButtonUp({ $script:said = 'open'; [void](
 $timer = New-Object Windows.Threading.DispatcherTimer
 $timer.Interval = [TimeSpan]::FromSeconds([double]$n.seconds)
 $timer.Add_Tick({ $script:w.Close() }); $timer.Start()
-if ($n.sound) { if ($n.seconds -gt 60) { [Media.SystemSounds]::Exclamation.Play() } else { [Media.SystemSounds]::Asterisk.Play() } }
+if ($n.sound) { if ($n.asks) { [Media.SystemSounds]::Exclamation.Play() } else { [Media.SystemSounds]::Asterisk.Play() } }
 [void]$w.ShowDialog()
 [Console]::Out.Write($script:said)

@@ -5,7 +5,9 @@ import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSyn
 import os from 'node:os';
 import path from 'node:path';
 import { once } from 'node:events';
+import { createServer } from 'node:net';
 import { config, stateDir, which } from './core.js';
+import { open } from './sound.js';
 
 const dir = () => path.join(stateDir(), 'voice');
 const HF = 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/';
@@ -47,8 +49,9 @@ let work = null; // the setup that runs, or how the last one ended
 const megabytes = () => Math.round(((chosen() ?? model()).size + SILENCE.size) / 1e6);
 export const status = () => ({ ready: ready(), size: megabytes(), can: process.platform === 'darwin' ? Boolean(program() || brew()) : Boolean(program() || PROGRAM()), busy: Boolean(work && !work.done), said: work?.said ?? '' });
 
-async function fetched({ url, file, size, sum }, tell) {
-  const to = path.join(dir(), file), part = `${to}.part`;
+/** A download that goes on where it stopped, and is checked before it is used. */
+export async function fetched({ url, file, size, sum }, tell, into = dir()) {
+  const to = path.join(into, file), part = `${to}.part`;
   let had = existsSync(part) ? statSync(part).size : 0;
   if (had >= size) { rmSync(part); had = 0; }
   const res = await fetch(url, had ? { headers: { Range: `bytes=${had}-` } } : {});
@@ -122,6 +125,15 @@ function wav(pcm) {
 }
 
 let line = Promise.resolve(); // one at a time, in order
+/** Sound that was left behind when the computer went off in the middle. */
+function tidy() { for (const f of readdirSync(dir())) if (/^said-[0-9a-f]{16}\.(wav|json)$/.test(f)) try { if (Date.now() - statSync(path.join(dir(), f)).mtimeMs > 3600000) rmSync(path.join(dir(), f)); } catch { /* it is gone already */ } }
+/** A voice message as a line for the chat: how long it is, and what is said in it. */
+export async function message(file) {
+  if (!ready()) throw new Error('Speech to text is not set up on this computer.');
+  const pcm = await open(file), s = Math.round(pcm.length / RATE / 2), { text } = await write(pcm);
+  if (!text) throw new Error('No words were heard in this sound.');
+  return `Voice message (${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}, written down by speech to text): "${text}"`;
+}
 /** Writes down 16-bit mono sound at 16 kHz. `language` is a code or auto; `last` the one heard before, for a clip too short to tell. */
 export function write(pcm, language = 'auto', last = '') {
   const job = line.then(async () => {
@@ -131,9 +143,10 @@ export function write(pcm, language = 'auto', last = '') {
     const speak = code(language) && language !== 'auto' ? language : pcm.length < RATE * 2 * 2.5 && code(last) ? last : 'auto';
     const base = path.join(dir(), `said-${randomBytes(8).toString('hex')}`), exe = program();
     try {
+      tidy();
       writeFileSync(`${base}.wav`, wav(pcm.length % 2 ? pcm.subarray(0, -1) : pcm), { mode: 0o600 });
       const args = ['-m', path.join(dir(), chosen().file), '--vad', '-vm', path.join(dir(), SILENCE.file), '-vp', '200', '-vt', '0.35', '-sns', '-np', '-mc', '0', '-t', String(Math.max(2, Math.min(8, Math.floor(os.cpus().length / 2)))), '-l', speak, '-oj', '-of', base, '-f', `${base}.wav`];
-      await run(exe, args, { timeout: Math.max(90000, pcm.length / 8), cwd: path.dirname(exe), env: around(exe) });
+      await run(exe, args, { timeout: Math.max(90000, Math.round(pcm.length / 8)), cwd: path.dirname(exe), env: around(exe) });
       const said = JSON.parse(readFileSync(`${base}.json`, 'utf8'));
       const heard = said.result?.language ?? speak;
       const text = clean((said.transcription ?? []).map((t) => t.text).join(''), heard);
@@ -142,6 +155,70 @@ export function write(pcm, language = 'auto', last = '') {
   });
   line = job.catch(() => {});
   return job;
+}
+
+// ---- a conversation: the program stays, with its model in memory ----
+
+const GUESS = { file: 'ggml-base-q5_1.bin', url: `${HF}ggml-base-q5_1.bin`, size: 59707625, sum: '422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898' };
+// it must not outlive us, however we end: a small parent of its own stops it when our end of the line closes
+const GUARD = "const { spawn } = require('node:child_process'), [exe, ...args] = process.argv.slice(1), c = spawn(exe, args, { stdio: 'ignore', windowsHide: true }), end = () => { c.kill(); process.exit(0); }; c.on('error', end).on('exit', () => process.exit(0)); process.stdin.on('end', end).on('error', end).resume();";
+/** One program that waits for sound. Only this computer reaches it. */
+async function waiting(file, more) {
+  const exe = program(), server = path.join(path.dirname(exe), exe.endsWith('.exe') ? 'whisper-server.exe' : 'whisper-server'); if (!existsSync(server)) return null;
+  const port = await new Promise((r) => { const s = createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
+  const child = spawn(process.execPath, ['-e', GUARD, server, '-m', path.join(dir(), file), '--host', '127.0.0.1', '--port', String(port), '-sns', '-mc', '0', ...more], { stdio: ['pipe', 'ignore', 'ignore'], windowsHide: true, cwd: path.dirname(exe), env: around(exe) });
+  const s = { child, port, dead: false, end() { s.dead = true; child.stdin.end(); } }; child.stdin.on('error', () => {}); child.on('error', () => { s.dead = true; }).on('exit', () => { s.dead = true; });
+  for (let i = 0; i < 300 && !s.dead; i++) { try { await fetch(`http://127.0.0.1:${port}/`); return s; } catch { await new Promise((r) => setTimeout(r, 60)); } }
+  s.end(); return null;
+}
+async function heardBy(s, pcm, fields) {
+  const f = new FormData(); f.append('file', new Blob([wav(pcm)]), 'a.wav'); for (const [k, v] of Object.entries(fields)) f.append(k, String(v));
+  const r = await fetch(`http://127.0.0.1:${s.port}/inference`, { method: 'POST', body: f, signal: AbortSignal.timeout(60000) }); if (!r.ok) throw new Error('The speech program did not answer.'); return r.json();
+}
+// the list of likely languages takes as long as the writing itself: asked for only when the language is not known
+// a short sound needs only a part of what the model can take in; with too small a part it says things twice
+const room = (pcm) => { const s = pcm.length / RATE / 2; return s > 22 ? 0 : Math.min(1500, Math.max(640, Math.ceil((s * 50 * 1.35 + 64) / 64) * 64)); };
+/** With only a part of its room the model can write a sentence twice. */
+export function onceOnly(text) {
+  const same = (t) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(), all = text.split(/(?<=[.!?۔؟।])\s+|\n+/).map((t) => t.trim()).filter(Boolean);
+  for (let n = 1; n <= all.length / 2; n++) if (all.length % n === 0 && same(all.slice(0, n).join(' ')).length > 8 && all.every((t, i) => same(t) === same(all[i % n]))) return all.slice(0, n).join(' ');
+  return all.join(' ');
+}
+/** Ears for a conversation: `write(pcm, language)` in about half a second, `tell(pcm, among)` which language it is in a tenth. */
+export function ears() {
+  let main = null, guess = null, over = false, used = Date.now();
+  const threads = String(Math.max(2, Math.min(4, Math.floor(os.cpus().length / 2))));
+  const open = () => (ready() ? waiting(chosen().file, ['-t', threads]).then((s) => { main = s; if (over) s?.end(); return s; }) : Promise.resolve(null)); let up = open(), began = Date.now();
+  /** It was ended from outside, such as when memory ran short: another one, while the slower way writes this down. */
+  const anew = () => { if (over || Date.now() - began < 20000) return; began = Date.now(); up = open(); };
+  if (ready()) (have(GUESS) ? Promise.resolve() : fetched(GUESS, () => {})).then(() => (over ? null : waiting(GUESS.file, ['-t', '2']))).then((s) => { guess = s; if (over) s?.end(); }).catch(() => {});
+  return {
+    get up() { return up; }, end() { over = true; main?.end(); guess?.end(); },
+    /** While you are silent a computer short of memory puts the model away, and the next sentence waits for it: a breath of silence keeps it there. */
+    async stay() {
+      if (over || Date.now() - used < 9000) return; used = Date.now(); const still = Buffer.alloc(RATE * 2);
+      await Promise.all([main, guess].map((s) => s && !s.dead && heardBy(s, still, { response_format: 'json', language: 'en', audio_ctx: 640, max_tokens: 1, temperature: 0, temperature_inc: 0, no_timestamps: true }).catch(() => {})));
+    },
+    async write(pcm, language) {
+      used = Date.now();
+      const s = await up; if (pcm.length < RATE / 5) return { text: '', language };
+      if (!s || s.dead) { anew(); return write(pcm, 'auto', language); }
+      let d; try { d = await heardBy(s, pcm.length % 2 ? pcm.subarray(0, -1) : pcm, { response_format: 'verbose_json', temperature: 0, language: language || 'auto', audio_ctx: room(pcm), temperature_inc: 0.6, ...(language ? { no_language_probabilities: true } : {}) }); } catch { s.end(); anew(); return write(pcm, 'auto', language); }
+      if (!language) { const p = Object.entries(d.language_probabilities ?? {}).sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'en'; if (p === 'hi') return this.write(pcm, 'ur'); language = p; }
+      const sure = (d.segments ?? []).map((g) => g.avg_logprob).filter(Number.isFinite); // 0 is certain; a noise that was made into words is below -0.3
+      return { text: onceOnly(clean(d.text ?? '', language)), language, sure: sure.length ? Math.min(...sure) : 0 };
+    },
+    /** The most likely of the languages you use; another one only when it is sure. */
+    async tell(pcm, among) {
+      this.p = 0; this.other = ''; if (!guess || guess.dead) return '';
+      const d = await heardBy(guess, pcm.length % 2 ? pcm.subarray(0, -1) : pcm, { response_format: 'verbose_json', language: 'auto', audio_ctx: 512, max_tokens: 1 }), p = { ...(d.language_probabilities ?? {}) };
+      if (among.includes('ur')) { p.ur = (p.ur ?? 0) + (p.hi ?? 0) + (p.pa ?? 0); delete p.hi; }
+      else if (!among.includes('hi')) { const k = (p.ur ?? 0) > (p.hi ?? 0) ? 'ur' : 'hi'; p[k] = (p.ur ?? 0) + (p.hi ?? 0); delete p[k === 'ur' ? 'hi' : 'ur']; } // spoken, they are one: neither may lose for the other's share
+      const all = Object.entries(p).sort((a, b) => b[1] - a[1]), known = all.find(([k]) => among.includes(k));
+      this.other = all[0]?.[1] > 0.6 && !among.includes(all[0][0]) ? all[0][0] : ''; // tried when the known ones make no sense
+      this.p = known?.[1] ?? 0; return all[0]?.[1] > 0.97 && pcm.length > RATE * 2 * 4 ? all[0][0] : known?.[1] > 0.2 ? known[0] : ''; // a language you never spoke is nearly always a word misheard
+    },
+  };
 }
 
 // sounds of thinking, by language: "um" is a word in Portuguese

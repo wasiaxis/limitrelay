@@ -1,5 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 
+import { plan } from './register'
+
 const INFO = JSON.stringify({ warn: 70, crit: 90, targets: [{ id: 'codex', name: 'Codex' }] })
 const DATA = JSON.stringify([{ provider: 'claude', label: '', t: 1, note: '', windows: { five_hour: { pct: 6, resets: 4102444800 }, seven_day: { pct: 91, resets: 4102444800 } } }])
 
@@ -195,5 +197,37 @@ test('in the full screen speak and picture are icons beside the prompt, not butt
   await ui.pointer({ type: 'down', x: 7, y: 0, button: 'left' } as any)
   await new Promise(r => setTimeout(r, 50))
   expect(ran).toContain('picture --toggle --for=chat-one')
+  await ui.unmount()
+})
+
+test('the table fits every width, and gives up the reset times and the bars before the names', async () => {
+  for (let wide = 52; wide <= 200; wide++) {
+    const p = plan(wide, 12, 28)
+    expect(5 + 12 + p.name + 2 * (p.bar + 6) + (p.times ? 30 : 0) + 11 <= wide).toBe(true)
+    expect(p.name >= 8).toBe(true)
+  }
+  expect(plan(168, 12, 28)).toEqual({ bar: 12, times: true, name: 28, worked: true })
+  expect(plan(84, 12, 28).times).toBe(false)
+  expect(plan(52, 12, 28).bar).toBe(0)
+})
+
+test('in a low window the panel is two lines, and all of it comes when asked for', async ($, on) => {
+  on('command.register', () => ({ value: { command: 'limits' } }))
+  on('session.usage', () => ({ value: { startedAt: 0, context: {}, rateLimits: [] } }))
+  on('process.run', (_, e) => ({ value: { exitCode: 0, stdout: e.argv.includes('panel-info') ? INFO : DATA } }))
+  on('session.id', () => ({ value: 'one' }))
+  on('env.get', () => ({ value: '/home/me' }))
+  on('fs.list', () => ({ value: [] }))
+  on('clock.every', () => ({ value: {} }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await new Promise(r => setTimeout(r, 50))
+  const ui = await $.ui.mount({ plugin: 'limitrelay', component: 'AbovePrompt', surface: 'terminal', props: { hasSurvey: false }, viewport: { columns: 98, rows: 22, isFullscreen: true } } as any)
+  expect(await ui.find({ type: 'Text', text: /91%/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /move this work to/ })).toBeUndefined()
+  await ui.press({ key: 'whole' })
+  expect(await ui.find({ type: 'Text', text: /move this work to/ })).toBeDefined()
+  await ui.press({ key: 'fold' })
+  expect(await ui.find({ type: 'Text', text: /move this work to/ })).toBeUndefined()
   await ui.unmount()
 })

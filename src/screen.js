@@ -18,7 +18,7 @@ export class Screen {
   size(cols, rows) {
     this.cols = Math.max(1, Math.min(500, cols)); this.rows = Math.max(1, Math.min(300, rows));
     this.x = 0; this.y = 0; this.top = 0; this.bottom = this.rows - 1; this.style = PLAIN; this.saved = [0, 0]; this.rest = '';
-    this.main = null;
+    this.main = null; this.modes = new Set();
     this.lines = Array.from({ length: this.rows }, () => []);
   }
 
@@ -102,6 +102,7 @@ export class Screen {
     const n = Math.min(p[0] || 1, 1000);
     const line = this.lines[this.y];
     if (priv) {
+      if (given[0] === '?') for (const v of p) { if (end === 'h') this.modes.add(v); if (end === 'l') this.modes.delete(v); }
       if (given[0] === '?' && 'hl'.includes(end) && p.some((v) => [47, 1047, 1049].includes(v))) { // the second screen of full-screen programs
         if (end === 'h' && !this.main) { this.at = [this.x, this.y]; this.main = this.lines; this.lines = Array.from({ length: this.rows }, () => []); }
         if (end === 'l' && this.main) { this.lines = this.main; this.main = null; [this.x, this.y] = this.at; }
@@ -144,7 +145,7 @@ export class Screen {
     else if (end === 'u') [this.x, this.y] = this.saved;
   }
 
-  blank(line, from, to) { for (let k = from; k < Math.min(to, this.cols); k++) line[k] = undefined; }
+  blank(line, from, to) { for (let k = from; k < Math.min(to, this.cols); k++) line[k] = this.style.bg ? { ch: ' ', s: { ...PLAIN, bg: this.style.bg } } : undefined; }
 
   paint(given) {
     const p = given.split(/[;:]/).map((n) => parseInt(n, 10) || 0);
@@ -160,17 +161,22 @@ export class Screen {
       else if (n >= 30 && n <= 37) s.fg = `c${n - 30}`;
       else if (n >= 90 && n <= 97) s.fg = `c${n - 82}`;
       else if (n === 39) s.fg = '';
+      else if (n >= 40 && n <= 47) s.bg = colour(n - 40);
+      else if (n >= 100 && n <= 107) s.bg = colour(n - 92);
+      else if (n === 49) delete s.bg;
       else if (n === 38 || n === 48 || n === 58) {
         const took = p[i + 1] === 5 ? 2 : p[i + 1] === 2 ? 4 : 0;
         if (n === 38 && took === 2) s.fg = colour(p[i + 2]);
         if (n === 38 && took === 4) s.fg = hex(p[i + 2], p[i + 3], p[i + 4]);
+        if (n === 48 && took === 2) s.bg = colour(p[i + 2]);
+        if (n === 48 && took === 4) s.bg = hex(p[i + 2], p[i + 3], p[i + 4]);
         i += took;
       }
     }
     this.style = s;
   }
 
-  /** The lines as [words, colour, marks] pieces, marks being b, d and i for bold, dim and inverse. Empty lines at the end are left out. */
+  /** The lines as [words, colour, marks] pieces, marks being b, d and i for bold, dim and inverse; a fourth is the colour behind them. Empty lines at the end are left out. */
   drawn(above = KEPT) {
     const all = [...(above ? this.above.slice(-above) : []), ...this.lines].map((line) => {
       const out = [];
@@ -178,8 +184,8 @@ export class Screen {
         const { ch, s } = line[x] ?? { ch: ' ', s: PLAIN };
         const marks = `${s.bold ? 'b' : ''}${s.dim ? 'd' : ''}${s.inv ? 'i' : ''}`;
         const last = out.at(-1);
-        if (last && last[1] === s.fg && last[2] === marks) last[0] += ch;
-        else out.push([ch, s.fg, marks]);
+        if (last && last[1] === s.fg && last[2] === marks && last[3] === s.bg) last[0] += ch;
+        else out.push(s.bg ? [ch, s.fg, marks, s.bg] : [ch, s.fg, marks]);
       }
       return out;
     });

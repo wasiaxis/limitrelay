@@ -23,15 +23,17 @@ export function where() {
   return existsSync(path.join(app, 'remote.js')) && minor(readJson(path.join(app, 'plus.json'), {}).version) === minor(VERSION) ? app : null;
 }
 /** The phone app for supporters, or null: then the simple one is used. */
-export async function plus() {
+export const plus = () => part('remote.js');
+/** One of its files, for a supporter; null when it is not here. */
+export async function part(name) {
   const at = supporter() && where();
-  if (!at) return null;
+  if (!at || !existsSync(path.join(at, name))) return null;
   if (at.startsWith(dir())) { // it asks for ../src, which has to be the program that runs now, also after an update
     const link = path.join(dir(), 'src'), to = path.join(base, 'src');
     let is = ''; try { is = path.resolve(dir(), readlinkSync(link)); } catch { /* not there yet */ }
     if (is !== to) { rmSync(link, { force: true, recursive: false }); symlinkSync(to, link, 'junction'); }
   }
-  return import(pathToFileURL(path.join(at, 'remote.js')).href);
+  return import(pathToFileURL(path.join(at, name)).href);
 }
 /** Says what to do about a supporter who has the key but not the file for this version. */
 export const missing = (id) => (!supporter() ? '' : !where() ? `You have a supporter key, but not the phone app for ${minor(VERSION)}. Ask us for the file, then: limitrelay supporter <file>`

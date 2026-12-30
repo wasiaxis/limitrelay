@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
@@ -74,8 +74,19 @@ export function credit() {
   return BRAND.footer.replace(/\{(\w+)\}/g, (all, key) => words[key] ?? all).trim();
 }
 
+/** In the browser this computer uses for links, where its owner is signed in. On Windows without a shell, which would take part of an address for a command. */
+/** On a Mac a browser that runs hidden, for a program, is taken for the browser itself: what is opened then goes to it, and nobody sees anything.
+ * The app that opens addresses, when such a one of it runs now. */
+export function hiddenBrowser() {
+  try {
+    const all = execFileSync('/bin/ps', ['-Axo', 'command'], { encoding: 'utf8', maxBuffer: 2e7, timeout: 3000 }).split('\n').filter((l) => l.includes(' --headless')); if (!all.length) return null;
+    const at = execFileSync('/usr/bin/osascript', ['-l', 'JavaScript', '-e', "ObjC.import('AppKit'); $.NSWorkspace.sharedWorkspace.URLForApplicationToOpenURL($.NSURL.URLWithString('https://example.com')).path.js"], { encoding: 'utf8', timeout: 5000 }).trim();
+    return at.endsWith('.app') && all.some((l) => l.startsWith(`${at}/Contents/MacOS/`)) ? at : null;
+  } catch { return null; }
+}
 export function openUrl(url) {
-  const [cmd, args] = process.platform === 'darwin' ? ['open', [url]] : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url.replace(/&/g, '^&')]] : ['xdg-open', [url]];
+  const hidden = process.platform === 'darwin' && /^https?:/.test(url) && hiddenBrowser(); // a new start of it hands the address to the one with windows
+  const [cmd, args] = hidden ? ['open', ['-n', '-a', hidden, '--args', url]] : process.platform === 'darwin' ? ['open', [url]] : process.platform === 'win32' ? ['rundll32.exe', ['url.dll,FileProtocolHandler', url]] : ['xdg-open', [url]];
   const child = spawn(cmd, args, { stdio: 'ignore', detached: true, windowsHide: true });
   child.on('error', () => {});
   child.unref();
@@ -92,7 +103,7 @@ export function mainDir(tool) {
 }
 
 export const DEFAULTS = {
-  theme: 'default', warn: 70, crit: 90, sound: true, offer: 50, cap5h: 97, capweek: 98, auto: 'off', notify: true, alerts: 'all', bar: true, tips: true, goodbye: true, updates: 'notify', counts: false, phoneApps: false, webhook: '', panel: 'full', clock: '12', hidden: [], custom: {}, status: true, checkpoint: true, teamDir: '', teamName: '',
+  theme: 'default', listen: '', listenVoice: 'woman', listenSpeed: 1, listenHow: 'simple', warn: 70, crit: 90, sound: true, offer: 50, cap5h: 97, capweek: 98, auto: 'off', notify: true, alerts: 'all', bar: true, tips: true, goodbye: true, keep: true, opens: 'app', updates: 'notify', counts: false, phoneApps: false, webhook: '', panel: 'full', clock: '12', hidden: [], custom: {}, starts: {}, picks: {}, stars: [], status: true, checkpoint: true, teamDir: '', teamName: '',
   order: ['claude', 'codex', 'antigravity', 'opencode', 'copilot', 'cursor', 'qwen', 'kimi', 'pi'],
 };
 const configFile = () => path.join(stateDir(), 'config.json');

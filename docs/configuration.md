@@ -1,5 +1,7 @@
 # Configuration
 
+In the chat window, **Settings** (⌘, or Ctrl+,) has all of them in one place: press `/` to search, and change each one where it stands. **Appearance** has the themes and colours, **Shortcuts** lets you choose your own keys, and “Back to how it came” resets only the page you are on.
+
 The easiest way is the menu: run `lmr settings`. Settings can also be changed with [commands](commands.md), and are stored in `~/.limitrelay/config.json`. Your own settings always win over the defaults, including after updates.
 
 | Key | Default | Meaning |
@@ -23,6 +25,8 @@ The easiest way is the menu: run `lmr settings`. Settings can also be changed wi
 | `clock` | `"12"` | The running clock in the panel: `12` or `24` hours, or `off` |
 | `tips` | `true` | Rotating tips on the panel |
 | `goodbye` | `true` | The one-line sign-off after a session |
+| `keep` | `true` | A chat goes on when its terminal is closed or hangs, and is opened again after the computer restarts or something ended it. Only you end it |
+| `opens` | `app` | Where a chat you open from the phone runs on this computer: `app` (the LimitRelay window) or `terminal` |
 | `order` | `["claude","codex","antigravity","opencode","gemini"]` | Relay preference; edit the file to change it |
 
 ## Environment variables

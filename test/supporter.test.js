@@ -65,7 +65,7 @@ test('what is for supporters is shown with a lock, and can be asked for', async 
     assert.ok(new URL(o.ask).searchParams.get('text').includes(o.title), 'the message names what is asked for');
     assert.match(o.mail, /^mailto:[^?]+\?subject=[^&\s]+&body=[^&\s]+$/);
   }
-  assert.deepEqual(features.shop({ ...features.FEATURES, screen: { for: 'everyone' } }, () => null).map((o) => o.id), ['phone', 'computers', 'alerts'], 'what is free is not offered');
+  assert.deepEqual(features.shop({ ...features.FEATURES, screen: { for: 'everyone' } }, () => null).map((o) => o.id), ['assistant', 'phone', 'computers', 'alerts'], 'what is free is not offered');
   const home = path.join(mkdtempSync(path.join(tmpdir(), 'lr-shop-')), 'state'), was = [process.env.LIMITRELAY_HOME, process.env.LIMITRELAY_KEY];
   process.env.LIMITRELAY_HOME = home; delete process.env.LIMITRELAY_KEY;
   try {

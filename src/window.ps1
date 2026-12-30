@@ -51,7 +51,8 @@ function Add-Label($text, $size, $style, $colour, $x, $y, $width, $behind) {
 # everything that can be chosen, in the order the keys walk it. One highlight, moved by mouse or keys.
 $script:targets = New-Object System.Collections.ArrayList
 $script:current = 0
-function Light($at) {
+$script:list = $null # the rows, when there are any; they scroll when the screen is too low for them
+function Light($at, $seen) {
   $n = $script:targets.Count
   if (-not $n) { return }
   $script:current = (($at % $n) + $n) % $n
@@ -60,6 +61,8 @@ function Light($at) {
     $t.panel.BackColor = if ($k -eq $script:current) { $t.hover } else { $t.fill }
     $t.panel.Invalidate()
   }
+  $t = $script:targets[$script:current]
+  if ($seen -and $script:list -and $null -ne $t.index) { $script:list.ScrollControlIntoView($t.panel) }
 }
 function Take($t) {
   $script:answer = if ($null -ne $t.index) { @{ index = $t.index } } else { @{ button = $t.button; text = $(if ($script:box) { $script:box.Text }) } }
@@ -110,6 +113,9 @@ if ($spec.input) {
 }
 
 $i = 0
+$from = $y
+$area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+if (@($spec.items | Where-Object { $_ }).Count) { $script:list = New-Object System.Windows.Forms.Panel; $script:list.BackColor = $back; $form.Controls.Add($script:list); $y = 0 }
 foreach ($item in @($spec.items | Where-Object { $_ })) {
   $first = [string]$item[0]
   $marked = $first -eq [string][char]0x25CF
@@ -142,11 +148,16 @@ foreach ($item in @($spec.items | Where-Object { $_ })) {
   if ($marked) { [void](Add-Label "in use $([char]0x2713)" 8 'Bold' $accent ($row.Width - (S 70)) (S 11) (S 64) $row) }
   Add-Target $row $(if ($marked) { $picked } else { $tile }) $(if ($danger) { $hotRed } else { $hot }) $i $null
   Watch $row
-  $form.Controls.Add($row)
+  $script:list.Controls.Add($row)
   $y += $row.Height + (S 7)
   $i++
 }
-if ($i) { $y += (S 8) }
+if ($i) {
+  $fits = [Math]::Max((S 150), $(if ($spec.tall) { S $spec.tall } else { $area.Height }) - $from - (S 150))
+  $script:list.SetBounds(0, $from, $width, [Math]::Min($y, $fits))
+  if ($y -gt $fits) { $script:list.AutoScroll = $true; $script:list.HorizontalScroll.Visible = $false }
+  $y = $from + $script:list.Height + (S 8)
+}
 
 $buttons = @($spec.buttons)
 $widths = @($buttons | ForEach-Object { [Math]::Max((S 96), [System.Windows.Forms.TextRenderer]::MeasureText($_, (Font-Of 9.75 'Bold')).Width + (S 36)) })
@@ -198,6 +209,7 @@ if (-not $script:box) {
   $sink.Multiline = $true; $sink.ReadOnly = $true; $sink.AcceptsTab = $true; $sink.AcceptsReturn = $true; $sink.TabStop = $false
   $sink.SetBounds(-200, -200, 10, 10)
   $form.Controls.Add($sink)
+  $sink.add_MouseWheel({ param($c, $e) if ($script:list -and $script:list.AutoScroll) { $script:list.AutoScrollPosition = New-Object System.Drawing.Point 0, (-$script:list.AutoScrollPosition.Y - $e.Delta) } })
 }
 $form.add_KeyDown({ param($sender, $key)
   $code = [string]$key.KeyCode
@@ -207,8 +219,8 @@ $form.add_KeyDown({ param($sender, $key)
     return
   }
   $key.SuppressKeyPress = $true
-  if ($code -in 'Down', 'Right' -or ($code -eq 'Tab' -and -not $key.Shift)) { Light ($script:current + 1) }
-  elseif ($code -in 'Up', 'Left' -or $code -eq 'Tab') { Light ($script:current - 1) }
+  if ($code -in 'Down', 'Right' -or ($code -eq 'Tab' -and -not $key.Shift)) { Light ($script:current + 1) $true }
+  elseif ($code -in 'Up', 'Left' -or $code -eq 'Tab') { Light ($script:current - 1) $true }
   elseif ($code -in 'Return', 'Space') { Take $script:targets[$script:current] }
   elseif ($code -eq 'Back') { $form.Close() }
   elseif ($code -match '^(D|NumPad)([1-9])$' -and [int]$Matches[2] -le $i) { Take $script:targets[[int]$Matches[2] - 1] }
@@ -224,11 +236,10 @@ if ($i -and -not $script:box) {
   foreach ($item in @($spec.items)) { if ([string]$item[0] -eq [string][char]0x25CF) { $start = $k; break }; $k++ }
   if ($null -ne $spec.start) { $start = [int]$spec.start }
 }
-Light $start
+Light $start $true
 # the same top edge every time, so that going from one screen to the next does not jump
-$area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
 $form.StartPosition = 'Manual'
-$form.Location = New-Object System.Drawing.Point ($area.X + ($area.Width - $form.Width) / 2), ($area.Y + $area.Height * 0.15)
+$form.Location = New-Object System.Drawing.Point ($area.X + ($area.Width - $form.Width) / 2), ($area.Y + [Math]::Max(8, [Math]::Min($area.Height * 0.15, $area.Height - $form.Height - 8)))
 # beside the browser's sign-in page, never on top of it: the top right corner
 if ($spec.aside) { $form.Location = New-Object System.Drawing.Point ($area.Right - $form.Width - 12), ($area.Y + 12) }
 

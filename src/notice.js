@@ -1,6 +1,7 @@
 // The card in the corner that says an AI needs you (macOS). It does not take the keyboard from what is being typed.
 // argv: the notice as JSON, and optionally a PNG path to draw it into instead. Prints "open" when it was clicked.
 ObjC.import('AppKit');
+const ANY = 4294967295; // every kind of event. $.NSUIntegerMax is undefined here: with it no click ever arrived
 /** A small bar at the top, for as long as a phone uses this computer. Prints "open" when Stop was pressed. */
 function pill(n, app, rgb) {
   const font = $.NSFont.systemFontOfSizeWeight(12, 0.3), text = $.NSTextField.labelWithString($(n.title)), H = 30;
@@ -30,13 +31,13 @@ function pill(n, app, rgb) {
   panel.orderFrontRegardless;
   const end = $.NSDate.dateWithTimeIntervalSinceNow(n.seconds);
   while (!said && end.timeIntervalSinceNow > 0) {
-    const e = app.nextEventMatchingMaskUntilDateInModeDequeue($.NSUIntegerMax, $.NSDate.dateWithTimeIntervalSinceNow(0.5), $.NSDefaultRunLoopMode, true);
+    const e = app.nextEventMatchingMaskUntilDateInModeDequeue(ANY, $.NSDate.dateWithTimeIntervalSinceNow(0.5), $.NSDefaultRunLoopMode, true);
     if (!e.isNil()) app.sendEvent(e);
   }
   return said || 'late';
 }
 function run(argv) {
-  const n = { ...JSON.parse(argv[0]), png: argv[1] }, W = 344, H = 92, app = $.NSApplication.sharedApplication;
+  const n = { ...JSON.parse(argv[0]), png: argv[1] }, asks = n.asks ?? n.seconds > 60, W = 344, H = 104, app = $.NSApplication.sharedApplication;
   app.setActivationPolicy(1);
   const dark = n.theme === 'dark' || (n.theme !== 'light' && /Dark/.test(app.effectiveAppearance.name.js));
   const rgb = (r, g, b, a = 1) => $.NSColor.colorWithSRGBRedGreenBlueAlpha(r / 255, g / 255, b / 255, a);
@@ -54,15 +55,16 @@ function run(argv) {
   const ground = rounded(0.5, 0.5, W - 1, H - 1, 16);
   (dark ? rgb(24, 30, 27) : rgb(255, 255, 255)).setFill; ground.fill;
   (dark ? rgb(255, 255, 255, 0.14) : rgb(0, 0, 0, 0.12)).setStroke; ground.stroke;
-  (n.seconds > 60 ? rgb(245, 166, 35) : rgb(52, 199, 120)).setFill; rounded(14, 16, 4, H - 32, 2).fill;
+  (asks ? rgb(245, 166, 35) : rgb(52, 199, 120)).setFill; rounded(14, 16, 4, H - 32, 2).fill;
+  (dark ? rgb(255, 255, 255, 0.14) : rgb(0, 0, 0, 0.08)).setFill; rounded(W - 36, H - 36, 24, 24, 12).fill; rounded(W - 74, 11, 62, 26, 13).fill;
   back.unlockFocus;
   if (n.pill) return pill(n, app, rgb);
   const box = $.NSImageView.alloc.initWithFrame($.NSMakeRect(0, 0, W, H));
   box.image = back;
   box.addSubview(label(n.title, 30, H - 34, W - 74, 20, 14, 0.4, ink, 1));
   box.addSubview(label(n.folder, 30, H - 51, W - 74, 16, 11.5, 0.3, soft, 1));
-  box.addSubview(label(n.text, 30, 9, W - 46, 31, 11.5, 0, ink, 2));
-  box.addSubview(label('✕', W - 27, H - 29, 16, 16, 12, 0.2, soft, 1));
+  box.addSubview(label(n.text, 30, 14, W - 114, 31, 11.5, 0, ink, 2));
+  box.addSubview(label('✕', W - 31, H - 32, 16, 16, 12, 0.3, ink, 1)); box.addSubview(label('Open', W - 60, 16, 40, 16, 12, 0.3, ink, 1));
   if (argv[1]) {
     const rep = box.bitmapImageRepForCachingDisplayInRect(box.bounds);
     box.cacheDisplayInRectToBitmapImageRep(box.bounds, rep);
@@ -71,7 +73,7 @@ function run(argv) {
   }
   const area = $.NSScreen.screens.objectAtIndex(0).visibleFrame;
   // 128: does not make this program the active one
-  const panel = $.NSPanel.alloc.initWithContentRectStyleMaskBackingDefer($.NSMakeRect(area.origin.x + area.size.width - W - 14, area.origin.y + area.size.height - (H + 10) * (n.slot + 1), W, H), 128, 2, false);
+  const panel = $.NSPanel.alloc.initWithContentRectStyleMaskBackingDefer($.NSMakeRect(n.tap ? -5000 : area.origin.x + area.size.width - W - 14, area.origin.y + area.size.height - (H + 10) * (n.slot + 1), W, H), 128, 2, false);
   panel.opaque = false; panel.backgroundColor = $.NSColor.clearColor; panel.hasShadow = true;
   panel.level = 101; panel.collectionBehavior = 1 | 256; panel.hidesOnDeactivate = false;
   panel.contentView = box;
@@ -89,10 +91,11 @@ function run(argv) {
   button(0, 0, W, H, 'open:', `Open: ${n.title}, ${n.folder}`);
   button(W - 38, H - 38, 38, 38, 'close:', 'Close');
   panel.orderFrontRegardless;
-  if (n.sound) { const s = $.NSSound.soundNamed(n.seconds > 60 ? 'Glass' : 'Pop'); if (!s.isNil()) s.play; }
-  const end = $.NSDate.dateWithTimeIntervalSinceNow(n.seconds);
+  if (n.tap) for (const t of [2, 1]) app.postEventAtStart($.NSEvent.mouseEventWithTypeLocationModifierFlagsTimestampWindowNumberContextEventNumberClickCountPressure(t, $.NSMakePoint(...n.tap), 0, $.NSProcessInfo.processInfo.systemUptime, panel.windowNumber, null, 1, 1, 1), true); // for the tests
+  if (n.sound) { const s = $.NSSound.soundNamed(asks ? 'Glass' : 'Pop'); if (!s.isNil()) s.play; }
+  const end = $.NSDate.dateWithTimeIntervalSinceNow(Math.min(n.seconds, 30));
   while (!said && end.timeIntervalSinceNow > 0) {
-    const e = app.nextEventMatchingMaskUntilDateInModeDequeue($.NSUIntegerMax, $.NSDate.dateWithTimeIntervalSinceNow(0.5), $.NSDefaultRunLoopMode, true);
+    const e = app.nextEventMatchingMaskUntilDateInModeDequeue(ANY, $.NSDate.dateWithTimeIntervalSinceNow(0.5), $.NSDefaultRunLoopMode, true);
     if (!e.isNil()) app.sendEvent(e);
   }
   panel.orderOut(null);

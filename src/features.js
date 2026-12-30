@@ -8,6 +8,7 @@ export const FEATURES = {
   phone: { for: 'supporters', name: 'The full phone app' },
   screen: { for: 'supporters', name: 'The whole computer from your phone or another PC: screen, mouse and keyboard' },
   computers: { for: 'supporters', name: 'Several computers in one app' },
+  assistant: { for: 'supporters', name: 'The assistant you talk with' },
   phoneAlerts: { for: 'supporters', name: 'Notifications on your phone when an AI needs you' },
 };
 /** What support costs; every card says it in these words. */
@@ -22,6 +23,7 @@ export function receipt(title = '') {
 }
 /** What supporters get, in the words people see: in the widget, on the simple phone page and in `limitrelay supporter`. */
 export const OFFER = [
+  { id: 'assistant', brief: 'Talk, and it does it on your computer', needs: 'assistant', title: 'An assistant you talk with', does: 'It looks after your AI chats, researches, makes things and uses your computer, and asks before anything that matters.' },
   { id: 'phone', brief: 'Whole chats, pictures, speech, web link', needs: 'phone', title: 'The full phone app', does: 'Whole conversations, pictures, speech, new chats in any folder, and a web link without Tailscale.' },
   { id: 'pc', brief: 'Their screen, your mouse and keyboard', needs: 'screen', title: 'Your other PCs from this one', does: 'Their screen in a window, with your mouse and keyboard. Mac, Windows and Linux.' },
   { id: 'screen', brief: 'See it, click and type from anywhere', needs: 'screen', title: 'Your whole PC on your phone', does: 'See the screen, click and type, from anywhere.' },

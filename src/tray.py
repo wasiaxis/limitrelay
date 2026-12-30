@@ -101,6 +101,7 @@ def show(data):
     opener = Gtk.MenuItem(label='Open panel')
     opener.connect('activate', lambda *_: panel.open(data))
     menu.append(opener)
+    add(menu, 'Open your chats', lambda *_: subprocess.Popen([NODE, CLI, 'widget', 'chats']))
     add(menu, f"LimitRelay · {'used' if data.get('look', {}).get('figures') == 'used' else 'room left'}")
     for p in data.get('problems', []):
         add(menu, f"⚠  {p['name']}: {p['text']}", lambda _, u=p['url']: webbrowser.open(u))

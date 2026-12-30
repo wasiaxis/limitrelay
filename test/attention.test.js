@@ -53,6 +53,11 @@ test('a chat window shows a card for a question, with remote control off', { ski
   assert.deepEqual([card.title, card.folder, card.text], ['Codex asks you', 'my-shop', 'Allow this command to run?']);
 });
 
+test('on a Mac a click on the card is heard: to open the chat, and to close it', { skip: process.platform !== 'darwin', timeout: 30000 }, () => {
+  // off the screen, so that nobody sees it
+  for (const [tap, said] of [[[60, 50], 'open'], [[320, 80], 'close']]) assert.equal(spawnSync('/usr/bin/osascript', ['-l', 'JavaScript', fileURLToPath(new URL('../src/notice.js', import.meta.url)), JSON.stringify({ title: 'Claude asks you', folder: 'my-shop', text: 'Go on?', slot: 0, seconds: 5, asks: true, tap })], { encoding: 'utf8' }).stdout.trim(), said);
+});
+
 test('the card is drawn, and a window that cannot be found is no harm', { skip: process.platform === 'linux', timeout: 60000 }, async () => {
   const at = path.join(process.env.LIMITRELAY_DRAWINGS ?? mkdtempSync(path.join(tmpdir(), 'lr-card-')), 'notice.png');
   mkdirSync(path.dirname(at), { recursive: true });

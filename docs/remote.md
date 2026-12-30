@@ -30,6 +30,7 @@ People who [support LimitRelay](../SPONSORS.md#for-supporters) get the full phon
 - **Several computers** in one app
 - **Notifications** when an AI needs you, also with the app closed
 - **Phones with access:** rename, pause or limit each one
+- **Settings** behind the gear at the top: the assistant, your phones and computers, and the app
 
 We send you a key and a file. Put both in once:
 

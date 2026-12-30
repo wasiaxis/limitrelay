@@ -4,3 +4,10 @@ https://github.com/wasiaxis/limitrelay
 
 Licensed under the Apache License, Version 2.0 (see LICENSE). The names and branding
 are not licensed with it (see TRADEMARKS.md).
+
+The signs of the AI providers in src/logos.js belong to their owners and only show which
+provider is meant; LimitRelay is not made or endorsed by them. The drawings are from
+Lobe Icons (https://github.com/lobehub/lobe-icons), Copyright (c) 2023 LobeHub, MIT License.
+
+src/win contains the Microsoft Edge WebView2 SDK libraries, Copyright (C) Microsoft
+Corporation, under their own license (see src/win/LICENSE.txt).

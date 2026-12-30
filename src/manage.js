@@ -11,7 +11,7 @@ import { profileBlocked, profiles } from './setup.js';
 import { TOOLS } from './run.js';
 import { VERSION, header } from './ui.js';
 import { powershellExe } from './winbridge.js';
-import { askNow, latest } from './updates.js';
+import { askNow, latest, after } from './updates.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url)).replace(/[\\/]$/, '');
 
@@ -34,9 +34,13 @@ const CHECKS = {
   status: bool,
   counts: bool,
   phoneApps: bool,
-  notify: bool, bar: bool, tips: bool, goodbye: bool,
+  notify: bool, bar: bool, tips: bool, goodbye: bool, keep: bool, opens: (v) => { if (!['app', 'terminal'].includes(v)) throw new Error('app or terminal'); return v; },
   alerts: (v) => { if (v === 'on') return 'all'; if (!['all', 'asks', 'off'].includes(v)) throw new Error('say all, asks or off'); return v; },
   updates: (v) => { if (!['notify', 'auto', 'off'].includes(v)) throw new Error('say notify, auto or off'); return v; },
+  listen: (v) => { if (!/^[a-z]{2}$/.test(v)) throw new Error('see: limitrelay listen languages'); return v; },
+  listenVoice: (v) => { if (!/^(woman|man|[a-z][fm]_[a-z]+)$/.test(v)) throw new Error('see: limitrelay listen voice'); return v; },
+  listenHow: (v) => { if (!['short', 'simple', 'full'].includes(v)) throw new Error('say short, simple or full'); return v; },
+  listenSpeed: (v) => { const n = Number(v); if (!(n >= 0.5 && n <= 4)) throw new Error('give a number from 0.5 to 4'); return n; },
   webhook: (v) => {
     if (!v || v === 'off') return '';
     if (!/^https:\/\/\S+$/.test(v)) throw new Error('give an https:// address, or off');
@@ -83,6 +87,8 @@ const MENU = [
   ['panel', 'Panel size (full/compact)'],
   ['tips', 'Tips on the panel (on/off)'],
   ['goodbye', 'Goodbye line after a session (on/off)'],
+  ['keep', 'Chats go on when their terminal closes, and open again after a restart (on/off)'],
+  ['opens', 'Where a chat you open from the phone runs: app (the LimitRelay window) or terminal'],
   ['updates', 'New versions (notify/auto/off)'],
   ['status', 'Provider outage warnings'],
   ['counts', 'Share anonymous feature counts (on/off)'],
@@ -307,7 +313,7 @@ export function installTool(name) {
 }
 
 // these CLIs update themselves, however they were installed
-const SELF = { claude: ['update'], codex: ['update'], antigravity: ['update'], opencode: ['upgrade'], copilot: ['update'], cursor: ['update'] };
+const SELF = { claude: ['update'], codex: ['update'], antigravity: ['update'], opencode: ['upgrade'], copilot: ['update'], cursor: ['update'], grok: ['update'] };
 
 /** How to update an installed CLI: its own updater, or npm only if npm is what installed it. */
 export function updateCommand(t) {
@@ -397,8 +403,8 @@ export function tools([action, id, flag] = []) {
     const command = found?.command ?? id;
     if (!/^[\w.-]+$/.test(command ?? '')) throw new Error('use: limitrelay tools add <command> [prompt flag, e.g. -i, or positional]');
     if (TOOLS[key] && !custom[key]) throw new Error(`${TOOLS[key].name} is already supported`);
-    setConfig({ custom: { ...custom, [key]: { command, name: found?.name ?? command, flag: flag ?? '' } } });
-    return `Added ${command}. Run \`limitrelay setup shell\` and open a new tab.${flag ? '' : ' Moving work to it opens it and prints the handoff file for you to point it at.'}`;
+    setConfig({ custom: { ...custom, [key]: { command, name: found?.name ?? command, flag: flag ?? found?.flag ?? '' } } });
+    return `Added ${command}. Run \`limitrelay setup shell\` and open a new tab.${flag ?? found?.flag ? '' : ' Moving work to it opens it and prints the handoff file for you to point it at.'}`;
   }
   if (action === 'remove') {
     if (!custom[key]) throw new Error('only tools you added can be removed; hide the others');
@@ -476,7 +482,7 @@ export async function update(run = true) {
   // only looking also tells the widget, so that its card shows
   const found = await (run ? latest() : askNow());
   if (!found) return `You have ${VERSION}. Could not ask GitHub for the newest version.`;
-  const newer = found.localeCompare(VERSION, undefined, { numeric: true }) > 0;
+  const newer = after(found);
   if (!newer) return `Version: LimitRelay ${VERSION} is up to date.`;
   const how = updater();
   if (!how || !run) return `LimitRelay ${found} is out (you have ${VERSION}). Update it with the package manager you installed it with.`;

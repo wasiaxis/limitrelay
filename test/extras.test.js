@@ -134,6 +134,23 @@ test('on Windows the widget really starts, stays up and closes', { skip: process
   }
 });
 
+test('on Windows the update window closes by itself, and stays when something went wrong', { skip: process.platform !== 'win32' }, () => {
+  // the widget's own line, with a stand-in for the update
+  const widget = readFileSync(new URL('../src/taskbar.ps1', import.meta.url), 'utf8');
+  const quote = /^function Quote.*$/m.exec(widget)[0];
+  const line = /'terminal' \{ Hide-Panel; (Start-Process powershell .*) \}\s*$/m.exec(widget)[1];
+  const dir = temp();
+  const script = path.join(dir, 'open.ps1');
+  const window = (code) => {
+    const stand = path.join(dir, `update ${code}.js`);
+    writeFileSync(stand, `process.exitCode = ${code};`);
+    writeFileSync(script, `${quote}\n$Node = ${JSON.stringify(process.execPath)}; $Cli = '${stand}'; $value = 'update --close'\n$p = ${line} -PassThru\nif ($p.WaitForExit(25000)) { 'closed' } else { 'open'; $p.Kill() }\n`);
+    return execFileSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script], { encoding: 'utf8', timeout: 90000 }).trim();
+  };
+  assert.equal(window(0), 'closed');
+  assert.equal(window(1), 'open');
+});
+
 test('the widget says whose limits Codex shows', async () => {
   const { title } = await import('../src/widget.js');
   assert.equal(title({ provider: 'codex', plan: 'plus', label: '' }), 'ChatGPT Plus · Codex');

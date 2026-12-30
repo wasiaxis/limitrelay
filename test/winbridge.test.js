@@ -87,8 +87,14 @@ test('paste asks for the copied pictures and puts them in', { skip: !powershellE
     await seen('PUT-picture+--paste=16');
     child.stdin.write('\x1bOQ');
     await seen('PUT-speak+--toggle');
+    child.stdin.write('\x1bOR');
+    await seen('PUT-listen+--toggle');
     child.stdin.write('\x1bOS');
     await seen('PUT-picture+--toggle');
+    child.stdin.write('\x1b[17~');
+    await seen('PUT-chat');
+    child.stdin.write('\x1b[200~کام\t5\x1b[201~');
+    await seen(`PUT-picture+--paste=${Buffer.from('\x1b[200~کام\t5\x1b[201~').toString('hex')}`);
     child.stdin.write('q');
     await closed;
   } finally { child.kill(); }
