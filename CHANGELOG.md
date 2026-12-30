@@ -8,7 +8,9 @@
 - **The real signs of the AIs** beside every chat, account and model, so that you see at a glance which one you are using
 - Fixed: on a busy computer a chat could end when its terminal was closed at an unlucky moment
 - Fixed: on a new Windows computer the icon did not come the first time
+- Fixed: on Linux the Terminal tab could keep an old width
 - Fixed: “a new version is ready” came again for the version you already have
+- For supporters: every device that is in can add another one. It shows a code, the new one scans it, and your main device says yes. On the computer: Settings, Devices
 <!-- beta 7 -->
 - **Choose the model right beside the message box:** every model of every AI here, how long it thinks, its fast mode where it has one, and what it may do without asking. Search them, and mark your favourites with a star. On the phone too
 - In the terminal: Ctrl+] then `o`, or `/lmr model opus high edits`

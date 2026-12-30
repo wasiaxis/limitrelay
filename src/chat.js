@@ -490,6 +490,7 @@ export async function serve() {
       if (url.pathname === '/api/apps') return answer(200, !post ? connect.shown() : await connect.asked(body, (o) => helm().start({ tool: o.tool, at: o.at, text: o.say })));
       if (url.pathname === '/api/skills') return answer(200, !post ? skills.shown() : await skills.asked(body));
       if (url.pathname === '/api/settings') return answer(200, !post ? settings.shown() : body.fresh ? settings.fresh(body.fresh === true ? undefined : String(body.fresh)) : settings.change(String(body.key), body.value));
+      if (url.pathname === '/api/devices') { const r = await import('./plus.js').then((p) => p.part('remote.js')).catch(() => null); if (!r?.kin) return answer(404, { error: 'not found' }); return answer(200, await r.kin(post ? body : null)); }
       if (!post && url.pathname === '/api/used') return answer(200, settings.used());
       if (url.pathname.startsWith('/api/assistant')) {
         if (!helper || !has('assistant')) return answer(402, { error: why('assistant') });

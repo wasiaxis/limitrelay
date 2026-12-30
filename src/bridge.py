@@ -415,7 +415,7 @@ def main():
         height, cols = inner()
         try:
             far["file"] = os.fdopen(os.open(said, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb", 0)
-            far["file"].write(b"%d %d say fit\n" % (cols, height))  # "say": whole messages are understood here
+            far["file"].write(b"%d %d say fit %d\n" % (cols, height, time.time_ns()))  # "say": whole messages are understood here; the time tells one file from the next
             far["size"] = 0
             repaint()
         except OSError:

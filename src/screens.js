@@ -12,12 +12,13 @@ export function look(request) {
   try { fd = openSync(file, 'r'); } catch { screens.delete(request); return null; }
   try {
     const { size, ino, mtimeMs } = fstatSync(fd);
-    let s = screens.get(request);
+    let s = screens.get(request); const top = Buffer.alloc(48); readSync(fd, top, 0, 48, 0); const mark = top.toString('latin1').split('\n')[0]; // Linux gives a new file the number of the one that was just taken away
     // a new file: started again after a change of size, or because the old one had grown long
-    if (!s || s.ino !== ino || size < s.at) { s = { ino, at: 0, screen: null, head: '', words: new StringDecoder('utf8'), version: (s?.version ?? 0) + 1 }; screens.set(request, s); }
+    if (!s || s.ino !== ino || size < s.at || (s.at > 48 && s.mark !== mark)) s = null;
+    if (!s) { const old = screens.get(request); s = { ino, mark, at: 0, screen: null, head: '', words: new StringDecoder('utf8'), version: (old?.version ?? 0) + 1 }; screens.set(request, s); }
     const buf = Buffer.alloc(65536);
     for (let n; (n = readSync(fd, buf, 0, buf.length, s.at)) > 0;) {
-      s.at += n;
+      s.at += n; s.mark = mark;
       let text = s.words.write(buf.subarray(0, n));
       if (!s.screen) {
         s.head += text;
