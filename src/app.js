@@ -60,7 +60,7 @@ function mac(at) {
   } finally { rmSync(tmp, { recursive: true, force: true }); }
 }
 function windows(at) {
-  const icon = path.join(stateDir(), 'limitrelay.ico'), q = (t) => `'${String(t).replace(/'/g, "''")}'`; mkdirSync(path.dirname(at), { recursive: true }); writeFileSync(icon, ico(readFileSync(beside('./icon.png'))));
+  const icon = path.join(stateDir(), 'limitrelay.ico'), q = (t) => `'${String(t).replace(/'/g, "''")}'`; mkdirSync(path.dirname(at), { recursive: true }); mkdirSync(stateDir(), { recursive: true }); writeFileSync(icon, ico(readFileSync(beside('./icon.png'))));
   // conhost --headless: Node runs without a black window
   const s = `$s = (New-Object -ComObject WScript.Shell).CreateShortcut(${q(at)}); $s.TargetPath = "$env:WINDIR\\System32\\conhost.exe"; $s.Arguments = ${q(`--headless "${lasting(process.execPath)}" "${lasting(cli)}" chat`)}; $s.IconLocation = ${q(`${icon},0`)}; $s.WorkingDirectory = $env:USERPROFILE; $s.WindowStyle = 7; $s.Description = 'Your AI chats and limits'; $s.Save()`;
   execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(s, 'utf16le').toString('base64')], { windowsHide: true, stdio: 'ignore', timeout: 30000 });

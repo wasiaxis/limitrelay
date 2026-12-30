@@ -241,7 +241,7 @@ export function sharing(on) {
 }
 
 // ---- keeping a file on this phone or computer ----
-const APPLE_ = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const APPLE_ = typeof navigator !== 'undefined' && /iPhone|iPad|iPod/.test(navigator.userAgent ?? '') || typeof navigator !== 'undefined' && (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const KEEPS_ = () => (APPLE_ ? 'Choose “Save to Files” or “Save Image”' : matchMedia('(pointer: coarse)').matches ? 'Straight into Downloads' : 'Goes to your Downloads');
 /** Keeps files without leaving the app. An iPhone lets a page do that only through its own sheet. True when they are kept. */
 export async function keepFiles(all) {

@@ -61,7 +61,7 @@ const lineOf = (e) => words(e).replace(/ *\n */g, '\n').replace(/\n{2,}/g, '\n')
 const inOne = (e) => lineOf(e).replace(/\*\*/g, '').replace(/\n/g, ' ');
 
 function grid(e) {
-  const rows = all(e, /^tr$/).map((r) => ({ head: r.kids.some((k) => k.tag === 'th'), cells: r.kids.filter((k) => /^t[dh]$/.test(k.tag ?? '')).flatMap((c) => [lineOf(c).replace(/\n/g, ' ').replace(/\|/g, '\\|'), ...Array(Math.min(30, Math.max(1, Number(about(c, 'colspan')) || 1) - 1)).fill('')]) })).filter((r) => r.cells.some(Boolean));
+  const rows = all(e, /^tr$/).map((r) => ({ head: r.kids.some((k) => k.tag === 'th'), cells: r.kids.filter((k) => /^t[dh]$/.test(k.tag ?? '')).flatMap((c) => [lineOf(c).replace(/\n/g, ' ').replace(/[\\|]/g, (c, i, all) => (c === '|' || /^\\*\|/.test(all.slice(i, i + 40)) ? '\\' + c : c)), ...Array(Math.min(30, Math.max(1, Number(about(c, 'colspan')) || 1) - 1)).fill('')]) })).filter((r) => r.cells.some(Boolean));
   let wide = Math.max(0, ...rows.map((r) => r.cells.length));
   while (wide && rows.every((r) => !r.cells[wide - 1])) wide--; // empty columns at the end of a sheet
   if (wide < 2 || rows.length < 2) return null;

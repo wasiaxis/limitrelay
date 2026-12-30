@@ -28,7 +28,7 @@ export function look(fresh = false, ask = fetch) {
     await Promise.all(here.map(async (t) => {
       const exe = which(t.command), mark = markOf(exe), old = had.seen?.[t.id];
       if (old?.mark === mark && old.v && !fresh) seen[t.id] = old; else { const r = await run(exe, ['--version'], 10000); seen[t.id] = { mark, v: versionIn(r.out || r.err) }; }
-      if (due && t.npm) try { const r = await ask(`https://registry.npmjs.org/${t.npm.replace('/', '%2F')}/latest`, { signal: AbortSignal.timeout(8000) }); if (r.ok) newest[t.id] = versionIn(String((await r.json()).version)); } catch { /* not reachable: what was known stays */ }
+      if (due && t.npm) try { const r = await ask(`https://registry.npmjs.org/${t.npm.replaceAll('/', '%2F')}/latest`, { signal: AbortSignal.timeout(8000) }); if (r.ok) newest[t.id] = versionIn(String((await r.json()).version)); } catch { /* not reachable: what was known stays */ }
     }));
     writeJson(file(), { seen, newest, at: due ? now() : had.at ?? 0 });
   })().finally(() => { looking = null; });

@@ -202,7 +202,7 @@ test('what the terminal shows already is not put above it a second time', () => 
 });
 test('the code of the page can be read by a browser', () => {
   const page = readFileSync(new URL('../src/chat.html', import.meta.url), 'utf8').replace('/*PASTE*/', () => readFileSync(new URL('../src/paste.js', import.meta.url), 'utf8').replace(/^export /gm, '')).replace('/*SHARE*/', () => readFileSync(new URL('../src/share.js', import.meta.url), 'utf8').replace(/^export /gm, ''));
-  for (const m of page.matchAll(/<script>([\s\S]*?)<\/script>/g)) new Script(m[1]); // a name given twice stops the whole page
+  for (const m of page.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script[^>]*>/gi)) new Script(m[1]); // a name given twice stops the whole page
 });
 test('the page draws tables, and Urdu from right to left', () => {
   const page = readFileSync(new URL('../src/chat.html', import.meta.url), 'utf8'), names = [...page.matchAll(/^(?:async )?function (\w+)\(/gm)].map((m) => m[1]);

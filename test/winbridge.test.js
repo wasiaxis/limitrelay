@@ -62,8 +62,9 @@ process.stdin.on('data', (d) => { process.stdout.write('SAW' + JSON.stringify(St
     renameSync(`${request}.new`, `${request}.keys`);
     for (let i = 0; i < 200 && !existsSync(`${request}.said`); i++) await new Promise((r) => setTimeout(r, 50));
     assert.equal(readFileSync(`${request}.said`, 'utf8'), 'ok');
-    await seen('SAW"half"');
-    const got = [...out.matchAll(/SAW("(?:[^"\\]|\\.)*")/g)].map((m) => JSON.parse(m[1])).join('');
+    const read = () => [...out.matchAll(/SAW("(?:[^"\\]|\\.)*")/g)].map((m) => JSON.parse(m[1])).join('');
+    for (let i = 0; i < 200 && !read().endsWith('phone\rhalf'); i++) await new Promise((r) => setTimeout(r, 50)); // “half” is there twice: wait for the second
+    const got = read();
     assert.match(got, /half[\x7f\b]{4}phone\rhalf$/);
     child.stdin.write('q');
     assert.equal(await closed, 3, err);

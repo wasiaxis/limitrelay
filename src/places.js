@@ -189,7 +189,13 @@ for (const [at, bits] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], [
 for (const [at, bits] of [['::', 96], ['64:ff9b::', 96], ['64:ff9b:1::', 48], ['2002::', 16], ['fc00::', 7], ['fe80::', 10], ['fec0::', 10], ['ff00::', 8]]) nearby.addSubnet(at, bits, 'ipv6');
 /** An address of this computer or of your own network: a page may not send us there. */
 export const homely = (ip) => { const v4 = /^::ffff:([\d.]+)$/i.exec(ip)?.[1]; return v4 ? nearby.check(v4, 'ipv4') : /^::ffff:/i.test(ip) || !isIP(ip) || nearby.check(ip, isIP(ip) === 6 ? 'ipv6' : 'ipv4'); };
-const SHOWN = [...KINDS.map(([k, is]) => [k === 'jpg' ? 'image/jpeg' : `image/${k}`, is]), ['image/avif', (b) => /^ftypavi[fs]/.test(b.toString('latin1', 4, 12))], ['image/bmp', (b) => b.toString('latin1', 0, 2) === 'BM'], ['image/svg+xml', (b) => /^\uFEFF?\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*(<!DOCTYPE svg[^>]*>\s*)?<svg[\s>]/i.test(b.toString('utf8', 0, 3000))]];
+/** A drawing: <svg after the usual words before it, which are skipped one by one. */
+function drawn(b) {
+  let t = b.toString('utf8', 0, 3000).replace(/^\uFEFF/, '').trimStart();
+  for (const [from, to] of [['<?xml', '>'], ['<!--', '-->'], ['<!DOCTYPE svg', '>'], ['<!--', '-->']]) while (t.toLowerCase().startsWith(from.toLowerCase())) { const end = t.indexOf(to, from.length); if (end < 0) return false; t = t.slice(end + to.length).trimStart(); }
+  return /^<svg[\s>]/i.test(t);
+}
+const SHOWN = [...KINDS.map(([k, is]) => [k === 'jpg' ? 'image/jpeg' : `image/${k}`, is]), ['image/avif', (b) => /^ftypavi[fs]/.test(b.toString('latin1', 4, 12))], ['image/bmp', (b) => b.toString('latin1', 0, 2) === 'BM'], ['image/svg+xml', drawn]];
 /** Fetches one picture from the open internet: without cookies, never from your own network, and only when it is a picture. `may` is for the tests. */
 export async function fetched(address, { may = (ip) => !homely(ip), most = 10000000, wait = 12000 } = {}) {
   const none = () => wrong('This picture could not be copied.'), until = Date.now() + wait;
@@ -228,7 +234,7 @@ export function take({ id, name, at, data }) {
   const from = Number(at) || 0;
   if (id ? !/^[0-9a-f]{18}$/.test(id) : from !== 0) throw wrong('The file did not arrive. Attach it again.');
   if (from + data.length > 100e6) throw wrong('This file is over 100 MB.');
-  const key = id || randomBytes(9).toString('hex'), dir = path.join(given(), key), clean = (String(name ?? '').split(/[\\/]/).pop().normalize('NFC').replace(/[^\p{L}\p{M}\p{N}._-]+/gu, '-').replace(/^[-.]+|-+(?=\.)/g, '').slice(-90) || 'file');
+  const key = id || randomBytes(9).toString('hex'), dir = path.join(given(), key), clean = (String(name ?? '').split(/[\\/]/).pop().normalize('NFC').slice(-300).replace(/[^\p{L}\p{M}\p{N}._]+/gu, '-').replace(/-\./g, '.').replace(/^[-.]+/, '').slice(-90) || 'file');
   if (!id) mkdirSync(dir, { recursive: true, mode: 0o700 });
   const f = path.join(dir, id ? readdirSync(dir)[0] ?? clean : clean);
   if ((existsSync(f) ? statSync(f).size : 0) !== from) throw wrong('The file did not arrive. Attach it again.');

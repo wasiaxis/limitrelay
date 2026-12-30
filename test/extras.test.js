@@ -617,7 +617,7 @@ test('the Windows taskbar widget draws its panel and its strip', { skip: process
   assert.match(said, /choices=5/); // Back, two accounts, a way to add one, and Antigravity signing in again
   const settings = png.replace(/\.png$/, '-settings.png');
   const set = execFileSync('powershell', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', script, '-Node', process.execPath, '-Cli', bin, '-Once', '-View', view, '-Show', 'settings', '-Png', settings], { encoding: 'utf8', timeout: 90000 });
-  assert.match(set, /choices=9/); // Back, and eight settings with "Check for updates", the phone, other PCs and "Restart" among them
+  assert.match(set, /choices=10/); // Back, and nine settings with "Check for updates", the phone, other PCs and "Restart" among them
   // other computers, for supporters: Back, each of them, a way to add one, and a way to share this one
   for (const [pcs, choices] of [[[{ id: 'a1', name: 'Office PC' }, { id: 'b2', name: 'Studio Mac' }], 5], [[], 3]]) {
     const file = path.join(temp(), 'pcs.json');
