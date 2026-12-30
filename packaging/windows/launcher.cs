@@ -11,7 +11,7 @@ using System.Reflection;
 
 static class Launcher
 {
-    // no argument: the widget with its panel open; --quiet: the widget only, as at sign-in
+    // no argument: your chats, and the widget; --quiet: the widget only, as at sign-in
     static void Main(string[] args)
     {
         string at = AppDomain.CurrentDomain.BaseDirectory;

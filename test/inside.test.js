@@ -89,7 +89,7 @@ writeFileSync(${JSON.stringify(path.join(at.dir, 'answers'))}, readFileSync(base
   at.run([['READY', 'half a '], ['GOT-from', ''], ['GOT-from', 'sentence\r'], ['GOT-half', 'quit\r']], [bin, 'opencode']);
   if (phone.exitCode === null) await new Promise((r) => phone.on('close', r));
   assert.deepEqual(readFileSync(path.join(at.dir, 'sent'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)[0]), ['from the phone', 'half a sentence', 'quit']);
-  assert.match(readFileSync(path.join(at.dir, 'answers'), 'utf8'), /^\d+ \d+ say\|ok\|/);
+  assert.match(readFileSync(path.join(at.dir, 'answers'), 'utf8'), /^\d+ \d+ say fit \d+\|ok\|/);
 });
 
 test('Ctrl+V puts every copied picture into the chat, and is left alone when none was copied', { skip: process.platform === 'win32', timeout: 90000 }, (t) => {
@@ -113,13 +113,26 @@ test('Ctrl+V puts every copied picture into the chat, and is left alone when non
   at.run([['READY', '\x16'], ['PLAIN-KEY', 'q']], [bin, 'opencode']);
 });
 
+test('a table copied from a page is pasted as one, and other words as they were', { skip: process.platform === 'win32', timeout: 90000 }, (t) => {
+  const mac = process.platform === 'darwin', html = '<table><tr><th>کام</th><th>Size</th></tr><tr><td>one</td><td>5</td></tr></table>';
+  const at = place({ opencode: `#!${process.execPath}\nprocess.stdin.setRawMode(true); process.stdout.write('\\x1b[?2004hREADY'); let all = '', n = 0; process.stdin.on('data', (d) => { all += d; if (String(d) === 'q') process.exit(0); if (all.endsWith('\\x1b[201~')) { process.stdout.write('GOT' + ++n + JSON.stringify(all) + 'END'); all = ''; } });`,
+    ...(mac ? {} : { xclip: `#!/bin/sh\n[ "$4" = text/html ] && printf '%s' '${html}'\nexit 0\n` }) });
+  const board = `limitrelay-page-${process.pid}`, put = (text) => { const r = spawnSync('/usr/bin/osascript', ['-l', 'JavaScript', '-e', `ObjC.import('AppKit'); function run([name, text]) { const b = $.NSPasteboard.pasteboardWithName($(name)); b.clearContents; if (text) b.setStringForType($(text), $('public.html')); }`, board, text], { encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); };
+  if (mac) { put(html); t.after(() => put('')); }
+  at.env.LIMITRELAY_CLIPBOARD = board;
+  const out = at.run([['READY', '\x16'], ['GOT1', '\x1b[200~کام\tSize\none\t5\x1b[201~'], ['GOT2', '\x1b[200~else\twhere\x1b[201~'], ['GOT3', 'q']], [bin, 'opencode']);
+  const got = [...out.replace(/[\r\n]/g, '').matchAll(/GOT(\d)("(?:[^"\\]|\\.)*")END/g)].map((m) => JSON.parse(m[2]).replace(/\x1b\[20[01]~/g, ''));
+  const table = '| کام | Size |\n| --- | --- |\n| one | 5 |';
+  assert.deepEqual(got, [table, table, 'else\twhere']);
+});
+
 test('F2 speaks, F4 adds pictures and Ctrl+] h lists the keys; the AI gets none of them', { skip: process.platform === 'win32', timeout: 60000 }, () => {
   const at = place({ opencode: ai('READY', 'sent') });
   const r = spawnSync('python3', ['-B', '-c', `import sys
 sys.path.insert(0, sys.argv[1])
 import bridge
 print(sorted({v[0] for v in bridge.DIRECT.values()}), bridge.DIRECT[b"\\x1bOQ"][0], bridge.DIRECT[b"\\x1bOS"][0])`, src], { encoding: 'utf8' });
-  assert.equal(r.stdout.trim(), "['picture', 'speak'] speak picture", r.stderr);
+  assert.equal(r.stdout.trim(), "['chat', 'listen', 'picture', 'speak'] speak picture", r.stderr);
   const out = at.run([['READY', '\x1d'], ['', 'h'], ['move to the next AI with room', '\r'], ['\x1b[?1049l', 'quit\r']], [bin, 'opencode']);
   assert.match(out, /F2 .*speak/);
   assert.deepEqual(readFileSync(path.join(at.dir, 'sent'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)[0]), ['quit']);

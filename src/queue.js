@@ -19,6 +19,9 @@ export const HEADLESS = {
   copilot: (t, x) => [...x, '-p', t],
   qwen: (t, x) => [...x, t],
   pi: (t, x) => ['--print', ...x, t],
+  grok: (t, x) => [...x, '-p', t],
+  gemini: (t, x) => [...x, '-p', t],
+  devin: (t, x) => [...x, '-p', t],
 };
 
 const file = () => path.join(stateDir(), 'queue.json');

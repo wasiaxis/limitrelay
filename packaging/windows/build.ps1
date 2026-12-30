@@ -2,7 +2,7 @@
 $ErrorActionPreference = 'Stop'
 $root = Resolve-Path "$PSScriptRoot\..\.."
 Set-Location $root
-$version = (Get-Content package.json | ConvertFrom-Json).version
+$version = (Get-Content package.json | ConvertFrom-Json).version -replace "-.*"
 $stage = "$root\build\windows"
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory "$stage\app", "$stage\bin", "$stage\node", "$root\dist" -Force | Out-Null

@@ -186,8 +186,20 @@ namespace LimitRelay
             Repaint();
         }
 
+        static bool Hosted = false; // the chat is in the LimitRelay window alone, which says how large it is
         static void Measure()
         {
+            if (Hosted)
+            {
+                try
+                {
+                    var p = File.ReadAllText(Request + ".size").Trim().Split(' ');
+                    Cols = Math.Max(20, Math.Min(500, int.Parse(p[0]))); Rows = Math.Max(5, Math.Min(300, int.Parse(p[1])));
+                }
+                catch (Exception) { }
+                Keep = 0; Height = Rows;
+                return;
+            }
             SCREEN info;
             if (IsConsole && GetConsoleScreenBufferInfo(GetStdHandle(-11), out info))
             {
@@ -199,7 +211,27 @@ namespace LimitRelay
             Height = Rows - Keep;
         }
 
-        static COORD Size(int rows) { COORD c = new COORD(); c.X = (short)Cols; c.Y = (short)rows; return c; }
+        static COORD Size(int rows) { COORD c = new COORD(); bool less = !Hosted && WantCols > 0; c.X = (short)(less ? Math.Min(Cols, WantCols) : Cols); c.Y = (short)(less ? Math.Max(1, Math.Min(Height, WantRows) - (Height - rows)) : rows); return c; }
+
+        // columns and rows of the LimitRelay window, while its Terminal tab is open: the AI writes as large as that
+        static int WantCols = 0, WantRows = 0;
+        static bool Wants()
+        {
+            int cols = 0, rows = 0;
+            try
+            {
+                string f = Request + ".size";
+                if (!Hosted && File.Exists(f) && (DateTime.UtcNow - File.GetLastWriteTimeUtc(f)).TotalSeconds < 5)
+                {
+                    var p = File.ReadAllText(f).Trim().Split(' ');
+                    cols = Math.Max(40, int.Parse(p[0])); rows = Math.Max(10, int.Parse(p[1]));
+                }
+            }
+            catch (Exception) { cols = WantCols; rows = WantRows; }
+            if (cols == WantCols && rows == WantRows) return false;
+            WantCols = cols; WantRows = rows;
+            return true;
+        }
 
         static string Menu()
         {
@@ -303,13 +335,14 @@ namespace LimitRelay
                     Armed = DateTime.MinValue;
                     if (data == "\x1d") Send(data);
                     else if (data == "h" && Inside != null) { if (Keep == 0) Repaint(); return "/lmr keys"; }
+                    else if (data == "o" && Inside != null) { if (Keep == 0) Repaint(); return "/lmr model"; }
                     else
                     {
                         foreach (var k in Keys)
                         {
                             if (data.Length == 0 || k[0] != data.Substring(0, 1)) continue;
                             if (k[0] == "l") { if (Keep == 0) Repaint(); return Inside == null ? null : ""; }
-                            if (k[0] == "v" || k[0] == "p" || k[0] == "f") { Desk(k[0] == "v" ? "\"speak\" \"--toggle\"" : k[0] == "p" ? "\"picture\" \"--toggle\"" : "\"refresh\" \"--now\""); break; }
+                            if (k[0] == "v" || k[0] == "p" || k[0] == "s" || k[0] == "f" || k[0] == "w") { Desk(k[0] == "w" ? "\"chat\"" : k[0] == "s" ? "\"listen\" \"--toggle\"" : k[0] == "v" ? "\"speak\" \"--toggle\"" : k[0] == "p" ? "\"picture\" \"--toggle\"" : "\"refresh\" \"--now\""); break; }
                             if (k[0] == "d" || k[0] == "m") { Overlay = true; ShowList(k[0] == "d" ? Details : More); return null; }
                             File.WriteAllText(Request, k[1], new UTF8Encoding(false));
                         }
@@ -318,14 +351,16 @@ namespace LimitRelay
                     if (Keep == 0) Repaint();
                     return null;
                 }
-                // F2 speaks, F4 adds pictures: every way terminals write the two keys
-                string direct = data == "\x1bOQ" || data == "\x1b[12~" || data == "\x1b[Q" || data == "\x1b[1;1Q" ? "speak" : data == "\x1bOS" || data == "\x1b[14~" || data == "\x1b[S" || data == "\x1b[1;1S" ? "picture" : null;
+                // F2 speaks, F3 reads the last answer aloud, F4 adds pictures: every way terminals write the keys
+                string direct = data == "\x1bOQ" || data == "\x1b[12~" || data == "\x1b[Q" || data == "\x1b[1;1Q" ? "speak" : data == "\x1bOR" || data == "\x1b[13~" ? "listen" : data == "\x1bOS" || data == "\x1b[14~" || data == "\x1b[S" || data == "\x1b[1;1S" ? "picture" : null;
                 if (Inside != null && direct != null && Desk("\"" + direct + "\" \"--toggle\"")) return null;
                 // paste: src/desk.js puts in the pictures that were copied, or gives the key back when none were
-                if (Inside != null && (data == "\x16" || data == "\x1bv" || data == "\x1b[200~\x1b[201~"))
+                if (Inside != null && (data == "\x1b[17~" || data == "\x1b[17;1~") && Desk("\"chat\"")) return null;
+                // and words with tabs in them, as copied from a table: it looks whether it was one
+                if (Inside != null && (data == "\x16" || data == "\x1bv" || data == "\x1b[200~\x1b[201~" || (data.StartsWith("\x1b[200~", StringComparison.Ordinal) && data.EndsWith("\x1b[201~", StringComparison.Ordinal) && data.IndexOf('\t') > 0 && data.Length < 3000)))
                 {
                     var hex = new StringBuilder();
-                    foreach (char c in data) hex.Append(((int)c).ToString("x2"));
+                    foreach (byte c in new UTF8Encoding(false).GetBytes(data)) hex.Append(c.ToString("x2"));
                     if (Desk("\"picture\" \"--paste=" + hex + "\"")) return null;
                 }
                 int at = data.IndexOf('\x1d');
@@ -387,7 +422,7 @@ namespace LimitRelay
             try
             {
                 Far = new FileStream(Request + ".out", FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete, 1);
-                byte[] head = Encoding.ASCII.GetBytes(Cols + " " + Height + " say\n");
+                byte[] head = Encoding.ASCII.GetBytes(Size(Height).X + " " + Size(Height).Y + " say fit\n");
                 Far.Write(head, 0, head.Length);
                 Far.Flush();
                 Repaint();
@@ -459,6 +494,7 @@ namespace LimitRelay
             catch (IOException) { }
         }
 
+        static DateTime Quick = DateTime.MinValue; // until when keys from elsewhere are looked for more often
         static void Remote()
         {
             Put();
@@ -471,7 +507,7 @@ namespace LimitRelay
             {
                 string typed = File.ReadAllText(Request + ".keys", Encoding.UTF8);
                 File.Delete(Request + ".keys");
-                if (!typed.StartsWith("\0say\n", StringComparison.Ordinal)) { Send(typed); return; }
+                if (!typed.StartsWith("\0say\n", StringComparison.Ordinal)) { string c; Quick = DateTime.Now.AddSeconds(20); lock (Typing) { Feed(typed, out c); Send(typed); } return; }
                 Delivering = true;
                 Start(new Thread(() => { try { Deliver(typed.Substring(5)); } catch (Exception) { } finally { Delivering = false; } }));
             }
@@ -591,6 +627,8 @@ namespace LimitRelay
             First = Environment.GetEnvironmentVariable("LIMITRELAY_SAY") ?? "";
             Ready = Environment.GetEnvironmentVariable("LIMITRELAY_READY") ?? "";
             Environment.SetEnvironmentVariable("LIMITRELAY_SAY", null);
+            Hosted = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("LIMITRELAY_HOSTED"));
+            Environment.SetEnvironmentVariable("LIMITRELAY_HOSTED", null);
             string stopFile = Request + ".stop";
             Screen = System.Console.OpenStandardOutput();
 
@@ -647,18 +685,20 @@ namespace LimitRelay
                 Start(new Thread(() => Fetch(barFile, barArgs)));
 
                 int looked = 0;
-                while (WaitForSingleObject(child.Process, 50) != 0)
+                while (WaitForSingleObject(child.Process, DateTime.Now < Quick ? 15u : 50u) != 0)
                 {
                     if (File.Exists(stopFile)) { TerminateProcess(child.Process, 1); continue; }
                     lock (Lock)
                     {
-                        if (++looked % 3 == 0) Remote();
+                        if (++looked % 3 == 0 || DateTime.Now < Quick) Remote();
                         Say();
                         if (Lent) continue;
                         int rows = Rows, cols = Cols;
                         Measure();
-                        if (rows != Rows || cols != Cols)
+                        bool wants = looked % 3 == 0 && Wants();
+                        if (rows != Rows || cols != Cols || wants)
                         {
+                            if (wants) Out("\x1b\x37\x1b[H" + string.Concat(System.Linq.Enumerable.Repeat("\x1b[2K\x1b[1B", Height)) + "\x1b\x38");
                             Out(Keep > 0 ? "\x1b\x37\x1b[1;" + Height + "r\x1b\x38" : "\x1b\x37\x1b[r\x1b\x38");
                             ResizePseudoConsole(Console_, Size(Height));
                             Dirty = true;

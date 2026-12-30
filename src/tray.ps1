@@ -343,7 +343,7 @@ function Update-View {
   if ($view -and $view.best) {
     (Add-Row "$([char]0x25B6)  Start work in $($view.best)" $null 10).add_Click({ Start-Process powershell -ArgumentList '-NoExit', '-Command', "& '$Node' '$Cli' go" })
   }
-  (Add-Row 'Open LimitRelay' $null 10).add_Click({ Start-Process powershell -ArgumentList '-NoExit', '-Command', "& '$Node' '$Cli'" })
+  (Add-Row 'Open LimitRelay' $null 10).add_Click({ Start-Process -FilePath $Node -ArgumentList "`"$Cli`" widget chats" -WindowStyle Hidden })
   if ($view -and $view.desktop) { (Add-Row 'Desktop apps...' $null 10).add_Click({ Start-Process -FilePath $Node -ArgumentList "`"$Cli`" widget apps" -WindowStyle Hidden }) }
   if ($view -and $null -ne $view.pcs) { (Add-Row 'Computers...' $null 10).add_Click({ Start-Process -FilePath $Node -ArgumentList "`"$Cli`" widget pc" -WindowStyle Hidden }) }
   if ($view -and $view.supporters -and -not $view.supporters.on) { (Add-Row 'For supporters...' $null 10).add_Click({ Start-Process -FilePath $Node -ArgumentList "`"$Cli`" widget unlock" -WindowStyle Hidden }) }

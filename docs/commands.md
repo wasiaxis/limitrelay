@@ -19,6 +19,7 @@ These work anywhere the full word does, also with more after them: `lmr sw codex
 
 | Short | Full |
 |-------|------|
+| `lmr ch` | `lmr chat` |
 | `lmr w` | `lmr watch` |
 | `lmr j` | `lmr jump` |
 | `lmr al` | `lmr alerts` |
@@ -32,13 +33,42 @@ These work anywhere the full word does, also with more after them: `lmr sw codex
 | `lmr rf` | `lmr refresh` |
 | `lmr sp` | `lmr speak` |
 | `lmr k` | `lmr keys` |
+| `lmr ap` | `lmr apps` |
+| `lmr sc` | `lmr schedule` |
+| `lmr md` | `lmr model` |
+| `lmr dif` | `lmr changes` |
+| `lmr sk` | `lmr skills` |
 | `lmr pic` | `lmr picture` |
+| `lmr au` | `lmr audio` |
+| `lmr li` | `lmr listen` |
 | `lmr gd` | `lmr guide` |
 | `lmr su` | `lmr setup` |
 | `lmr set` | `lmr settings` |
 | `lmr dr` | `lmr doctor` |
 | `lmr up` | `lmr update` |
 | `lmr cp` | `lmr checkpoint` |
+
+## Apps and skills for every AI
+
+Connect Notion, GitHub, Figma or any other MCP server once, and Claude, Codex, Antigravity, OpenCode, Copilot, Cursor, Qwen and Gemini on this computer can all use it. The same with a screen: **Apps and skills** in `lmr chat`, and for supporters in the phone app under Settings.
+
+| Command | Does |
+|---------|------|
+| `lmr apps` | What is connected, in which AI, and what you can add |
+| `lmr apps add <name>` | Connect one from the list to all your AIs. `--for=claude,codex` only for those |
+| `lmr apps add <name> <address>` | Your own, by its address |
+| `lmr apps add <name> -- <command>` | Your own, a program on this computer |
+| `lmr apps add <name> --key-from=VARIABLE` | With a key, taken from a variable so that it is not in your history |
+| `lmr apps check <name>` | Ask the app itself whether it works, and what it can do |
+| `lmr apps login <name> [claude\|codex\|opencode\|cursor]` | Sign in, in your browser. Each AI signs in for itself |
+| `lmr apps remove <name>` | Disconnect it everywhere |
+| `lmr apps find <words>` | Look in the public MCP registry. Your words are sent there |
+| `lmr skills` | Every skill, and which AI knows it |
+| `lmr skills show <name>` | Read one |
+| `lmr skills share <name>` | Give it to every AI that does not have it. `--for=qwen` only to that one |
+| `lmr skills remove <name>` | Take it out of every AI. It is kept for thirty days |
+
+Each AI keeps its apps in its own settings file, and LimitRelay changes only the lines of that app. A key you type is kept there too, as the AI does it itself; it is never shown again. Files with comments that LimitRelay cannot keep are left alone, and it tells you.
 
 ## See your limits
 
@@ -71,6 +101,13 @@ These work anywhere the full word does, also with more after them: `lmr sw codex
 | `lmr queue add "task" [--tool=codex]` | Line up a task for this folder |
 | `lmr queue run [-- flags]` | Run the queue, waiting for limits to reset. CLIs keep their normal permissions; to let one edit files, pass its own flag after `--` |
 | `lmr queue` · `lmr queue remove <n or done>` | See or tidy the queue |
+| `lmr changes [file]` | What was changed in this folder and is not committed yet; with a file, its lines. `--branch`: all since the main branch |
+| `lmr changes commit "what was done"` | Commits these files, after a question. Files that look like keys are left out |
+| `lmr changes pr "what was done"` | Commits, sends the branch and opens a pull request, after a question. From the main branch it makes a new one (`--to=name`). `--draft` for a draft. The last step needs GitHub's own tool `gh`; without it you get the link |
+| `lmr model [name] [effort] [access]` | The model, how long it thinks and what it may do: `plan`, `ask`, `edits`, `auto` or `full`, as far as the AI has them. In a chat (Ctrl+] then `o`, or `/lmr model`) it changes that chat, which opens again with it. Outside, what new chats start with. `--tool=codex` for another AI, `--fast` for Codex. Full access is given to one chat at a time and is never taken along to another account or AI |
+| `lmr schedule` | Work that starts by itself: what is planned, and how the last time went |
+| `lmr schedule add "task" [--at=09:00] [--days=weekdays]` | Every day at this time in this folder, or on some days (`mon,thu`, `weekend`). `--every=4h` every four hours, `--on=2027-01-31` once, `--tool=codex` for one AI; without it, the AI with the most room. The computer must be on and awake |
+| `lmr schedule run\|on\|off\|remove <n>` | Start one now, pause it, or take it away |
 | `lmr checkpoint` · `lmr checkpoint save` · `lmr checkpoint restore <id>` | Snapshots of a git folder; one is made before each move (setting `checkpoint`) |
 | `lmr handoffs` · `lmr handoffs show <n>` · `lmr handoffs remove <n>` · `lmr handoffs clear` | List, read or delete handoff files |
 
@@ -95,6 +132,51 @@ LimitRelay takes the line before the AI sees it: it costs no tokens, and works w
 |---------|-------|------|
 | `lmr speak` | `lmr sp` | Speak instead of typing, in any language. In a chat the words go into the message box |
 | `lmr picture [file...]` | `lmr pic` | Add a copied picture, a screenshot or a file to the chat |
+| `lmr audio [file...]` | `lmr au` | Add a voice message somebody sent you, as the words in it |
+
+### A chat in its own window
+
+| Command | Short | What it does |
+| --- | --- | --- |
+| `lmr chat` | `lmr ch` | Opens your chat in a window of its own |
+| `lmr chat icon` | `lmr ch icon` | Puts LimitRelay among the apps of this computer; `lmr chat icon off` takes it away |
+
+In a chat, press **F6** (on a Mac hold `fn`), Ctrl+] then `w`, or type `/lmr chat`. It is the same chat as in the terminal: what you write in either one is in both. Terminals draw every letter in a fixed grid and many turn Urdu or Arabic round the wrong way; the window shows tables, lists and right-to-left languages properly, on every system. It needs no internet: a page on your own computer, open to no one else. It is an app of its own on a Mac, on Windows (with the web view that comes with Windows 11 and Edge) and on Linux (with WebKitGTK: `gir1.2-webkit2-4.1` on Debian and Ubuntu, `webkit2gtk4.1` on Fedora). Where that is missing it uses Chrome, Edge, Brave or Chromium, else your usual browser.
+
+**Chat** and **Terminal** at the top show the same chat as messages, or exactly as its terminal shows it, where you type as in any terminal (⌃T or Alt+T changes between them).
+
+In the Terminal tab you can scroll up to the first words of the conversation, also in AIs that fill the whole screen (Shift+PageUp and Shift+Home too; hold Alt to scroll inside the AI itself). While its Terminal tab is open, the AI writes as wide as the window, so the letters keep their size; the terminal it was started in shows it that wide too, and has its own size again when you leave the tab. **Recent** in the sidebar goes on with an earlier chat.
+
+A **link** in an answer or in the Terminal tab opens in the browser your computer uses, where you are signed in, also a long sign-in address that the terminal broke into lines. A file named in an answer opens in its program; one that could run is only shown in its folder.
+
+**New chat** starts an AI in this window alone, with no terminal behind it (⌃N or Alt+N): choose the AI and the folder, or go on with an earlier chat. It goes on when you close the window; `limitrelay chat` brings it back. Your phone sees it too. On a Mac or Linux this needs python3.
+
+It has what the terminal and the phone app have: **files, pictures and voice messages** (F4, paste, or drop them on the window), **speaking** (F2), **Listen** (F3 for the last answer, or under any answer) and **Translate** into 22 languages, your **limits** at the top with one press to another account or AI (⌘K or Ctrl+K), and Stop, Restart and Close under •••. Speech is written down by your own computer; Listen and Translate use a little of your AI's limit.
+
+**Share** what was said: press Share under an answer, or the circle beside a message and then click others (Shift+Click takes all between). **⋯ → Share this chat** takes the whole conversation. WhatsApp, mail and Word each get their own format; **Picture** draws every message in its bubble. Keys and passwords are covered, and nothing is sent before you choose the person. A file that an answer names opens in the chat: press it to play a video, see a PDF, picture, document or web page, and save or share it. (Pages of a PDF need macOS, or poppler on Linux; other documents show their first page on macOS.) **Settings** also holds those of the widget, the alerts and the terminal panel, and what every account has used. Click an attached picture to **mark** it: box, arrow, drawing, highlight, hide or crop. **Translate** above the message box puts your own words into another language before you send them (your AI does it). **Rename** a chat from ⋯, by a click on its name, or with a right-click at the side; the phone and the alerts say the same name. **Another chat here** puts the messages in the box of another open chat, with what was attached; so does Copy here and Paste there. **File** under an answer shares or saves a file it names; hidden files and keys are left out. **Pictures** you sent, and pictures an answer names, are shown in the chat; click one to see it large.
+
+Its **settings** (⌘, or Ctrl+,) have five themes, letter size, letters, the Urdu style, width, and whether Enter sends. **Shortcuts** (⌘/ or Ctrl+/) lists the keys. **Copy** under an answer keeps tables for Word, Excel or a mail.
+
+**Pasting a table or a list** from a web page, Word, Google Docs or a sheet keeps its shape: in this window as usual, in the terminal with Ctrl+V.
+
+### Listen to an answer
+
+| Command | Short | What it does |
+| --- | --- | --- |
+| `lmr listen` | `lmr li` | Reads the last answer aloud, explained in simple words in your language |
+| `lmr listen settings` | | Language, voice, speed and how much is read, in one list |
+| `lmr listen ur` | | The same in Urdu, and from then on |
+| `lmr listen speed 2` | | How fast: from 0.5 to 4 |
+| `lmr listen voice` | | All voices of your language. Choose one: `lmr listen voice omega`, or just `man` or `woman` |
+| `lmr listen how short` | | `short`, `simple` or `full`: how much is read |
+| `lmr listen language` | | Asks for the language |
+| `lmr listen languages` | | All languages |
+| `lmr listen stop` | | Stops it |
+| `lmr listen off` | | Removes the voices from this computer |
+
+In a chat, press **F3** to begin and again to stop. Your own Claude Code or Codex puts the answer into the words people really use, which takes a little of its limit; a voice on your computer reads them. The first time it downloads the voice, about 145 MB for eight languages together. [Which voices these are](voices.md).
+
+**Voice messages** from WhatsApp or anywhere else: save the message, copy the file and press Ctrl+V in the chat, or press F4 and choose it. Your computer writes down what is said, in any language, and the words go into the message box to read over. The sound goes to no company. It takes ogg, opus, m4a, mp3, wav and more, up to an hour. A link is pasted as any text.
 
 **Paste pictures with Ctrl+V** (on Windows, Alt+V works too) in any AI opened through LimitRelay: a picture you copied, or up to 20 files chosen in the Finder, Explorer or your file manager. On a Mac use Ctrl+V, not Cmd+V: the Terminal passes on only text with that one.
 
@@ -172,7 +254,7 @@ See your open AI chats on your phone, answer their questions, write to them, and
 | `lmr pc` | ♥ Your other computers in a window on this one: pick one and use it with your mouse and keyboard. Also in the widget, under **Computers** |
 | `lmr pc office` · `lmr pc 1` | ♥ Straight to that one, by its name or number. In a chat: `/lmr pc office` |
 | `lmr pc share` | ♥ On the other computer: let this one use it. It shows a line of words to type here |
-| `lmr pc add <line>` · `lmr pc list` · `lmr pc remove 1` | ♥ Add a computer, list them, or take one out |
+| `lmr pc add <line>` · `lmr pc list` · `lmr pc rename 1 office` · `lmr pc remove 1` | ♥ Add a computer, list them, name one, or take one out |
 | `lmr remote add <link>` · `lmr remote computers` · `lmr remote drop 1` | ♥ Put another computer in this one's app, list them, or take one out |
 | `lmr remote on --port=47616` | Use another port on this computer |
 | `lmr remote on --host=pc.example.com` | You bring your own private way in, over HTTPS, instead of Tailscale |
@@ -209,6 +291,7 @@ A colour of your own: `lmr widget accent '#ff8800'`.
 | `lmr doctor` | Check the installation |
 | `lmr update` | Get the newest version |
 | `lmr update --check` | Only look; if there is one, the widget shows its card again. Add `--notify` to be told by a desktop notification |
+| `lmr update --behind` | Update without a window, and be told when it is done. The notification of a new version and the LimitRelay window do this with one press |
 | `lmr auto on\|off` | Automatic switching (off by default) |
 | `lmr offer 70` | The widget offers to switch once the account in use is 70% used (default 50; also `always` or `never`) |
 | `lmr cap 97` | Set the cap for both windows |

@@ -134,6 +134,23 @@ test('on Windows the widget really starts, stays up and closes', { skip: process
   }
 });
 
+test('on Windows the update window closes by itself, and stays when something went wrong', { skip: process.platform !== 'win32' }, () => {
+  // the widget's own line, with a stand-in for the update
+  const widget = readFileSync(new URL('../src/taskbar.ps1', import.meta.url), 'utf8');
+  const quote = /^function Quote.*$/m.exec(widget)[0];
+  const line = /'terminal' \{ Hide-Panel; (Start-Process powershell .*) \}\s*$/m.exec(widget)[1];
+  const dir = temp();
+  const script = path.join(dir, 'open.ps1');
+  const window = (code) => {
+    const stand = path.join(dir, `update ${code}.js`);
+    writeFileSync(stand, `process.exitCode = ${code};`);
+    writeFileSync(script, `${quote}\n$Node = ${JSON.stringify(process.execPath)}; $Cli = '${stand}'; $value = 'update --close'\n$p = ${line} -PassThru\nif ($p.WaitForExit(25000)) { 'closed' } else { 'open'; $p.Kill() }\n`);
+    return execFileSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script], { encoding: 'utf8', timeout: 90000 }).trim();
+  };
+  assert.equal(window(0), 'closed');
+  assert.equal(window(1), 'open');
+});
+
 test('the widget says whose limits Codex shows', async () => {
   const { title } = await import('../src/widget.js');
   assert.equal(title({ provider: 'codex', plan: 'plus', label: '' }), 'ChatGPT Plus · Codex');
@@ -600,7 +617,7 @@ test('the Windows taskbar widget draws its panel and its strip', { skip: process
   assert.match(said, /choices=5/); // Back, two accounts, a way to add one, and Antigravity signing in again
   const settings = png.replace(/\.png$/, '-settings.png');
   const set = execFileSync('powershell', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', script, '-Node', process.execPath, '-Cli', bin, '-Once', '-View', view, '-Show', 'settings', '-Png', settings], { encoding: 'utf8', timeout: 90000 });
-  assert.match(set, /choices=9/); // Back, and eight settings with "Check for updates", the phone, other PCs and "Restart" among them
+  assert.match(set, /choices=10/); // Back, and nine settings with "Check for updates", the phone, other PCs and "Restart" among them
   // other computers, for supporters: Back, each of them, a way to add one, and a way to share this one
   for (const [pcs, choices] of [[[{ id: 'a1', name: 'Office PC' }, { id: 'b2', name: 'Studio Mac' }], 5], [[], 3]]) {
     const file = path.join(temp(), 'pcs.json');

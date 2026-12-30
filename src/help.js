@@ -28,6 +28,7 @@ export const GROUPS = [
     ['*relay [tool] [--note="..."]', 'move this work to another AI', 'Tools: claude, codex, agy, opencode, copilot, cursor, qwen, kimi, pi.', ['relay', 'relay codex --note="finish the tests"']],
     ['wait [claude|codex]', 'continue the chat when the limit starts again', '', ['wait codex --then="carry on"']],
     ['queue [add "task"|run|remove]', 'line up tasks; run them as limits allow', '', ['queue add "update the docs"', 'queue run']],
+    ['*changes [file]|commit|pr ["what was done"]', 'what was changed in this folder: every file, its lines, a commit and a pull request', 'In a chat: /lmr changes. It asks before it commits or sends. --branch: all since the main branch. pr takes --to=name for the new branch and --draft, and needs gh for the last step.', ['changes', 'changes src/app.js', 'changes pr "Faster start"']],
     ['checkpoint [save|restore <id>]', 'undo what an AI did to your files (git folders)'],
     ['handoffs [show|remove <n>|clear]', 'what was passed from one AI to another'],
   ]],
@@ -43,9 +44,13 @@ export const GROUPS = [
     ['profile', 'extra OpenCode, Copilot, Qwen and Pi accounts; Antigravity and Cursor sign in again', '', ['profile add opencode work', 'profile opencode work login', 'profile opencode work']],
   ]],
   ['In a chat', [
+    ['*chat', 'your chat in a window of its own: real tables, Urdu and Arabic the right way round', 'In a chat: F6 (or Ctrl+] then w, or /lmr chat). It is the same chat: write there or in the terminal. Themes, letter size and shortcuts are in its settings.', ['chat']],
+    ['chat icon [off]', 'LimitRelay among the apps of this computer: an icon that opens your chats', 'It comes by itself the first time you open the window. off takes it away.', ['chat icon', 'chat icon off']],
     ['*speak', 'speak instead of typing: the words go into the chat box', 'In a chat: F2 to begin and again to end (or Ctrl+] then v, or /lmr speak). In Claude, also the 🎤 at the bottom right. Read it over, then press Enter.', ['speak']],
+    ['*listen [language|settings|stop]', 'hear the last answer in simple words, in your language', 'In a chat: F3 to begin and again to stop (or Ctrl+] then s, or /lmr listen). listen settings has it all in one place: language, voice, speed, how much is read. Or in one line: listen ur; listen speed 2 (0.5 to 4); listen voice man, or one by name (listen voice lists them); listen how short (short, simple or full). All languages: listen languages. Your own Claude or Codex puts it in simple words, a voice on this computer reads it. The voice is downloaded once, about 145 MB for eight languages. Remove the voices: listen off.', ['listen', 'listen ur', 'listen settings', 'listen speed 2', 'listen voice', 'listen voice man', 'listen how short', 'listen language', 'listen languages', 'listen stop', 'listen off']],
     ['*keys', 'every key on one screen', 'In a chat: Ctrl+] then h, or /lmr keys.', ['keys']],
     ['*picture [file...]', 'add a copied picture, a screenshot or a file to the chat', 'In a chat: copy one or more, then Ctrl+V. Or F4 (or Ctrl+] then p) for a screenshot or files. In Claude, also the 📷 at the bottom right.', ['picture', 'picture photo.png']],
+    ['*audio [file...]', 'add a voice message somebody sent you, as the words in it', 'WhatsApp and others: save it, copy the file, then Ctrl+V in a chat. Or F4, Choose a voice message. Your computer writes it down, in any language; the sound goes nowhere.', ['audio', 'audio message.ogg']],
   ]],
   ['Your day', [
     ['focus [minutes|break|pause|resume|add|stop]', 'a focus timer: 25 minutes, then a 5 minute break', '', ['focus', 'focus 50', 'focus pause', 'focus add 5']],
@@ -62,7 +67,7 @@ export const GROUPS = [
     ['remote screen on|off [<number>]', 'for supporters: the whole computer from your phone; with a number, for that phone', 'Off to begin with, and only turned on here, at the computer.', ['remote screen on', 'remote screen off']],
     ['*pc [number|name]', 'for supporters: use another computer from this one: its screen in a window, your mouse and keyboard, one clipboard', 'On the other computer run `pc share` and type here the line it shows. Also in the widget: Computers. In a chat: /lmr pc office.', ['pc', 'pc office', 'pc list']],
     ['pc share', 'for supporters: let another computer use this one; shows a line to type there', 'Works once, for ten minutes. A bar at the top of the screen says when it is used, with a Stop button. Off again: remote screen off.'],
-    ['pc add <line>|list|remove <number>', 'for supporters: add a computer, list them, or take one out', '', ['pc add four-words-like-these ab12-cd34', 'pc remove 1']],
+    ['pc add <line>|list|rename <number> <name>|remove <number>', 'for supporters: add a computer, list them, name one, or take one out', 'The name is yours alone; the other computer keeps its own.', ['pc add four-words-like-these ab12-cd34', 'pc rename 1 office', 'pc remove 1']],
     ['remote add <link>|computers|drop <number>', 'for supporters: several computers in one app on your phone', 'Run `remote` on the other computer. In the app: Limits, Add a computer. Or add its link here.', ['remote computers', 'remote drop 1']],
     ['voice [on|off|auto|<language>]', 'speech to text, written down by this computer', 'Whisper: any language, every word, and the sound stays here. `on` downloads it once; a code such as ur sets what you speak.', ['voice', 'voice on', 'voice ur']],
   ]],
@@ -76,7 +81,7 @@ export const GROUPS = [
     ['*setup', 'turn on the panel and status lines', 'Undo with: uninstall.', ['setup', 'setup codex']],
     ['*settings', 'change limits, colours and alerts from a menu'],
     ['*doctor', 'check that everything works'],
-    ['*update [--check]', 'get the newest version', '--check only looks, and brings back an update card you missed.', ['update', 'update --check']],
+    ['*update [--check]', 'get the newest version', '--check only looks, and brings back an update card you missed. --behind updates without a window.', ['update', 'update --check']],
     ['auto on|off', 'switch by itself at the cap (off to begin with)'],
     ['cap [5h|week] <percent>', 'where automatic switching happens', '', ['cap 97', 'cap week 98']],
     ['offer <percent|always|never>', 'when the widget offers to switch (50% used to begin with)', '', ['offer 70', 'offer never']],
@@ -96,6 +101,16 @@ export const GROUPS = [
     ['uninstall', 'remove the panel, status lines and widget start-up'],
   ]],
   ['More', [
+    ['*model [name] [effort] [access]', 'choose the model, how long it thinks and what it may do without asking', 'In a chat: Ctrl+] then o, or /lmr model. It changes that chat; outside, what new chats start with. Access: plan, ask, edits, auto, full (full only inside a chat). --tool=codex for another AI, --fast for Codex.', ['model', 'model opus high edits', 'model gpt-6.2-sol --tool=codex']],
+    ['*schedule', 'work that starts by itself: what is planned, and how the last time went', 'The same with a screen: chat, then Settings, Scheduled tasks. The computer must be on and awake.'],
+    ['schedule add "task" [--at=09:00] [--days=weekdays]', 'every day at this time in this folder; or on some days', '--every=4h every four hours; --on=2027-01-31 once; --tool=codex for one AI. Without it, the AI with the most room.', ['schedule add "check for broken links" --at=09:00 --days=mon,thu']],
+    ['schedule run|on|off|remove <n>', 'start one now, pause it, or take it away'],
+    ['*apps', 'apps (MCP) for every AI on this computer: what is connected, and what you can add', 'The same with a screen: chat, then Apps and skills.'],
+    ['apps add <name> [<address>|-- <command>]', 'connect one to all your AIs at once', '--for=claude,codex only for those; --key-from=VARIABLE takes a key from a variable.', ['apps add notion', 'apps add my-app https://example.com/mcp']],
+    ['apps check|login|remove <name>', 'see whether it works, sign in, or disconnect it everywhere', 'login takes the AI after the name.', ['apps login notion codex']],
+    ['apps find <words>', 'look in the public list of apps'],
+    ['*skills', 'skills for every AI: which AI knows which'],
+    ['skills show|share|remove <name>', 'read one, give it to every AI, or take it out of them'],
     ['tools [install|update|hide|show <name>]', 'AI CLIs you have, and popular ones'],
     ['trending [mcp|local|editor|helper|all]', 'what developers use most'],
     ['mcp', 'let your agents ask what is left'],
@@ -113,7 +128,7 @@ const word = (usage) => usage.split(' ')[0];
 /** Every command word, for completion and suggestions. */
 export const WORDS = [...new Set([...rows().map((r) => word(r[0])).filter(Boolean), 'crit', 'suggest', 'version', 'help'])];
 /** Shorter words for the commands typed most. The first word is replaced before anything else looks at it. */
-export const SHORT = { j: 'jump', al: 'alerts', w: 'watch', b: 'best', r: 'relay', q: 'queue', acc: 'accounts', sw: 'switch', wg: 'widget', rc: 'remote', gd: 'guide', su: 'setup', set: 'settings', dr: 'doctor', up: 'update', cp: 'checkpoint', rf: 'refresh', sp: 'speak', pic: 'picture', k: 'keys' };
+export const SHORT = { ch: 'chat', j: 'jump', al: 'alerts', w: 'watch', b: 'best', r: 'relay', q: 'queue', acc: 'accounts', sw: 'switch', wg: 'widget', rc: 'remote', gd: 'guide', su: 'setup', set: 'settings', dr: 'doctor', up: 'update', cp: 'checkpoint', rf: 'refresh', sp: 'speak', pic: 'picture', au: 'audio', li: 'listen', k: 'keys', ap: 'apps', sk: 'skills', sc: 'schedule', md: 'model', dif: 'changes' };
 const shortOf = (command) => Object.keys(SHORT).find((k) => SHORT[k] === command);
 export function longer(args) {
   const at = args.findIndex((a) => !a.startsWith('-'));
@@ -155,8 +170,10 @@ export function helpText(everything, name = cli()) {
 export const KEYS = [
   ['One press, in any AI', [
     ['F2', 'speak; press it again when you are done'],
-    ['F4', 'add pictures: copied ones, a screenshot, or files'],
-    ['Ctrl+V', 'paste the pictures you copied, one or many'],
+    ['F3', 'hear the last answer in simple words, in your language; again stops it'],
+    ['F4', 'add pictures or a voice message: copied ones, a screenshot, or files'],
+    ['F6', 'this chat in a window of its own, with real tables, themes and letter size'],
+    ['Ctrl+V', 'paste pictures, or a table or list from any page with its shape kept'],
   ]],
   ['Ctrl+] first, then', [
     ['h', 'this list'],
@@ -165,10 +182,12 @@ export const KEYS = [
     ['a b c', 'switch to another account'],
     ['n', 'add an account'],
     ['f', 'ask every account for its limits now'],
+    ['o', 'the model, how it thinks and what it may do'],
     ['l', 'any LimitRelay command'],
     ['d', 'details of your limits'],
     ['m', 'more AIs'],
-    ['v  p', 'speak and picture, where F2 or F4 is taken'],
+    ['v s p', 'speak, listen and picture, where F2, F3 or F4 is taken'],
+    ['w', 'this chat in a window, where F6 is taken'],
   ]],
   ['Typed in the chat box', [
     ['/lmr', 'any command: /lmr switch, /lmr relay codex, /lmr remote'],
@@ -178,7 +197,7 @@ export const KEYS = [
 export function keysText() {
   const pad = Math.max(...KEYS.flatMap(([, l]) => l.map(([k]) => k.length)));
   return [...KEYS.map(([title, l]) => `${title}\n${l.map(([k, what]) => `  ${k.padEnd(pad)}  ${what}`).join('\n')}`),
-    [process.platform === 'darwin' && 'On a Mac, hold fn for F2 and F4, and paste pictures with Ctrl+V, not Cmd+V.', 'The keys work in chats opened through LimitRelay.'].filter(Boolean).join('\n')].join('\n\n');
+    [process.platform === 'darwin' && 'On a Mac, hold fn for F2, F3, F4 and F6, and paste pictures with Ctrl+V, not Cmd+V.', 'The keys work in chats opened through LimitRelay.'].filter(Boolean).join('\n')].join('\n\n');
 }
 
 /** Help for one command, or null when there is no such command. */

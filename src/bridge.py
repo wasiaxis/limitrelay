@@ -1,6 +1,7 @@
 """Runs one CLI in a pseudo-terminal that is a few lines shorter than the real one, and keeps the LimitRelay panel in
 those lines. Ctrl+] opens its menu. macOS and Linux only; started by src/run.js. Standard library only."""
 import fcntl
+import importlib.util
 import json
 import os
 import pty
@@ -27,10 +28,13 @@ TOKEN = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[P_^][^\x1b]*\x1b\\|\
 KEY = re.compile(r"\x1b\[(\d+)(?::(\d*))?(?::\d*)?(?:;(\d*)(?::(\d))?)?(?:;[\d:]*)?u$")
 OURS = re.compile(r"^\w{0,3}(/(?:lmr|limitrelay)(?:\s.*)?)$")  # a "1" before it answered a question, and is not in the box
 MODE = re.compile(rb"\x1b\[\?([\d;]+)([hl])")
-# F2 speaks, F4 adds pictures: every way terminals write the two keys
-DIRECT = {k: what for what, keys in ((("speak", "--toggle"), (b"\x1bOQ", b"\x1b[12~", b"\x1b[Q", b"\x1b[1;1Q")),
-                                     (("picture", "--toggle"), (b"\x1bOS", b"\x1b[14~", b"\x1b[S", b"\x1b[1;1S"))) for k in keys}
+# "\x1b[1;1R" is not F3 here: it is also how a terminal answers where its cursor is
+# F2 speaks, F3 reads the last answer aloud, F4 adds pictures, F6 opens the chat in a window: every way terminals write the keys
+DIRECT = {k: what for what, keys in ((("listen", "--toggle"), (b"\x1bOR", b"\x1b[13~")), (("speak", "--toggle"), (b"\x1bOQ", b"\x1b[12~", b"\x1b[Q", b"\x1b[1;1Q")),
+                                     (("picture", "--toggle"), (b"\x1bOS", b"\x1b[14~", b"\x1b[S", b"\x1b[1;1S")), (("chat",), (b"\x1b[17~", b"\x1b[17;1~"))) for k in keys}
 PASTE = (b"\x16", b"\x1b[118;5u", b"\x1b[200~\x1b[201~")  # Ctrl+V, in both ways of saying it, and a paste without text
+def sheet(data):  # words with tabs in them, as copied from a table: src/desk.js looks whether it was one
+    return data.startswith(b"\x1b[200~") and data.endswith(b"\x1b[201~") and b"\t" in data and len(data) < 6000
 INPUT_MODES = (1, 1000, 1002, 1003, 1004, 1006, 1015, 2004, 2031)
 ALTERNATE = (47, 1047, 1049)
 MESSAGE = b"\0say\n"  # before a whole message from the phone; anything else there is typed as it is
@@ -107,11 +111,26 @@ def clock_lines(spec, at):
 def main():
     opts, cmd = json.loads(sys.argv[1]), sys.argv[2:]
     bar = {"lines": [], "keys": []}
-    state = {"overlay": False, "dirty": True, "resized": False, "stop": False, "armed": 0.0, "fetch": threading.Event(), "ticked": 0.0, "clock": []}
+    state = {"overlay": False, "dirty": True, "resized": False, "stop": False, "away": False, "gone": False, "again": False, "armed": 0.0, "fetch": threading.Event(), "ticked": 0.0, "clock": []}
+
+    hosted = os.environ.pop("LIMITRELAY_HOSTED", "")  # the chat is in the LimitRelay window alone, which says how large it is
+
+    last = {"size": (36, 110)}
 
     def size():
-        s = os.get_terminal_size(1)
-        return s.lines, s.columns
+        if hosted:
+            try:
+                with open(opts["request"] + ".size") as fh:
+                    cols, lines = map(int, fh.read().split())
+                return max(5, min(300, lines)), max(20, min(500, cols))
+            except (OSError, ValueError):
+                pass
+        try:
+            s = os.get_terminal_size(1)
+            last["size"] = s.lines, s.columns
+        except OSError:  # it was closed this very moment: the loop below sees it too, and must live to do so
+            state["gone" if opts.get("keep") and not state["away"] else "stop"] = True
+        return last["size"]
 
     def layout():
         lines, cols = size()
@@ -119,12 +138,118 @@ def main():
         keep = want if lines >= want + 18 else (min(want, 2) if lines >= 10 else 0)
         return lines, cols, lines - keep, keep
 
+    lent_size = {"want": None}  # columns and rows of the LimitRelay window, while its Terminal tab is open
+
+    def inner():
+        """Rows and columns for the CLI: those of this terminal, or fewer while the window shows it."""
+        _, cols, height, _ = layout()
+        want = lent_size["want"]
+        return (min(height, want[1]), min(cols, want[0])) if want and not hosted else (height, cols)
+
     def set_size(fd, rows, cols):
         fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
 
+    # What is shown goes through a line of its own: a terminal that hangs must not hold up the AI. What it cannot take is
+    # left out, and the screen is painted again when it is back.
+    way = {"line": [], "since": 0.0, "slow": False, "thread": None, "free": threading.Condition()}
+
     def out(data):
-        while data:
-            data = data[os.write(1, data):]
+        if not way["thread"]:
+            while data:
+                data = data[os.write(1, data):]
+            return
+        with way["free"]:
+            if way["since"] and time.time() - way["since"] > 3 and sum(map(len, way["line"])) > 20000:
+                way["slow"] = True
+                way["line"].clear()
+            if not way["slow"]:
+                way["line"].append(data)
+                way["free"].notify_all()
+
+    def shows():
+        while True:
+            with way["free"]:
+                while not way["line"]:
+                    way["since"] = 0.0
+                    way["free"].notify_all()
+                    way["free"].wait()
+                data = b"".join(way["line"])
+                way["line"].clear()
+                way["since"] = time.time()
+            while data:
+                way["since"] = time.time()
+                try:
+                    data = data[os.write(1, data[:4096]):]
+                except OSError:  # the terminal is gone
+                    if state["away"]:
+                        time.sleep(0.05)
+                    elif opts.get("keep"):
+                        state["gone"] = True
+                        while not state["away"]:
+                            time.sleep(0.02)
+                    else:
+                        state["stop"] = True
+                    data = b""
+                if way["slow"]:
+                    way["slow"], data = False, b""
+                    state["again"] = True
+
+    def shown(most=2.0):
+        """Waits until everything is on the screen."""
+        if way["thread"]:
+            with way["free"]:
+                way["free"].wait_for(lambda: not way["since"] and not way["line"], most)
+
+    def detach():
+        """The terminal was closed, or it fell over: the AI goes on without it, in the middle of its work, and is seen in the LimitRelay window and on the phone."""
+        nonlocal hosted
+        if state["away"]:
+            return
+        state["away"] = True
+        spec = importlib.util.spec_from_file_location("host", os.path.join(os.path.dirname(os.path.abspath(__file__)), "host.py"))
+        host = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(host)
+        rows, wide = last["size"]
+        here, there = os.openpty()  # a terminal that nobody sees, in place of the one that is gone
+        set_size(here, max(12, rows), max(40, wide))
+        tty.setraw(there)
+        for fd in (0, 1, 2):
+            os.dup2(there, fd)
+        if there > 2:
+            os.close(there)
+
+        def answers():
+            rest = b""
+            while True:
+                try:
+                    data = rest + os.read(here, 65536)
+                except OSError:
+                    return
+                if data == rest:
+                    return
+                for m in host.ASKED.finditer(data):
+                    os.write(here, host.answer(m.group()))
+                cut = host.OPEN.search(data[-32:])
+                rest = cut.group() if cut else b""
+
+        threading.Thread(target=answers, daemon=True).start()
+        try:
+            os.setsid()
+        except OSError:
+            pass
+        with way["free"]:
+            way["line"].clear()
+        way["slow"], hosted, opts["rows"] = False, "away", 0
+        lent_size["want"] = None
+        state.update(resized=True, overlay=False, armed=0.0)
+        try:
+            with open(opts["request"] + ".away", "w") as fh:  # for src/run.js
+                fh.write("%d %d" % (max(40, wide), max(12, rows)))
+        except OSError:
+            pass
+
+    def hung(*_):
+        state["gone" if opts.get("keep") else "stop"] = True
 
     # a first message for a CLI that takes none when it starts: typed once its message box is there
     first, box = os.environ.pop("LIMITRELAY_SAY", ""), os.environ.pop("LIMITRELAY_READY", "").encode()
@@ -141,6 +266,9 @@ def main():
         except OSError as ex:
             os.write(2, f"LimitRelay could not start {cmd[0]}: {ex}\n".encode())
             os._exit(127)
+
+    way["thread"] = threading.Thread(target=shows, daemon=True)
+    way["thread"].start()
 
     def figures():
         try:
@@ -204,7 +332,7 @@ def main():
             repaint()
 
     def repaint():  # a size change makes the CLI paint its screen again
-        _, cols, height, _ = layout()
+        height, cols = inner()
         set_size(master, height - 1, cols)
         os.kill(pid, signal.SIGWINCH)
         time.sleep(0.05)
@@ -239,6 +367,7 @@ def main():
         lent["alternate"] = any(modes.get(n) for n in ALTERNATE)
         out((b"" if lent["alternate"] else b"\x1b[?1049h") + b"".join(b"\x1b[?%dl" % n for n in INPUT_MODES if modes.get(n))
             + b"\x1b[r\x1b[?7h\x1b[?25h\x1b[>4;0m\x1b[>0u\x1b[0m\x1b[2J\x1b[H")
+        shown()
         termios.tcsetattr(0, termios.TCSAFLUSH, old)
         try:
             lent["process"] = subprocess.Popen(opts["inside"], env={**os.environ, "LIMITRELAY_LINE": line})
@@ -249,6 +378,7 @@ def main():
         lent["process"] = None
         modes, held = lent["modes"], b"".join(lent["held"])
         lent["held"] = []
+        shown()
         tty.setraw(0, termios.TCSAFLUSH)
         out(b"\x1b[<u\x1b[0m" + (b"\x1b[2J" if lent["alternate"] else b"\x1b[?1049l")
             + b"".join(b"\x1b[?%dh" % n for n in INPUT_MODES if modes.get(n))
@@ -266,7 +396,7 @@ def main():
 
     # Remote control and alerts, only while one is on: what the CLI writes is kept in a file that the owner alone can read, and what
     # was typed on the phone comes in another. src/remote.js is at the other end.
-    far = {"file": None, "size": 0, "looked": 0.0}
+    far = {"file": None, "size": 0, "looked": 0.0, "quick": 0.0}  # quick: until when keys from elsewhere are looked for more often
     said, typed, told, switch = opts["request"] + ".out", opts["request"] + ".keys", opts["request"] + ".said", os.path.join(opts.get("dir", ""), "remote.on")
     alerts = os.path.join(opts.get("dir", ""), "alerts.on")
 
@@ -282,10 +412,10 @@ def main():
 
     def record():  # from the start, on an empty screen: the CLI is asked to paint itself again
         forget()
-        _, cols, height, _ = layout()
+        height, cols = inner()
         try:
             far["file"] = os.fdopen(os.open(said, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb", 0)
-            far["file"].write(b"%d %d say\n" % (cols, height))  # "say": whole messages are understood here
+            far["file"].write(b"%d %d say fit %d\n" % (cols, height, time.time_ns()))  # "say": whole messages are understood here; the time tells one file from the next
             far["size"] = 0
             repaint()
         except OSError:
@@ -326,6 +456,28 @@ def main():
     def remote():
         """Looked at a few times a second. What was typed on the phone, if anything."""
         far["looked"] = time.time()
+        if hosted:
+            try:
+                sized = os.stat(opts["request"] + ".size").st_mtime_ns
+                if sized != far.get("sized"):
+                    far["sized"] = sized
+                    state["resized"] = True
+            except OSError:
+                pass
+        else:
+            want = None
+            try:
+                if time.time() - os.path.getmtime(opts["request"] + ".size") < 5:  # the window keeps it fresh while it looks
+                    with open(opts["request"] + ".size") as fh:
+                        c, r = map(int, fh.read().split())
+                    want = (max(40, c), max(10, r))
+            except (OSError, ValueError):
+                pass
+            if want != lent_size["want"]:
+                lent_size["want"] = want
+                if not lent["process"]:
+                    out(b"\x1b7\x1b[H" + b"\x1b[2K\x1b[1B" * layout()[2] + b"\x1b8")  # what was written for the other size
+                state["resized"] = True
         wanted = False
         for name in (switch, alerts):  # kept fresh by the server and src/attention.js, so that nothing is recorded after a crash
             try:
@@ -343,6 +495,8 @@ def main():
                 data = fh.read(65536)
             os.unlink(typed)
             if not data.startswith(MESSAGE):
+                far["quick"] = time.time() + 20
+                line.feed(data.decode("utf-8", "replace"))
                 return data
             text, draft = data[len(MESSAGE):], line.text
             # only what is surely in the box can be taken out and put back; a command may open a menu that would get it
@@ -370,7 +524,7 @@ def main():
     signal.signal(signal.SIGWINCH, lambda *_: state.update(resized=True))
     signal.signal(signal.SIGINT, lambda *_: None)  # only while the screen is lent: it is for the command there
     signal.signal(signal.SIGTERM, stop)
-    signal.signal(signal.SIGHUP, stop)
+    signal.signal(signal.SIGHUP, hung)
 
     old = termios.tcgetattr(0)
     tty.setraw(0)
@@ -382,6 +536,17 @@ def main():
         while True:
             if os.getppid() != parent:  # LimitRelay itself was killed
                 state["stop"] = True
+            if state["gone"] and not state["away"]:
+                if lent["process"]:
+                    lent["process"].terminate()
+                    lent["process"].wait()
+                    lent.update(process=None, held=[])
+                    job.clear()
+                detach()
+                continue
+            if state["again"] and not lent["process"]:
+                state["again"] = False
+                repaint()
             if state["stop"] and not killed_at:
                 killed_at = time.time()
                 os.kill(pid, signal.SIGHUP)
@@ -391,7 +556,7 @@ def main():
                 back()
             if killed_at and time.time() - killed_at > 4:
                 os.kill(pid, signal.SIGKILL)
-            if time.time() - far["looked"] > 0.15 and not state["stop"]:
+            if time.time() - far["looked"] > (0.015 if time.time() < far["quick"] else 0.15) and not state["stop"]:
                 pending += remote()
                 if not (lent["process"] or job or erase or pending or first or state["overlay"]):
                     pending += put()
@@ -403,21 +568,24 @@ def main():
                 state.update(resized=False, dirty=True)
                 lines, cols, height, keep = layout()
                 out(b"\x1b7\x1b[1;%dr\x1b8" % height if keep else b"\x1b7\x1b[r\x1b8")
-                set_size(master, height, cols)
+                set_size(master, *inner())
                 state["fetch"].set()
                 if far["file"]:
                     record()
             try:
                 ready, writable, _ = select.select([master] if state["stop"] else [0, master][bool(lent["process"] or job):],
-                                                   [master] if pending else [], [], 0.01 if erase or job else 0.05)
+                                                   [master] if pending else [], [], 0.01 if erase or job else 0.02 if time.time() < far["quick"] else 0.05)
             except InterruptedError:
                 continue
             if writable:
                 pending = pending[os.write(master, pending[:1024]):]
             if 0 in ready:
-                data = os.read(0, 65536)
+                try:
+                    data = os.read(0, 65536)
+                except OSError:
+                    data = b""
                 if not data:
-                    state["stop"] = True
+                    state["gone" if opts.get("keep") and not state["away"] else "stop"] = True
                 elif state["overlay"]:  # any key goes back
                     state["overlay"] = False
                     out(b"\x1b[2J")
@@ -437,10 +605,14 @@ def main():
                             disarm()
                             lend("/lmr keys")
                             continue
-                        if hit and hit["key"] in ("v", "p", "f"):
+                        if key == "o" and opts.get("inside"):
+                            disarm()
+                            lend("/lmr model")
+                            continue
+                        if hit and hit["key"] in ("v", "p", "s", "f", "w"):
                             disarm()
                             try:
-                                subprocess.Popen(opts["desk"] + {"v": ["speak", "--toggle"], "p": ["picture", "--toggle"], "f": ["refresh", "--now"]}[hit["key"]], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                subprocess.Popen(opts["desk"] + {"v": ["speak", "--toggle"], "p": ["picture", "--toggle"], "s": ["listen", "--toggle"], "f": ["refresh", "--now"], "w": ["chat"]}[hit["key"]], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                             except (OSError, KeyError):
                                 pass
                             continue
@@ -457,7 +629,7 @@ def main():
                         subprocess.Popen(opts["desk"] + list(DIRECT[data]), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                     except OSError:
                         pending += data
-                elif data in PASTE and opts.get("desk"):  # src/desk.js puts in the pictures that were copied, or gives the key back
+                elif (data in PASTE or sheet(data)) and opts.get("desk"):  # src/desk.js puts in the pictures that were copied, or gives the key back
                     try:
                         subprocess.Popen(opts["desk"] + ["picture", "--paste=" + data.hex()], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                     except OSError:
@@ -545,7 +717,11 @@ def main():
         for i in range(keep):
             tail += b"\x1b[%d;1H\x1b[2K" % (height + 1 + i)
         out(tail + b"\x1b8")
-        termios.tcsetattr(0, termios.TCSADRAIN, old)
+        shown(1.0)
+        try:
+            termios.tcsetattr(0, termios.TCSANOW if way["since"] else termios.TCSADRAIN, old)  # one that hangs would never have taken it all
+        except (OSError, termios.error):
+            pass
     code = os.waitstatus_to_exitcode(status) if status is not None and hasattr(os, "waitstatus_to_exitcode") else (status or 0) >> 8
     sys.exit(code if code >= 0 else 128 - code)
 

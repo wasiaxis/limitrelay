@@ -1,5 +1,136 @@
 # Changelog
 
+## 0.17.4
+
+<!-- beta 8 -->
+- **See what an AI changed, line by line:** the small +12 −3 beside the message box opens every file it touched. Undo one file, bring it back, commit, or make a pull request without leaving the chat. Files that may hold a key are left out unless you say yes. On the phone too, and `lmr changes` in the terminal
+- **One press to choose the model:** three small buttons above the message box, for the model, how long it thinks and what it may do. Press one, choose, done
+- **The real signs of the AIs** beside every chat, account and model, so that you see at a glance which one you are using
+- Fixed: on a busy computer a chat could end when its terminal was closed at an unlucky moment
+- Fixed: on a new Windows computer the icon did not come the first time
+- Fixed: on Linux the Terminal tab could keep an old width
+- Fixed: “a new version is ready” came again for the version you already have
+- For supporters: every device that is in can add another one. It shows a code, the new one scans it, and your main device says yes. On the computer: Settings, Devices
+<!-- beta 7 -->
+- **Choose the model right beside the message box:** every model of every AI here, how long it thinks, its fast mode where it has one, and what it may do without asking. Search them, and mark your favourites with a star. On the phone too
+- In the terminal: Ctrl+] then `o`, or `/lmr model opus high edits`
+- Your choice can count for new chats too. Full access is given to one chat at a time, after a question, and never goes along to another account or AI
+<!-- beta 6 -->
+- Scheduled tasks: say what is to be done and when, and it opens as a chat of its own, with the AI that has the most room. `lmr schedule`, or Settings, Scheduled tasks
+- Settings, AIs: every AI on this computer with its version. An update is installed there with one press, or all of them at once
+- 23 more AIs can be added, among them Grok Build, Gemini CLI, Kiro, Devin, Muse Code and Mistral Vibe. Chats with Grok Build can be read, continued and handed over
+- Start options for each AI, such as `--model`, that go with every new chat
+<!-- beta 5 -->
+- **Settings in one window:** every part on the left, a search over all of them (press `/`), and each one changed where it stands. A page can go back to how it came, and an account that is nearly full is named at the top.
+- **Colours of your own:** seven new ones, each by day and by night, or any colour you choose. It is adjusted until words in it can be read. On the phone too.
+- **Your own shortcuts:** press the keys beside an action, then the new ones. It says so when they are already taken.
+<!-- beta 4 -->
+- Fixed: after an update the Mac window could stay on its old page and say “Not connected”.
+<!-- beta 3 -->
+- **See what an update brings before you say yes:** a press on Update shows what is new, then it is downloaded while you go on working, and you are asked once more before it opens. The version at the bottom of the sidebar, or “What is new” on the phone, shows it again.
+<!-- beta 2 -->
+- **Every file an AI names, seen and saved:** pictures, films and documents under the answer, sound that plays right there, folders you can look into, and a button to save one or all of them, on the phone and the computer. Links and paths work the way every AI writes them, also those of Codex, Gemini and Antigravity.
+- **What you paste looks as it did:** headings, tables, lists, code and links from any AI, web page, Word, Google Docs or social post stay as they were, above the message box, and your own words go below. Change it as text or take it out with one press.
+- **A new version tells you its number:** “Version … is ready”, on the phone and the computer, with one press to update. Your chats and their work go on, what you were writing is kept, and a piece of work of your assistant is finished first.
+<!-- beta 1 -->
+- **Using another PC feels like sitting at it** (for supporters): live, sharp video with an instant pointer, one clipboard for text, pictures and screenshots, files by drag and drop, and the sound of a Windows computer. Its other desktops are a swipe away, and files go straight over your own network. The phone has the same picture, asks which computer to open, and has a full-screen view.
+- **Listen to an answer** in simple, everyday words, in your language: press F3 in a chat, or `lmr listen ur`. Your own Claude or Codex explains it, and a voice on your computer reads it, at up to 4 times the speed. Choose who reads from several women and men. `lmr listen settings` has all of it in one place. 22 languages, with natural voices for English, Urdu, Hindi, Spanish, French, Portuguese, Italian and Chinese. On the phone (for supporters) every answer has Listen and Translate, and Urdu is shown in letters that are easy to read.
+- **Your chat in a window of its own:** press F6 or type `lmr chat`. Real tables, Urdu and Arabic the right way round, five themes, letter size and the usual shortcuts. Add pictures and voice messages, speak, listen to any answer, translate it, and change account or AI from there. Its Terminal tab shows the terminal itself, and you can type in it. The AI writes as wide as the window there, so the letters stay large in a window of any size. You can scroll up there to the first words of the conversation. Earlier chats are in the sidebar. New chat starts an AI in the window alone, with no terminal behind it. It is the same chat as in the terminal, for every AI whose chat can be read.
+- **LimitRelay is an app on your computer:** find its icon in Applications, the Start menu or your app list, and your chats open, with no terminal and no command. On a Mac, Windows and Linux it is an app of its own, without a browser. The icon comes by itself with `lmr setup`, or the first time you open the window; the widget's Open button and the alerts go to it too. `lmr chat icon off` takes it away.
+- **The limits panel in Claude is a tidy table:** each AI named once with its accounts below it, figures always in line, and it fits the window instead of breaking into pieces.
+- **Share what was said:** one message, several or the whole chat, from the chat window and the phone app. WhatsApp, mail and Word each get their own format, or send it as a picture with every message in its bubble. Keys and passwords are covered.
+- **Pictures are seen, not only named:** those you send, from the phone or the computer, and those an answer names. Tap one to see it large, share or save it.
+- **The limits panel fits low windows:** two clear lines with this chat's limits, and all of it with one click, instead of a panel that is cut off.
+- **An alert opens its own chat:** when the LimitRelay window is open on a Mac, a click goes to that chat there instead of a second window or the terminal.
+- **Translate before you send:** above the message box, what you wrote or said goes into any of the languages, and back to the original. Urdu speech that was written in Hindi letters is put right, and written in Urdu from then on.
+- Claude asks before a chat goes on with another account. The window and the phone now show that question with a button for each answer, a message can no longer answer it by accident and close the chat, and the chat keeps its name on the new account.
+- What you were writing or saying is kept when a chat closes, and is there again when you open it.
+- **Every file an answer names opens right in the chat**, in the window and on the phone: videos and sounds play without waiting for the whole file, and pictures, PDFs, documents, web pages, notes and code are shown. The files you sent open too. Save and share are one touch away.
+- **Settings in the chat window and on the phone:** everything the widget, the alerts and the terminal panel can be set to, and what every account has used.
+- The name you give a chat stays with it when it moves to another account or another AI.
+- **Mark a picture before you send it:** boxes, arrows, drawing, a highlighter, covering what is private, and crop.
+- A long message has the whole width of the message box, with the buttons below it.
+- **Rename a chat:** from ⋯, a click on its name, or the pencil in the list (on a phone: the dots). Beside it a chat can be closed, or an earlier one taken out of the list. The name is the same in the window, on the phone, under Recent and in alerts.
+- **From one chat to another:** Share → Another chat here puts a message, with its pictures and files, in the box of the chat you choose. Copy and paste between chats brings them along too.
+- **Files both ways:** attach any file for the AI (PDF, Word, Excel, zip), and share or save a file that an answer names.
+- **Links open where you are signed in:** in the browser your computer uses, from the chat window and its Terminal tab. In the phone app (for supporters) you choose the browser once; sign-ins that come back to the computer open there.
+- **Copy from any page, with its pictures:** headings, bold words, links, tables, lists, quotes and code stay as they were, also from an answer of ChatGPT, Claude or Gemini. Pictures and drawn diagrams come along as attachments, and above the box you see how it will look before you send it.
+- **Paste with its shape:** a table or a list copied from a page, Word, Google Docs or a sheet goes into the chat as one, with Ctrl+V in the terminal too.
+- **Voice messages for your AI:** a client's WhatsApp message goes into the chat as the words in it. Copy the file and press Ctrl+V, press F4, or `lmr audio message.ogg`. Your own computer writes it down.
+- **Share to LimitRelay from the phone** (for supporters): a voice message, a link, text or pictures, from WhatsApp or any app, into the chat you choose.
+- **Name your computers** (for supporters): the pencil on a card, on the phone, or `lmr pc rename 1 office`.
+- Fixed: a long list in a pop-up scrolls instead of running off the screen, and a terminal's answer about its cursor is no longer taken for F3.
+- The phone app (for supporters) has a sidebar with every chat, to go from one to another. A half-written message waits in its chat.
+- Fixed: on an iPhone a tap on a notification opens its chat, also when the app was closed or asleep.
+- Fixed: when the line is poor, the phone app keeps what is on the screen and connects again by itself.
+- Fixed: Restart in the chat window works for chats that an older version opened. They go on in the window, with the same conversation and account.
+- Fixed: the phone app (for supporters) opens also on a poor line or while the computer restarts, instead of Safari's "cannot open the page".
+- Fixed: another computer now and then "did not answer" although it was on, on networks that reach only some of Cloudflare's addresses.
+- **Approvals come to the chat:** when an AI asks before it runs or changes something, the chat window and the phone show what it wants to do, the command itself and a button for each answer. A chat you are not in is announced above the message box, and one press takes you there.
+- **Files go where you want them:** Save and Share are separate, large files too. If Google Drive, iCloud Drive, OneDrive or Dropbox is on the computer, a file goes straight into it, without passing through the phone. On an iPhone, saving no longer leaves the app.
+- **The phone app opens where you left it:** after sharing to another app you are back in the same chat, and an update waits until you have put the phone down.
+- **Clearer voices:** what was dull and rough in the computer's voices is gone, and longer answers are spoken with more care.
+- **Change your assistant's AI with one press** (for supporters): the button under its title shows which AI and account it thinks with, and opens the list. Gemini is in it too when Antigravity is on your computer, with your Google sign-in and no key.
+- **Your assistant has the name you give it** (for supporters): in its settings, or just say “Your name is Ray”.
+- **WhatsApp voice notes through your assistant** (for supporters, on Android): it makes one in its own voice, plays it to you in whatever app you are, and asks. Say yes or press Send on the card over that app, and the phone sends it to that one person by itself. It can also write down voice messages you received and tell you the short of it, each time only after you press Allow. It never records, and never answers anybody by itself. One switch turns the hearing off.
+- **A chat that another program ends is not lost:** you are told, the reason is written down, it stays readable, and it opens again where it was. A chat that was opened again is found under its old number too.
+- **Your chats never stop by themselves:** close the terminal, or let it hang, and the AI works on. The chat is in the LimitRelay window and on your phone, in the middle of what it was doing. After a restart of the computer the chats that were open open again. Only you end a chat. Off: `lmr config set keep off`
+- The way in from the phone stays the same when something ends LimitRelay's server, and it is back by itself after a restart (for supporters).
+- **The assistant learns** (for supporters): it keeps your instructions, what you told it and what it got wrong, and you can see, change or delete all of it. It thinks with any of your accounts or AIs, goes over to another one before the limit with the whole conversation, and you choose which ones and when. Its voice no longer breaks off, and its microphone and its voice each have a button on every screen.
+- **An assistant you talk with** (for supporters, first version): speak in your language, and it answers aloud. It looks after your chats, tells you when one is done or asks something, researches in a browser of its own, makes things, can use your computer, and works with your MCP connections. It asks before anything that matters. It shows which of your accounts it thinks with; ask it to use another one or choose it in its settings, and the conversation goes on. When an account is nearly used up, it changes by itself.
+- **The assistant answers in about two to three seconds**, instead of five to seven: what you say is written down while you speak, and its voice begins with the first words. Interrupt it at any time; an "mm-hmm" lets it go on. Choose among many voices for each language, hear them first, and set how fast it speaks. It thinks with Claude or Codex, stays in a small picture when you go to another app where the phone allows it, and can put a button on your phone that opens a call, a message or an app.
+- **The assistant leads instead of asking:** it does many steps on your computer in one go, opens apps by name, and sends helpers (researcher, designer, builder, writer, reviewer) that work at the same time while you go on talking.
+- **The assistant works on all your devices** (for supporters): your other computers, with their chats and limits, and your Android phone with the new LimitRelay app for Android. On the phone it opens apps, finds things by their name, taps, types and goes on hearing you in other apps. You allow it in Android's own settings, it asks before it begins, and a Stop button stays on the screen. It does not fill in passwords. An iPhone lets no app do this.
+- **The assistant leaves room for your chat:** make it a strip below, or a column beside on a wide screen, and go on reading and writing.
+- **Your conversations with the assistant are kept on your computer:** search them, go on with an earlier one, name or delete them.
+- **Watch all work at once:** each helper with what it does now and the files it made, and each screen the assistant works on, with a Stop button.
+- Remote control comes back by itself within seconds when the computer ended it, for example when memory ran short, and one error no longer ends it.
+- Fixed: "The value of timeout is out of range" after a longer sentence, and an error when you spoke to the assistant after LimitRelay had started anew.
+- **The same chat is not opened twice by accident:** LimitRelay knows a conversation again after a change of account or a restart, and goes to the open window or to its newest copy, with its name. If it is open twice already, both lists say so.
+- **The assistant hears you better** (for supporters): from your first word, also while it speaks, and with pauses in a sentence. Noise is no longer taken for words, and it says so when it did not understand you. Choose "Only my voice" and it leaves out other people.
+- **The assistant writes clear English down at once**, and its voice has a more natural melody.
+- Fixed: on an iPhone a chat could stay at “Reading the chat…” (for supporters). If opening one ever takes long, it says so and offers to try again.
+- Fixed: the Android app stayed at “Connecting…” on networks where one of the addresses of the web link is dead (for supporters). It now tries all of them at once, and a phone goes on trying to connect while the line is poor, instead of losing its code.
+- **Other AIs for the assistant, with your own key** (for supporters): Claude, OpenAI, Gemini, DeepSeek, Qwen, Grok, Mistral, Kimi, Groq, OpenRouter, or a server of your own such as Ollama. Bought voices too: ElevenLabs, Azure and Gemini, with real Urdu ones. Keys stay in the safe of your computer, and nothing that costs money is used unless you choose it.
+- Fixed: "Let it use this phone" (for supporters) shows what is true now, the same in the browser and the Android app, and names the one step that is missing with a button for it. The app keeps its connection when it is closed soon after connecting.
+- **Settings behind a gear in the phone app** (for supporters): the assistant, this phone, the phones with access, the computers and the app, on one page.
+- **Fixed: alerts on a Mac.** A click opens the chat and ✕ closes the card; before, neither did anything. A card leaves by itself after 30 seconds, or as soon as you have answered.
+- **Fixed: “asks you” when nobody asked.** An answer with words like “allow this” in it no longer counts as a question.
+- **A question without buttons of its own** is shown as a short card in the chat, not as a piece of the terminal.
+- **The assistant answers sooner** (for supporters): what you say is written down in half the time, it answers while something slow is under way, and it understands accents and half sentences better.
+- **The assistant stays connected to an Android phone** (for supporters): Stop ends what it is doing, not the connection; an order that a weak line swallowed is sent again; and a small sign on every screen shows that it listens. It can turn the sound up, down or off, and knows which app is in front while it may use the phone. This needs the newer app: the assistant's settings lead to it.
+- Fixed: on a Mac, "open my browser" and links could go to a hidden browser that a program had started, so that no window came.
+- **The assistant stays with you** (for supporters): its figure stays on the screen over other apps, can be dragged anywhere, and keeps you company when it is quiet. Only you end the call: say goodbye, or press ✕.
+- **One press to let it use a phone:** when you ask for something on a phone that is not allowed yet, that phone shows the question with an Allow button, as a notification too. What is missing stands on the app's first screen.
+- **Choose where the assistant keeps its files**, such as an external drive, see how much room they take, and free it up. After the first time, old leftovers of its work go by themselves.
+- Deleting or closing something asks in a proper dialog, in the window and on the phone.
+- **A chat you open from the phone runs in the LimitRelay app** on the computer, not in a new terminal. Settings, Terminal panel, changes that.
+- **A chat that is cut off comes back by itself:** when an AI crashes or the computer ends it, it is opened again where it was.
+- The Mac app opens itself anew after an update, and says what to allow when your Mac does not let it read a drive.
+- The Mac app goes full screen, and asks for the microphone itself.
+- **See what the assistant does** (for supporters): one line shows the step it is on and for how long. Press it for every step in plain words, each helper with the name of its task, and what is finished. The command behind a step is under it for those who want it.
+- **One agent or several** (for supporters): choose One agent, Several agents or Automatic, or say "use only one agent for this". The choice is kept.
+- **One yes is enough** (for supporters): "Yes, you can", "yes sir" or "جی ہاں، کر لو" all count, and the yes to use a device or browser holds for the whole conversation, until you press Stop. Sending to a chat is still asked each time, and the assistant is told to ask before it buys, deletes or publishes.
+- **Your conversations with the assistant in a sidebar** (for supporters): search, open, rename and delete them, also from the open one. On the phone they slide in.
+- A long message that the assistant asks to send can be read in full before you answer; the buttons stay in view.
+- Pictures the assistant made are shown in the conversation, and what it is looking at is there again when you open its window later.
+- On a Mac, the assistant's window opens on the desktop you are on, and over a full-screen app.
+- **Apps and skills for every AI, in one place.** Connect Notion, GitHub, Figma, Canva and others once, and Claude, Codex, Antigravity, OpenCode, Copilot, Cursor, Qwen and Gemini can all use them. You see what is connected already and where, whether it works and what it can do, sign in with a press, turn it on or off for each AI, and disconnect it, with an undo. Add your own by address or command, look in the public MCP registry, or have an AI build one for you.
+- **Skills:** write one in your own words, let an AI turn it into a skill, and every AI on the computer knows it. See, change, share and delete the ones you have. In the window (`lmr chat`), in the terminal (`lmr apps`, `lmr skills`), and for supporters on the phone.
+- The assistant's small figure can be dragged from anywhere on it and made larger or smaller at its edges, on a Mac also with a pinch or a right click. It remembers its size and place.
+- **A chat has the same name everywhere:** in the window, on the phone, in alerts and in `lmr jump`. Without a name of yours it is the title its AI gave it, no longer only the folder in one place and the title in another. A name also stays when the account changes several times in a row.
+- **Permission questions of a chat with a name, or about a very long command, show up again** in the window, on the phone and as an alert. Before, such a chat looked as if it was still working.
+- A Claude chat that changes its account or is restarted keeps its permission mode (auto, accept edits, plan), so it does not stop at a question you did not expect. Skipping all permissions is never taken along.
+- **One press updates.** When a new version is out, a notification says so: press it and LimitRelay updates itself. The window has the same button, and goes on in the new version by itself, with your chats open. For supporters the phone gets a notification too: a tap there updates the computer and the app.
+- **Every AI looks the same in the chat.** What Antigravity, OpenCode, Codex, Copilot or Qwen does is told in the same plain words as for Claude (“Ran npm test”, “Read notes.md”, “Changed 2 files”) instead of each one's own tool names. Code inside italics is shown as code, and lists inside lists stand clearly under their point.
+- Fixed: opening the Terminal tab of an AI that had finished showed “Working” for a few seconds.
+- An AI that paints its whole terminal black, such as OpenCode, now takes the ground of your theme, without stripes between the lines.
+- **Questions of every AI, in the chat.** Antigravity, OpenCode and Copilot now show their questions with buttons, as Claude and Codex do: a permission for a command or a file, “do you trust this folder”, or a choice, also with an answer in your own words. They reach the notifications and the phone too. Cursor's request to sign in is noticed as well.
+- When an AI waits for its maker (“Model unavailable, retrying in 15s”), the chat says so. What Antigravity did is shown step by step.
+- Fixed: with alerts turned off, a chat in the window could go blank after a while.
+- The assistant on the phone (supporters): it floats over every page like on a desktop. Drag it, tap it for its words and buttons, make it larger with two fingers. Its large view has the buttons under your thumb, and a new version of the app can be taken with Refresh, also in the middle of a conversation.
+- Android (supporters): “Talk to your assistant” opens in the LimitRelay app, where it goes on listening behind other apps. An older app is told before you begin, with the button for the new one. The assistant no longer waits for what other people said to be written down before your words.
+
 ## 0.17.3
 
 - **How to pay, with a copy button on every line.** In the widget under For supporters, on the phone page, on the sponsor page, and with `lmr supporter pay`.

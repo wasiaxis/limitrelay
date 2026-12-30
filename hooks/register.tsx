@@ -5,6 +5,8 @@ import type { Desk, Info, Open, Row, Win } from '../types'
 
 const rows = atom({ plugin: 'limitrelay', key: 'rows' } as const, null as Row[] | null, { shape: 'rows-1' })
 const open = atom({ plugin: 'limitrelay', key: 'open' } as const, {} as Open, { shape: 'open-1' })
+// in a low window the panel is two lines, until all of it is asked for
+const whole = atom({ plugin: 'limitrelay', key: 'whole' } as const, false, { shape: 'whole-1' })
 const folded = atom({ plugin: 'limitrelay', key: 'folded' } as const, false, { shape: 'folded-1' })
 
 const info = atom({ plugin: 'limitrelay', key: 'info' } as const, { warn: 70, crit: 90, targets: [] } as Info, { shape: 'info-1' })
@@ -26,6 +28,23 @@ const when = (ts: number, withDate: boolean) => {
   const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).replace(' ', '').toLowerCase()
   return withDate ? `${d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '')} ${time}` : time
 }
+
+// as short as it can be said: the day where it is this week, else the date
+const brief = (ts: number) => {
+  const away = ts - Date.now() / 1000, d = new Date(ts * 1000)
+  if (d.toDateString() === new Date().toDateString()) return when(ts, false)
+  return `${away < 6 * 86400 ? d.toLocaleDateString('en-GB', { weekday: 'short' }) : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} ${when(ts, false)}`
+}
+
+/** How the table fits a width: every column has its place, and what matters least goes first. */
+const FULL = { bar: 12, times: true }
+export const plan = (wide: number, ai: number, name: number) => {
+  const rest = (p: { bar: number, times: boolean }) => wide - 5 - ai - 2 * (p.bar + 6) - (p.times ? 13 + 17 : 0) - 11 // "1: ▸ ", the AI, two limits, "switch"
+  const p = [FULL, { bar: 10, times: true }, { bar: 8, times: true }, { bar: 6, times: true }, { bar: 4, times: true }, { bar: 8, times: false }, { bar: 4, times: false }].find(x => rest(x) >= Math.min(name, 16)) ?? { bar: 0, times: false }
+  const most = Math.max(8, rest(p))
+  return { ...p, name: Math.min(name, most), worked: most - name >= 23 }
+}
+const cut = (t: string, n: number) => ([...t].length > n ? `${[...t].slice(0, n - 1).join('')}…` : t).padEnd(n)
 
 // when each AI last did something, and since when one is out of its limit
 const past = (ts: number) => when(ts, new Date(ts * 1000).toDateString() !== new Date().toDateString())
@@ -319,39 +338,77 @@ export const register: Register = on => {
       )
     }
 
-    const cell = (tag: string, w: Win | undefined, withDate: boolean) => {
-      // a time needs less room than a date: what is left goes to the switch button
-      const wide = withDate ? 21 : 14
-      if (!w) return <Text dimColor>{`${tag} –`.padEnd(tag.length + 16 + wide)}</Text>
+    // the window as it is now; the border, and the corner Claude Code keeps for itself, take eight columns
+    const cols = (e as any).viewport?.columns ?? about.cols ?? 100
+    const used = (r: Row) => (many(r) && r.active ? ` ${r === mine ? dot : '●'}` : '')
+    const account = (r: Row) => [r.label, r.called].filter(Boolean).join(' · ')
+    const ai = 1 + Math.max(...list.map(r => (NAMES[r.provider] ?? r.provider).length))
+    const table = plan(cols - 8, ai, 2 + Math.max(...list.map(r => (account(r) + used(r)).length)))
+    const cell = (w: Win | undefined, room: number, near = false) => {
+      if (!w) return <Text dimColor>{'–'.padEnd(table.bar + 6 + (table.times ? room : 0))}</Text>
       const c = current(w)
-      const full = Math.min(10, Math.round(c.pct / 10))
+      const full = Math.min(table.bar, Math.max(c.pct >= 1 ? 1 : 0, Math.round(c.pct / 100 * table.bar)))
       return (
         <Text>
-          <Text dimColor>{tag} </Text>
-          <Text color={colour(c.pct)}>{(about.thin ? '━' : '█').repeat(full)}</Text>
-          <Text dimColor>{(about.thin ? '─' : '░').repeat(10 - full)}</Text>
-          <Text color={colour(c.pct)} bold>{` ${String(Math.round(c.pct)).padStart(3)}%`}</Text>
-          <Text dimColor>{`  ${c.resets ? '↻ ' + when(c.resets, withDate) : 'not started'}`.padEnd(wide)}</Text>
+          <Text color={colour(c.pct)}>{'━'.repeat(full)}</Text>
+          <Text dimColor>{(about.thin ? '─' : '╌').repeat(table.bar - full)}</Text>
+          <Text color={colour(c.pct)} bold={c.pct >= about.warn}>{`${String(Math.round(c.pct)).padStart(4)}%`}</Text>
+          <Text dimColor>{table.times ? ` ${c.resets ? '↻ ' + (near ? when(c.resets, false) : brief(c.resets)) : 'not started'}`.padEnd(room + 1) : ' '}</Text>
         </Text>
       )
     }
-
-    // every name gets the same room, so that the figures stay in line: as much as the longest needs, where the window has it
-    const used = (r: Row) => (many(r) && r.active ? ` ${r === mine ? dot : '●'}` : '')
-    const room = Math.max(26, Math.min((about.cols ?? 0) - 93, 40, 3 + Math.max(...list.map(r => title(r).length + used(r).length))))
-    const named = (r: Row, open?: boolean) => {
-      const most = room - 3 - used(r).length, name = title(r)
-      return `${open ? '▾' : '▸'} ${name.length > most ? `${name.slice(0, most - 1)}…` : name}${used(r)}`.padEnd(room)
-    }
+    // the AI is named once, above its accounts
+    const named = (r: Row, i: number) => cut(list[i - 1]?.provider === r.provider ? '' : NAMES[r.provider] ?? r.provider, ai)
 
     const facts = summary(list).join('   ·   ')
+    // Claude Code cuts a panel that a low window has no room for, and only its head would be left
+    const lines = (e as any).viewport?.rows as number | undefined
+    const all = await read($, whole)
+    if (lines && !all && lines < 2 * (list.length + 12)) {
+      const say = self ?? list.find(r => r.active !== false) ?? list[0]!
+      const wide = cols - 4 - [...title(say)].length - 2 - 10
+      const bar = Math.max(0, Math.min(14, Math.floor((wide - 2 * 28) / 2)))
+      const one = (tag: string, w?: Win, near = false) => {
+        if (!w) return null
+        const c = current(w), full = Math.min(bar, Math.max(c.pct >= 1 && bar ? 1 : 0, Math.round(c.pct / 100 * bar)))
+        return (
+          <Text wrap="truncate"><Text dimColor>{`${tag} `}</Text><Text color={colour(c.pct)}>{'━'.repeat(full)}</Text><Text dimColor>{(about.thin ? '─' : '╌').repeat(bar - full)}</Text><Text color={colour(c.pct)} bold>{` ${Math.round(c.pct)}%`}</Text><Text dimColor>{wide >= 52 && c.resets ? ` ↻ ${near ? when(c.resets, false) : brief(c.resets)}` : ''}</Text></Text>
+        )
+      }
+      // the others, as many as fit in one line
+      let left = cols - 4 - 14
+      const others = list.filter(r => r !== say && Object.keys(r.windows).length).filter(r => (left -= [...title(r)].length + 8) >= 0)
+      return (
+        <Box flexDirection="column" paddingX={1}>
+          <Box flexDirection="row" justifyContent="space-between" gap={2}>
+            <Box flexDirection="row" gap={2}>
+              <Text wrap="truncate"><Text color="success" bold>{dot}</Text><Text bold>{` ${title(say)}`}</Text></Text>
+              {say.note ? <Text dimColor>{say.note}</Text> : one('5h', say.windows.five_hour, true)}
+              {say.note ? null : one(say.windows.month ? 'month' : 'week', say.windows.month ?? say.windows.seven_day)}
+            </Box>
+            <Button key="whole" plain onPress={() => update($, whole, () => true)}><Text color="claude">all ▾</Text></Button>
+          </Box>
+          {high && better ? (
+            <Box flexDirection="row" gap={1}>
+              <Text color="warning">{`${fullest(self)}% used`}</Text>
+              <Button key="better" onPress={() => change($, better.account!)}><Text>{`continue as ${better.label}${fullest(better) === null ? '' : ` (${fullest(better)}% used)`}`}</Text></Button>
+            </Box>
+          ) : mic.what || about.desk?.what ? <Text color="warning" wrap="truncate">{mic.what || about.desk!.what}</Text> : (
+            <Box flexDirection="row" gap={2}>
+              {others.map(r => <Text dimColor>{title(r)} <Text color={colour(fullest(r) ?? 0)}>{`${fullest(r)}%`}</Text></Text>)}
+            </Box>
+          )}
+          {message && <Text dimColor wrap="truncate">{message.split('\n')[0]}</Text>}
+        </Box>
+      )
+    }
     // large digits beside the first three lines, where the window is known to be wide enough for both
-    const large = Boolean(now && about.cols && about.cols >= Math.max(facts.length, 62) + 35 + 8)
+    const large = Boolean(now && cols >= Math.max(facts.length, 62) + 35 + 8)
     const heading = (
       <Box flexDirection="row" gap={2}>
-        <Text bold color="claude">LimitRelay <Text dimColor>by WasiAxis · used % and reset time</Text></Text>
-        <Button key="fold" plain onPress={() => update($, folded, () => true)}>
-          <Text dimColor>hide ▴</Text>
+        <Text bold color="claude">LimitRelay <Text dimColor>{cols >= 90 ? 'by WasiAxis · used % and reset time' : 'used %'}</Text></Text>
+        <Button key="fold" plain onPress={() => (all ? update($, whole, () => false) : update($, folded, () => true))}>
+          <Text dimColor>{all ? 'less ▴' : 'hide ▴'}</Text>
         </Button>
         <Button key="refresh" plain onPress={() => again($)}>
           <Text dimColor>{(await_ ? 'asking…' : '↻ refresh')}</Text>
@@ -392,7 +449,7 @@ export const register: Register = on => {
                 {using ?? <Text dimColor>{self ? worked(self) || ' ' : ' '}</Text>}
                 {tools}
               </Box>
-              <Text color="claude">{facts}</Text>
+              <Text dimColor>{facts}</Text>
             </Box>
             <Box flexDirection="column" flexShrink={0}>
               {[0, 1, 2].map(i => (
@@ -415,33 +472,37 @@ export const register: Register = on => {
             {tools}
           </Box>
         )}
+        <Text dimColor>{`     ${''.padEnd(ai + table.name)}${(table.bar ? '5 hours' : '  5h').padEnd(table.bar + 6 + (table.times ? 13 : 0))}${table.bar ? 'week' : 'week'.padStart(5)}`}</Text>
         {list.map((r, i) => {
           const id = `${r.provider}|${r.label}`
           return (
             <Box flexDirection="column">
               <Box flexDirection="row" gap={1}>
                 <Button key={id} plain hotkey={String(i + 1)} onPress={() => toggle($, r)}>
-                  <Text bold color={r === mine ? 'success' : undefined}>{named(r, shown[id])}</Text>
-                  {r.note ? <Text dimColor>{r.note}</Text> : r.windows.month ? cell('month', r.windows.month, true) : cell('5h', r.windows.five_hour, false)}
-                  {r.note || r.windows.month ? <Text> </Text> : cell('week', r.windows.seven_day, true)}
+                  <Text dimColor={!shown[id]}>{shown[id] ? '▾ ' : '▸ '}</Text>
+                  <Text dimColor>{named(r, i)}</Text>
+                  <Text bold={r === mine} color={r === mine ? 'success' : undefined}>{cut(`${cut(account(r), Math.min([...account(r)].length || 1, table.name - 1 - used(r).length)).trimEnd()}${used(r)}`, table.name)}</Text>
+                  {r.note ? <Text dimColor>{r.note}</Text> : r.windows.month ? <Text dimColor>{'monthly'.padEnd(table.bar + 6 + (table.times ? 13 : 0))}</Text> : cell(r.windows.five_hour, 12, true)}
+                  {r.note ? null : cell(r.windows.month ?? r.windows.seven_day, 16)}
                 </Button>
                 {r.account && many(r) && !r.active && (
                   <Button key={`use:${id}`} onPress={() => (r.provider === 'claude' ? change($, r.account!) : act($, ['switch', r.provider, r.account!]))}>
                     <Text>switch</Text>
                   </Button>
                 )}
-                {(about.cols ?? 0) >= 152 && r !== mine && worked(r) && <Text dimColor>{worked(r)}</Text>}
+                {table.worked && r !== mine && worked(r) && <Text dimColor>{worked(r)}</Text>}
               </Box>
               {shown[id] && (
                 <Box flexDirection="column" marginLeft={4} marginBottom={1}>
                   {worked(r) && <Text>{worked(r)}</Text>}
+                  {!table.times && Object.entries(r.windows).filter(([, w]) => current(w!).resets).map(([k, w]) => <Text>{`${k === 'five_hour' ? '5 hours' : k === 'month' ? 'month' : 'week'} ↻ ${when(w!.resets!, k !== 'five_hour')}`}</Text>)}
                   {shown[id]!.map(line => <Text dimColor>{line}</Text>)}
                 </Box>
               )}
             </Box>
           )
         })}
-        {!large && facts && <Text color="claude">{facts}</Text>}
+        {!large && (facts.length <= cols - 8 ? [facts] : summary(list)).filter(Boolean).map(f => <Text dimColor>{cut(f, Math.max(20, cols - 8)).trimEnd()}</Text>)}
         {list.filter(r => r.active !== false && r.stopped).map(r => (
           <Text color="error">{`${about.thin ? '▲' : '⚠'} ${title(r)}: ${r.stopped!.k === 'five_hour' ? '5-hour' : r.stopped!.k === 'month' ? 'monthly' : 'weekly'} limit reached ${past(r.stopped!.at)}${r.stopped!.resets ? ` · back ${when(r.stopped!.resets, r.stopped!.resets - Date.now() / 1000 > 72000)} (in ${until(r.stopped!.resets)})` : ''}`}</Text>
         ))}
@@ -460,7 +521,7 @@ export const register: Register = on => {
               : <Button key="another" onPress={() => act($, ['switch', 'add', 'claude'])}><Text>add a second Claude account</Text></Button>}
           </Box>
         )}
-        {(about.elsewhere ?? []).filter(o => o.list.length).map(o => (
+        {(about.elsewhere ?? []).filter(o => o.list.length && !list.some(r => r.provider === o.tool && many(r))).map(o => (
           <Box flexDirection="row" gap={1}>
             <Text dimColor>{`${o.title} uses ${o.now} · switch to`}</Text>
             {o.list.slice(0, 4).map(a => (

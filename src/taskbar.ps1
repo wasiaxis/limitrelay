@@ -749,6 +749,7 @@ function Get-Page($where) {
           @{ title = 'Refresh now'; icon = 'refresh'; run = @('refresh') }
           @{ title = $v.version.title; sub = $(if ($script:checking) { "Asking GitHub$([char]0x2026)" } else { $v.version.sub }); icon = 'download'; run = $(if ($v.version.ready) { @('terminal', 'update --close') } else { @('check', '') }) }
           @{ title = 'Control from your phone'; sub = 'See and answer your open chats, anywhere'; icon = 'terminal'; run = @('terminal', 'remote') }
+          @{ title = 'Listen'; sub = 'Language, voice and speed of answers read aloud'; icon = 'terminal'; run = @('behind', 'listen settings') }
           $(if ($null -ne $v.pcs) { @{ title = 'Computers'; sub = 'Use your other PCs from here'; icon = 'desktop'; more = $true; run = @('page', @('pcs')) } })
           @{ title = 'For supporters'; sub = $v.supporters.sub; icon = $(if ($v.supporters.on) { 'support' } else { 'lock' }); more = $true; run = @('page', @('supporters')) }
           @{ title = 'Restart the widget'; sub = 'If something looks wrong or stuck'; icon = 'refresh'; run = @('behind', 'restart') }
@@ -1129,7 +1130,7 @@ function New-Main($tallest, $tight, $cap) {
   }
   $buttons = @()
   if ($v.best) { $buttons += , @('play', 'Start', @('terminal', 'go'), 's') }
-  $buttons += , @('open', 'Open', @('terminal', ''), 'o')
+  $buttons += , @('open', 'Open', @('behind', 'chats'), 'o')
   if (@($v.accounts | Where-Object { $_ }).Count -or $apps.Count) { $buttons += , @('people', 'Accounts', @('page', @('everyone')), 'm') }
   if ($v -and $null -ne $v.pcs) { $buttons += , @('desktop', 'PCs', @('page', @('pcs')), '') }
   $buttons += , @('palette', 'Style', @('page', @('customize')), ',')

@@ -31,14 +31,14 @@ import { perModel } from '../src/models.js';
 import * as live from '../src/live.js';
 import * as manage from '../src/manage.js';
 import { bar, box, modelTable, name, statusText, table, thin, until, when } from '../src/render.js';
-import { available, check, checkBehind, later, rehearse } from '../src/updates.js';
+import { available, begin, check, checkBehind, ended, later, progress, rehearse } from '../src/updates.js';
 import * as usage from '../src/usage.js';
 import * as focus from '../src/focus.js';
 import * as tasks from '../src/tasks.js';
 import * as remind from '../src/remind.js';
 import { cli, commandHelp, helpText, unknown, WORDS, longer } from '../src/help.js';
 import { about, checklist, goodbye, header, help, nextSteps, support, VERSION, welcome } from '../src/ui.js';
-import { installed, next, preferred, request, supervise, TOOLS, toolFor } from '../src/run.js';
+import { bringBack, installed, next, preferred, request, supervise, TOOLS, toolFor } from '../src/run.js';
 import { adopt, previous, previousAgy, profileBlocked, setup, uninstall } from '../src/setup.js';
 import { serveCodex } from '../src/statusline.js';
 
@@ -89,7 +89,7 @@ function menu(rows, tool, desk = null) {
   }
   if (tool) preferred().filter((t) => t !== tool && have.includes(t)).forEach((target, i) => keys.push({ key: String(i + 1), label: TOOLS[target].name, request: { action: 'relay', target } }));
   // speak and picture only for a panel that knows them: an older one would take them for a move
-  if (tool && desk) keys.push({ key: 'v', label: desk.now?.live ? 'done speaking' : 'speak', request: {}, now: desk.now }, { key: 'p', label: 'picture', request: {} }, { key: 'f', label: 'refresh', request: {} });
+  if (tool && desk) keys.push({ key: 'v', label: desk.now?.live ? 'done speaking' : 'speak', request: {}, now: desk.now }, { key: 'p', label: 'picture', request: {} }, { key: 's', label: desk.now?.live && desk.now.kind === 'listen' ? 'stop reading' : 'listen', request: {} }, { key: 'f', label: 'refresh', request: {} }, { key: 'w', label: 'chat window', request: {} });
   if (tool) keys.push({ key: 'l', label: 'any lmr command', request: {} });
   keys.push({ key: 'd', label: 'details', request: { action: 'details' } });
   keys.push({ key: 'm', label: 'more AIs', request: { action: 'more' } });
@@ -298,7 +298,12 @@ async function main(typed) {
 
   if (command === 'inside') return (await import('../src/inside.js')).inside(process.env.LIMITRELAY_LINE);
   if (command === 'widget') accounts.outside();
-  if (command === 'speak' || command === 'picture') return (await import('../src/desk.js')).command(command, args.filter((a) => !a.startsWith('--')).slice(1), flags, value);
+  if (['speak', 'picture', 'audio', 'listen'].includes(command)) return (await import('../src/desk.js')).command(command, args.filter((a) => !a.startsWith('--')).slice(1), flags, value);
+  if (command === 'changes') return (await import('../src/changes.js')).command(args.slice(args.indexOf(command) + 1), { ask: (await import('../src/inside.js')).ask });
+  if (command === 'model') return (await import('../src/choice.js')).command(args.slice(args.indexOf(command) + 1), { ask: (await import('../src/inside.js')).ask, request });
+  if (command === 'schedule') return (await import('../src/schedule.js')).command(args.slice(args.indexOf(command) + 1));
+  if (command === 'apps' || command === 'skills') return console.log(await (await import('../src/hubcli.js')).command(command, args.slice(args.indexOf(command) + 1)));
+  if (command === 'chat') return (await import('../src/chat.js')).command(args.filter((a) => !a.startsWith('--')).slice(1));
   if (command === 'voice') {
     const voice = await import('../src/voice.js');
     if (target === 'off') { voice.remove(); console.log('Speech to text was removed from this computer.'); return; }
@@ -341,7 +346,7 @@ async function main(typed) {
       if (blocked) process.exitCode = 3;
       return;
     }
-    const done = setup(target);
+    const icon = target ? null : (await import('../src/app.js')).once(), done = [setup(target), icon && `LimitRelay among your apps: ${icon}`].filter(Boolean).join('\n');
     console.log(target ? checklist(done) : `${welcome()}\n${checklist(done)}\n\n${nextSteps(profileBlocked())}\n`);
     if (!target) await keepOne('ask');
     if (target || !process.stdin.isTTY || !process.stdout.isTTY) return;
@@ -359,12 +364,13 @@ async function main(typed) {
   if (command === 'copies') return keepOne(target);
   // for the setup program: what another copy set up now comes from this one
   if (command === 'adopt') {
+    const { here, once } = await import('../src/app.js'); if (here()) once(); // the icon opens this copy from now on
     return console.log([adopt(), widget.startsAtLogin() && widget.login(true)].filter(Boolean).join('\n'));
   }
   if (command === 'uninstall') {
     widget.stop();
-    const gone = widget.login(false);
-    return console.log(`${header('Uninstall')}\n${checklist([uninstall(), gone && `Widget: ${gone}`].filter(Boolean).join('\n'))}\n${goodbye()}`);
+    const gone = widget.login(false), icon = (await import('../src/app.js')).remove();
+    return console.log(`${header('Uninstall')}\n${checklist([uninstall(), gone && `Widget: ${gone}`, icon && `Icon among your apps: removed (${icon})`].filter(Boolean).join('\n'))}\n${goodbye()}`);
   }
   if (command === 'account') {
     if (target === 'add') return console.log(await accounts.add(extra, args.filter((a) => !a.startsWith('--'))[3]));
@@ -461,7 +467,11 @@ async function main(typed) {
     if (flags.has('--open')) openUrl(command === 'suggest' ? SUPPORT.ideas : SUPPORT.repo);
     return;
   }
-  if (command === 'update-check') return check(undefined, { card: widget.running() });
+  if (command === 'update-check') {
+    // a press on the notification is all it takes
+    const { card } = await import('../src/attention.js');
+    return check(undefined, { card: widget.running(), tell: (v) => card({ title: `LimitRelay ${v} is ready`, folder: `You have ${VERSION}`, text: 'Press here to update. Your chats stay open.', stays: true }, () => { begin(); }).over });
+  }
   if (command === 'refresh' && target === 'codex') return refreshOne('codex');
   // from the panels and widgets, in the background: accounts that are idle are asked every ten minutes
   if (command === 'refresh' && flags.has('--quiet')) { const [rows] = await Promise.all([readAll(), providers.claude.askIdle(600)]); return void team.publish(rows); }
@@ -506,6 +516,7 @@ async function main(typed) {
     // from a menu that has closed, there is nowhere else to answer; a new version has its card
     if (flags.has('--check') && flags.has('--notify') && !available()) notify(result);
     if (result.startsWith('Updated:') && !manage.widgetComesBack() && widget.restart()) console.log('The widget was restarted with the new version.');
+    if (flags.has('--behind')) { const ok = ended(result), p = progress(); return notify(ok ? `LimitRelay ${/LimitRelay ([\d.]+(?:-[\w.]*\w)?)/.exec(result)?.[1] ?? ''} is installed` : `The update did not finish: ${p.said}`); }
     // opened by the widget only for this: it goes by itself, and stays when there is something to read
     if (flags.has('--close')) {
       if (!/^(Updated:|Version:)/.test(result)) {
@@ -514,7 +525,7 @@ async function main(typed) {
         if (process.platform === 'linux' && process.stdin.isTTY) { console.log('\nPress Enter to close.'); await new Promise((r) => process.stdin.once('data', r)); process.stdin.pause(); }
         return;
       }
-      if (result.startsWith('Updated:')) notify(`LimitRelay ${/LimitRelay ([\d.]+)/.exec(result)?.[1] ?? ''} is installed`);
+      if (result.startsWith('Updated:')) notify(`LimitRelay ${/LimitRelay ([\d.]+(?:-[\w.]*\w)?)/.exec(result)?.[1] ?? ''} is installed`);
       console.log('\nThis window closes by itself.');
       await new Promise((r) => setTimeout(r, 3000));
       dialogs.leave(whereabouts().tty);
@@ -582,7 +593,9 @@ async function main(typed) {
     if (target === 'manage') return void (await widget.manageAccounts());
     if (target === 'continue') return void (await widget.continueWhenFree(tool));
     if (target === 'move') return void (await widget.moveWork());
-    if (target === 'launch') return void (await widget.launch());
+    // from the icon in the Start menu or on the taskbar: your chats, with the widget beside them
+    if (target === 'launch') { await widget.launch(); if (!process.env.LIMITRELAY_NO_SHOW) await (await import('../src/chat.js')).open(''); return; }
+    if (target === 'chats') return void (await (await import('../src/chat.js')).open('').catch((e) => (dialogs.available() ? dialogs.tell(e.message) : console.log(e.message))));
     if (target === 'remind') return void remind.toggle(await readAll(), tool);
     if (target === 'focus') {
       const act = { stop: () => focus.stop(), pause: () => focus.pause(), resume: () => focus.resume(), add: () => focus.more(account) }[tool];
@@ -618,6 +631,11 @@ async function main(typed) {
     if (target === 'switch') return void (await widget.switchTo(tool, account));
     if (target === 'remove') return void (await widget.removeAccount(tool, account));
     if (target === 'who') return console.log(JSON.stringify(profiles.who()));
+    if (!target || target === 'start') { // after the computer was started: the way in from the phone, and the chats that were open
+      if (readJson(path.join(stateDir(), 'remote.json'), {}).wanted) import('../src/plus.js').then(async (p) => (await p.plus())?.revive()).catch(() => {});
+      if (swap.cutOff().length) bringBack();
+      import('../src/schedule.js').then((s) => s.wake()).catch(() => {});
+    }
     if (!target || target === 'restart') checkBehind(true); // a widget just opened should not wait to hear of a new version
     if (target === 'data') {
       checkBehind(); // every hour, so the widget hears of new versions even if no terminal is opened

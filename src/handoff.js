@@ -4,6 +4,7 @@ import { used } from './counts.js';
 import { execFile } from 'node:child_process';
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { withImages } from './previews.js';
 import { save as checkpoint } from './checkpoint.js';
 import { config, home, mainDir, readJson, stateDir, which } from './core.js';
 import { appServer } from './providers/codex.js';
@@ -48,7 +49,8 @@ export function step(name, input) {
   const file = i.file_path ?? i.filePath ?? i.path ?? i.target_file ?? i.notebook_path ?? i.absolute_path;
   const command = Array.isArray(i.command) ? i.command.join(' ') : i.command ?? i.cmd ?? i.CommandLine;
   const plan = [i.todos, i.plan, i.items].find((x) => Array.isArray(x) && x.some((t) => t && (t.status || t.completed !== undefined)));
-  const about = plan ? 'plan updated' : command ?? file ?? i.pattern ?? i.query ?? i.url ?? i.description ?? i.prompt ?? JSON.stringify(i);
+  const asked = Array.isArray(i.questions) ? i.questions.map((q) => q?.question).filter((q) => typeof q === 'string').join(' ') : '';
+  const about = plan ? 'plan updated' : asked ? asked : command ?? file ?? i.pattern ?? i.query ?? i.url ?? i.description ?? i.prompt ?? JSON.stringify(i);
   const edits = [i.input, i.patch, i.diff].filter((x) => typeof x === 'string').flatMap(patched);
   return ['tool', `${name}: ${cut(String(about).trim(), 400)}`, { files: [...(typeof file === 'string' && WRITES.test(name) ? [file] : []), ...edits], ...(plan ? { plan: plan.map((t) => ({ text: t.content ?? t.step ?? t.title ?? t.text ?? t.subject ?? '', status: t.status ?? (t.completed ? 'completed' : 'pending') })) } : {}) }];
 }
@@ -76,7 +78,23 @@ export function onPhone(file) {
   try { return readFileSync(file, 'utf8').trimEnd().split('\n').slice(-300).some((l) => l.includes('"type":"bridge-session"')); } catch { return false; }
 }
 
+/** Grok keeps each chat under sessions/<the folder, as in a web address>/<id>. */
+const grokHome = () => path.join(process.env.GROK_HOME || path.join(home(), '.grok'), 'sessions');
 const readers = {
+  grok(cwd, since, account, chat) {
+    const at = path.join(grokHome(), encodeURIComponent(cwd)); if (!existsSync(at)) return null;
+    const all = newest(readdirSync(at).map((id) => path.join(at, id, 'chat_history.jsonl')).filter(existsSync)), hit = all.find(([f]) => chat && path.basename(path.dirname(f)) === chat) ?? all[0];
+    if (!hit) return null;
+    const did = steps(), told = (t) => clean(/<user_query>([\s\S]*?)<\/user_query>/.exec(t)?.[1] ?? (/^<(user_info|image_files|monitor-event)\b/.test(t) ? '' : t));
+    const turns = events(hit[0]).flatMap((e) => {
+      if (e.type === 'user') return e.synthetic_reason ? [] : [['user', (Array.isArray(e.content) ? e.content : [{ text: e.content }]).map((p) => told(String(p.text ?? ''))).filter(Boolean).join('\n')]];
+      if (e.type === 'tool_result') { did.end(e.tool_call_id, e.content); return []; }
+      if (e.type !== 'assistant') return [];
+      const given = (a) => { try { return JSON.parse(a); } catch { return {}; } };
+      return [['assistant', clean(textOf(e.content))], ...(e.tool_calls ?? []).map((c) => did.begin(c.id, c.name, given(c.arguments)))];
+    });
+    return { id: path.basename(path.dirname(hit[0])), mtime: hit[1], turns };
+  },
   claude(cwd, since, account, chat, last) {
     const dir = path.join(mainDir('claude'), 'projects', slug(cwd));
     if (!existsSync(dir)) return null;
@@ -89,7 +107,7 @@ const readers = {
     const turns = events(hit[0], last).filter((e) => (e.type === 'user' || e.type === 'assistant') && !e.isSidechain && !e.isMeta).flatMap((e) => {
       const parts = Array.isArray(e.message?.content) ? e.message.content : [];
       for (const b of parts) if (b?.type === 'tool_result') did.end(b.tool_use_id, b.content, b.is_error);
-      return [[e.isCompactSummary ? 'summary' : e.type, clean(textOf(e.message?.content))], ...parts.filter((b) => b?.type === 'tool_use').map((b) => {
+      return [e.type === 'user' && !e.isCompactSummary ? withImages(clean(textOf(e.message?.content)), parts) : [e.isCompactSummary ? 'summary' : e.type, clean(textOf(e.message?.content))], ...parts.filter((b) => b?.type === 'tool_use').map((b) => {
         const s = did.begin(b.id, b.name, b.input);
         if (b.name === 'TaskCreate') list.push({ text: b.input?.subject ?? '', status: 'pending', made: s });
         if (b.name === 'TaskUpdate') {
@@ -111,7 +129,7 @@ const readers = {
       const read = await call('thread/read', { threadId: t.id, includeTurns: true });
       const turns = (read?.thread.turns ?? []).flatMap((u) => u.items)
         .map((i) => {
-          if (i.type === 'userMessage') return ['user', clean(textOf(i.content))];
+          if (i.type === 'userMessage') return withImages(clean(textOf(i.content)), i.content);
           if (i.type === 'agentMessage') return ['assistant', clean(i.text)];
           if (i.type === 'plan') return ['assistant', `Plan:\n${clean(i.text)}`];
           const s = i.type === 'commandExecution' ? step('shell', { command: i.command }) : i.type === 'mcpToolCall' ? step(i.tool ?? 'tool', i.arguments) : i.type === 'fileChange' ? step('edit', (i.changes ?? []).map((c) => c.path).join(', ')) : null;
@@ -129,7 +147,7 @@ const readers = {
       const turns = events(file).map((e) => {
         const p = e.payload;
         if (e.type === 'compacted') return ['summary', clean(p?.message)];
-        if (p?.type === 'message' && (p.role === 'user' || p.role === 'assistant')) return [p.role, clean(textOf(p.content))];
+        if (p?.type === 'message' && (p.role === 'user' || p.role === 'assistant')) return p.role === 'user' ? withImages(clean(textOf(p.content)), p.content) : [p.role, clean(textOf(p.content))];
         if (p?.type === 'function_call' || p?.type === 'custom_tool_call') return did.begin(p.call_id, p.name, p.arguments ?? p.input);
         if (p?.type === 'function_call_output' || p?.type === 'custom_tool_call_output') did.end(p.call_id, p.output);
         return null;
@@ -146,7 +164,16 @@ const readers = {
       file = all[0]?.[1] >= since ? all[0][0] : null; // only one written during this run is surely ours
     }
     if (!file) return null;
-    const turns = events(file).map((e) => (e.type === 'USER_INPUT' ? ['user', clean(e.content)] : e.type === 'PLANNER_RESPONSE' && typeof e.content === 'string' ? ['assistant', clean(e.content)] : null)).filter(Boolean);
+    const did = steps(), wait = []; let n = 0;
+    const plain = (v) => { if (typeof v !== 'string') return v; try { return JSON.parse(v); } catch { return v; } }; // its values are often written as JSON once more
+    const turns = events(file).flatMap((e) => {
+      if (e.type === 'USER_INPUT') return [['user', clean(/<USER_REQUEST>([\s\S]*?)<\/USER_REQUEST>/.exec(e.content ?? '')?.[1] ?? e.content)]]; // the rest of it is said by the program, not by you
+      if (e.type !== 'PLANNER_RESPONSE') { if (wait.length && typeof e.content === 'string') did.end(wait.shift(), e.content.replace(/^(Created|Completed) At: .*\n/gm, ''), Number(e.exit_code) > 0); return []; }
+      return [...(typeof e.content === 'string' ? [['assistant', clean(e.content)]] : []), ...(Array.isArray(e.tool_calls) ? e.tool_calls : []).map((t) => {
+        const a = Object.fromEntries(Object.entries(t.args ?? {}).map(([k, v]) => [k, plain(v)])), asked = Array.isArray(a.questions) && a.questions.map((q) => q?.question).filter(Boolean).join(' '), file_ = a.TargetFile ?? a.AbsolutePath ?? a.Path; const id = `s${++n}`; wait.push(id);
+        return did.begin(id, t.name, asked ? { description: asked } : { ...a, ...(typeof file_ === 'string' ? { file_path: file_ } : {}) });
+      })];
+    }).filter(([, t]) => t);
     return { id: null, mtime: statSync(file).mtimeMs / 1000, turns };
   },
   cursor(cwd) {
@@ -245,7 +272,7 @@ const readers = {
       const turns = c.prepare("select id, type, data from session_message where session_id = ? and type in ('user','assistant','compaction') order by seq").all(s.id).flatMap((m) => {
         const d = JSON.parse(m.data);
         if (m.type === 'compaction') return [['summary', clean(d.summary)]];
-        if (m.type === 'user') return [['user', clean(d.text)]];
+        if (m.type === 'user') return [withImages(clean(d.text), d.files)];
         return (d.content?.length ? d.content : parts.get(m.id) ?? []).map((b) => {
           if (b?.type === 'text') return ['assistant', clean(b.text)];
           if (b?.type !== 'tool') return null;

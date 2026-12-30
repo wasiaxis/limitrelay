@@ -564,7 +564,7 @@ class View:
         row = box(False, 4)
         row.set_homogeneous(True)
         buttons = [('Start', lambda _: self.run(['go'], True))] if v.get('best') else []
-        buttons += [('Open', lambda _: self.run([], True)), ('History', lambda _: self.show('history'))]
+        buttons += [('Open', lambda _: self.run(['widget', 'chats'])), ('History', lambda _: self.show('history'))]
         if shutil.which('zenity'):
             buttons.append(('Style', lambda _: self.run(['widget', 'customize'])))
         for words, action in buttons:

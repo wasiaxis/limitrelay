@@ -62,8 +62,9 @@ process.stdin.on('data', (d) => { process.stdout.write('SAW' + JSON.stringify(St
     renameSync(`${request}.new`, `${request}.keys`);
     for (let i = 0; i < 200 && !existsSync(`${request}.said`); i++) await new Promise((r) => setTimeout(r, 50));
     assert.equal(readFileSync(`${request}.said`, 'utf8'), 'ok');
-    await seen('SAW"half"');
-    const got = [...out.matchAll(/SAW("(?:[^"\\]|\\.)*")/g)].map((m) => JSON.parse(m[1])).join('');
+    const read = () => [...out.matchAll(/SAW("(?:[^"\\]|\\.)*")/g)].map((m) => JSON.parse(m[1])).join('');
+    for (let i = 0; i < 200 && !read().endsWith('phone\rhalf'); i++) await new Promise((r) => setTimeout(r, 50)); // “half” is there twice: wait for the second
+    const got = read();
     assert.match(got, /half[\x7f\b]{4}phone\rhalf$/);
     child.stdin.write('q');
     assert.equal(await closed, 3, err);
@@ -87,8 +88,14 @@ test('paste asks for the copied pictures and puts them in', { skip: !powershellE
     await seen('PUT-picture+--paste=16');
     child.stdin.write('\x1bOQ');
     await seen('PUT-speak+--toggle');
+    child.stdin.write('\x1bOR');
+    await seen('PUT-listen+--toggle');
     child.stdin.write('\x1bOS');
     await seen('PUT-picture+--toggle');
+    child.stdin.write('\x1b[17~');
+    await seen('PUT-chat');
+    child.stdin.write('\x1b[200~کام\t5\x1b[201~');
+    await seen(`PUT-picture+--paste=${Buffer.from('\x1b[200~کام\t5\x1b[201~').toString('hex')}`);
     child.stdin.write('q');
     await closed;
   } finally { child.kill(); }

@@ -2,7 +2,8 @@
 // Claude and Codex keep the conversation; Copilot, OpenCode, Qwen and Pi get a handoff file;
 // Antigravity and Cursor keep one login, so they sign in again.
 import { spawn } from 'node:child_process';
-import { mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { mkdirSync, readdirSync, rmSync, statSync, utimesSync } from 'node:fs';
+import { uptime } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as logins from './accounts.js';
@@ -50,6 +51,34 @@ export const others = (rows, tool, now) => names(tool).filter((n) => n !== now)
 const folder = () => path.join(stateDir(), 'windows');
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 
+/** Written before this computer was started: its number may belong to another program by now. */
+const old = (file) => { try { return statSync(file).mtimeMs < Date.now() - uptime() * 1000 - 60000; } catch { return true; } };
+
+// The chats that you did not close. When one is gone all the same (the computer stopped, or something ended it), it is opened again.
+const keptIn = () => path.join(stateDir(), 'kept');
+/** For src/run.js, about its own chat. Nothing: you closed it. */
+export function remember(data) {
+  const file = path.join(keptIn(), `${process.pid}.json`);
+  if (!data) return rmSync(file, { force: true });
+  mkdirSync(keptIn(), { recursive: true, mode: 0o700 }); writeJson(file, { ...data, pid: process.pid }, 0o600);
+}
+export const stillHere = () => { const t = new Date(); try { utimesSync(path.join(keptIn(), `${process.pid}.json`), t, t); } catch { /* it was closed */ } };
+/** Those that were cut off: [{ file, seen, tool, account, cwd, chat, … }]. */
+export function cutOff() {
+  let files = []; try { files = readdirSync(keptIn()).filter((f) => /^\d+\.json$/.test(f)); } catch { /* none */ }
+  return files.flatMap((f) => { const file = path.join(keptIn(), f), k = readJson(file, null); if (!k?.pid) { rmSync(file, { force: true }); return []; } if (alive(k.pid) && !old(file)) return []; try { return [{ ...k, file, seen: statSync(file).mtimeMs }]; } catch { return []; } });
+}
+
+// What became of a chat, for a week: its number, its conversation and why it ended. Each in a file of its own, as two can end at once.
+const pastIn = () => path.join(stateDir(), 'past');
+export function ends(data) {
+  try {
+    mkdirSync(pastIn(), { recursive: true, mode: 0o700 }); writeJson(path.join(pastIn(), `${process.pid}.json`), { ...data, pid: process.pid, ended: Date.now() }, 0o600);
+    for (const f of readdirSync(pastIn())) try { if (Date.now() - statSync(path.join(pastIn(), f)).mtimeMs > 7 * 86400000) rmSync(path.join(pastIn(), f)); } catch { /* gone already */ }
+  } catch { /* the disk is full or away */ }
+}
+export function past() { let files = []; try { files = readdirSync(pastIn()).filter((f) => /^\d+\.json$/.test(f)); } catch { /* none */ } return files.map((f) => readJson(path.join(pastIn(), f), null)).filter((p) => p?.pid && p.chat).sort((a, b) => b.ended - a.ended); }
+
 /** Kept by each LimitRelay window for as long as it is open. */
 export function here(data) {
   const file = path.join(folder(), `${process.pid}.json`);
@@ -63,7 +92,7 @@ export function open(tool) {
   try { files = readdirSync(folder()).filter((f) => /^\d+\.json$/.test(f)); } catch { /* none yet */ }
   return files.flatMap((f) => {
     const w = readJson(path.join(folder(), f), null);
-    if (w?.pid && alive(w.pid)) return !tool || w.tool === tool ? [w] : [];
+    if (w?.pid && alive(w.pid) && !old(path.join(folder(), f))) return !tool || w.tool === tool ? [w] : [];
     rmSync(path.join(folder(), f), { force: true });
     return [];
   });
@@ -78,7 +107,7 @@ export function move(windows, account) {
 // ---- what the widget draws ----
 
 /** One group for each AI on this computer, ready to draw: its accounts, then a way to add one. `run` follows `limitrelay widget`. */
-export const groups = (rows, figures = 'used') => ['claude', 'codex', 'antigravity', 'copilot', 'opencode', 'cursor', 'qwen', 'kimi', 'pi'].filter(installed).map((tool) => {
+export const groups = (rows, figures = 'used') => ['claude', 'codex', 'antigravity', 'copilot', 'opencode', 'cursor', 'qwen', 'kimi', 'pi', 'grok', 'gemini', 'kiro', 'devin'].filter(installed).map((tool) => {
   const kind = how(tool);
   if (kind === 'signin') return { tool, title: title(tool), rows: [{ title: 'Sign in with another account…', sub: 'It keeps one account at a time', on: false, add: true, run: `profile ${tool} main switch` }] };
   const now = selected(tool);

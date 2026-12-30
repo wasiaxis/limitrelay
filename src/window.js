@@ -45,12 +45,16 @@ function run(argv) {
   const spots = []; // where the pointer is a hand: every target and footer link
   let content = null;
   let current = 0;
-  const light = (at) => {
+  let scroll = null; // the list, when it is longer than the screen
+  let doc = null;
+  const light = (at, seen) => {
     current = (at + targets.length) % targets.length;
     targets.forEach((t, i) => {
       t.box.fillColor = i === current ? t.hover : t.fill;
       t.box.borderWidth = i === current ? 2 : 0;
     });
+    const t = targets[current];
+    if (seen && doc && t.listed) doc.scrollRectToVisible($.NSMakeRect(t.x, t.y - 5, t.w, t.h + 10));
   };
   const take = (tag) => {
     // a footer link opens its page and leaves the window where it is
@@ -60,6 +64,12 @@ function run(argv) {
   };
   const hovered = (event) => {
     const p = event.locationInWindow;
+    if (scroll) { // a row moves with the list, and is there only where the list is
+      const q = doc.convertPointFromView(p, $());
+      const f = scroll.frame;
+      if (p.y >= f.origin.y && p.y <= f.origin.y + f.size.height) return targets.findIndex((t) => t.listed && q.x >= t.x && q.x <= t.x + t.w && q.y >= t.y && q.y <= t.y + t.h);
+      return targets.findIndex((t) => !t.listed && p.x >= t.x && p.x <= t.x + t.w && p.y >= t.y && p.y <= t.y + t.h);
+    }
     return targets.findIndex((t) => p.x >= t.x && p.x <= t.x + t.w && p.y >= t.y && p.y <= t.y + t.h);
   };
   ObjC.registerSubclass({
@@ -77,8 +87,8 @@ function run(argv) {
           const key = Number(event.keyCode);
           const shift = Number(event.modifierFlags) & (1 << 17);
           const digit = Number(ObjC.unwrap(event.charactersIgnoringModifiers));
-          if (key === 125 || key === 124 || (key === 48 && !shift)) light(current + 1);
-          else if (key === 126 || key === 123 || (key === 48 && shift)) light(current - 1);
+          if (key === 125 || key === 124 || (key === 48 && !shift)) light(current + 1, true);
+          else if (key === 126 || key === 123 || (key === 48 && shift)) light(current - 1, true);
           else if (key === 36 || key === 76 || key === 49) take(targets[current].tag);
           else if (key === 53 || key === 51) app.stopModal; // esc, delete: back
           else if (digit >= 1 && digit <= (spec.items || []).length) take(999 + digit);
@@ -120,8 +130,10 @@ function run(argv) {
   const heading = lines[0];
   const body = lines.slice(1).join('\n').trim();
   const places = []; // [view, x, top, width, height]
+  const rows = []; // the same, for the list
+  let into = places;
   let top = 24;
-  const put = (view, x, width, height, at) => places.push([view, x, at === undefined ? top : at, width, height]);
+  const put = (view, x, width, height, at) => into.push([view, x, at === undefined ? top : at, width, height]);
 
   const label = (text, size, weight, colour, width) => {
     const l = $.NSTextField.wrappingLabelWithString(text);
@@ -184,7 +196,7 @@ function run(argv) {
   const choosable = (box, tag, x, w, h, fill, hover, at) => {
     box.borderColor = rgb(...ACCENT);
     box.fillColor = fill;
-    targets.push({ box, tag, x, w, h, at, fill, hover });
+    targets.push({ box, tag, x, w, h, at, fill, hover, listed: into === rows });
   };
   const symbol = (name, colour, x, size, at) => {
     const image = $.NSImage.imageWithSystemSymbolNameAccessibilityDescription(name, name);
@@ -194,6 +206,8 @@ function run(argv) {
     put(view, x, size, size, at);
   };
 
+  const from = top;
+  into = rows;
   (spec.items || []).forEach((item, i) => {
     const marked = item.startsWith('● ');
     const add = item.startsWith('＋ ');
@@ -234,6 +248,11 @@ function run(argv) {
     top += height + 7;
   });
   const listed = (spec.items || []).length;
+  into = places;
+  const screen = $.NSScreen.mainScreen.visibleFrame;
+  const long = top - from;
+  const fits = Math.max(150, Math.floor((spec.tall || screen.size.height) - from - 140));
+  if (long > fits) top = from + fits; else places.push(...rows);
   if (listed) top += 8;
 
   // buttons: the last is the one to press. Long ones are stacked, short ones sit in a row at the right.
@@ -279,7 +298,12 @@ function run(argv) {
     top += 20;
   }
   const height = top + (links.length ? 12 : 22);
-  targets.forEach((t) => { t.y = height - t.at - t.h; spots.push([t.x, t.y, t.w, t.h]); });
+  const rolls = long > fits;
+  targets.forEach((t) => {
+    if (rolls && t.listed) { t.y = long - (t.at - from) - t.h; return; }
+    t.y = height - t.at - t.h; spots.push([t.x, t.y, t.w, t.h]);
+  });
+  if (rolls) spots.push([PAD, height - from - fits, WIDTH - 2 * PAD, fits]);
   linked.forEach(([x, w, at, h]) => spots.push([x, height - at - h, w, h]));
 
   const window = $.NSWindow.alloc.initWithContentRectStyleMaskBackingDefer($.NSMakeRect(0, 0, WIDTH, height), 1 | 32768, 2, false);
@@ -299,14 +323,28 @@ function run(argv) {
     view.frame = $.NSMakeRect(x, height - at - h, w, h);
     content.addSubview(view);
   });
+  if (rolls) {
+    scroll = $.NSScrollView.alloc.initWithFrame($.NSMakeRect(0, height - from - fits, WIDTH, fits));
+    doc = $.NSView.alloc.initWithFrame($.NSMakeRect(0, 0, WIDTH, long));
+    rows.forEach(([view, x, at, w, h]) => {
+      view.frame = $.NSMakeRect(x, long - (at - from) - h, w, h);
+      doc.addSubview(view);
+    });
+    scroll.drawsBackground = false;
+    scroll.borderType = 0;
+    scroll.hasVerticalScroller = true;
+    scroll.scrollerStyle = 1; // over the list, not beside it
+    scroll.documentView = doc;
+    content.addSubview(scroll);
+    doc.scrollPoint($.NSMakePoint(0, long - fits));
+  }
   // start on the account in use, or on the button to press
   const inUse = (spec.items || []).findIndex((t) => t.startsWith('● '));
   // never on a button that removes or signs out: a stray Enter must not do that
   const risky = ['Remove', 'Sign out'].includes(buttons[buttons.length - 1]);
-  light(listed ? (spec.start ?? Math.max(0, inUse)) : risky ? 0 : targets.length - 1);
+  light(listed ? (spec.start ?? Math.max(0, inUse)) : risky ? 0 : targets.length - 1, true);
   // the same top edge every time, so that going from one screen to the next does not jump
-  const screen = $.NSScreen.mainScreen.visibleFrame;
-  window.setFrameTopLeftPoint($.NSMakePoint(screen.origin.x + (screen.size.width - WIDTH) / 2, screen.origin.y + screen.size.height * 0.85));
+  window.setFrameTopLeftPoint($.NSMakePoint(screen.origin.x + (screen.size.width - WIDTH) / 2, screen.origin.y + Math.min(screen.size.height - 8, Math.max(screen.size.height * 0.85, height + 8))));
   // beside the browser's sign-in page, never on top of it: the top right corner
   if (spec.aside) window.setFrameTopLeftPoint($.NSMakePoint(screen.origin.x + screen.size.width - WIDTH - 12, screen.origin.y + screen.size.height - 12));
 

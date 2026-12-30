@@ -5,7 +5,9 @@ node_modules/
 accounts.json
 notes/
 dist/
+src/mac/LimitRelay
 build/
 plus/
 *.lrp
 *.pem
+__pycache__/
