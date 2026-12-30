@@ -145,7 +145,7 @@ while 1:
     const { cookie } = await ask(port, '/api/enter', { body: { key: url.hash.slice(3) } });
     let id; for (let i = 0; i < 150 && !id; i++) { id = JSON.parse((await ask(port, '/api/chats', { cookie })).text).chats[0]?.id; if (!id) await wait(100); }
     const read = async () => JSON.parse((await ask(port, `/api/screen?id=${id}&v=`, { cookie })).text), size = (d) => /SIZE (\d+)x/.exec(d.lines?.map((l) => l.map(([x]) => x).join('')).join('\n'))?.[1];
-    const until = async (n) => { let d; for (let i = 0; i < 80; i++) { d = await read(); if (size(d) === n) return d; await wait(100); } assert.fail(`${size(d)}, not ${n}`); };
+    const until = async (n) => { let d; for (let i = 0; i < 80; i++) { d = await read(); if (size(d) === n && String(d.cols) === n) return d; await wait(100); } assert.fail(`${size(d)}, not ${n}`); };
     assert.equal((await until('170')).fits, true);
     assert.equal((await ask(port, '/api/size', { cookie, body: { id, cols: 80, rows: 24 } })).code, 200);
     assert.equal((await until('80')).cols, 80);

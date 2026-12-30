@@ -33,7 +33,7 @@ function place(name) {
 const id = a.includes('--resume') ? a[a.indexOf('--resume') + 1] : '11111111-2222-4333-8444-555555555555', f = ${JSON.stringify(log)} + '/' + id + '.jsonl'; fs.appendFileSync(${JSON.stringify(path.join(dir, 'runs'))}, process.pid + ' ' + a.join(' ') + '\\n');
 fs.writeFileSync(process.env.LIMITRELAY_SUPERVISOR + '.chat', id); process.stdin.setRawMode(true); process.stdin.on('data', (d) => fs.appendFileSync(${JSON.stringify(path.join(dir, 'got'))}, d));
 if (process.env.QUIET !== '1') fs.appendFileSync(f, JSON.stringify({ type: 'user', sessionId: id, cwd: process.cwd(), timestamp: new Date().toISOString(), message: { role: 'user', content: 'work' } }) + '\\n');
-let n = 0; setInterval(() => { process.stdout.write('step ' + ++n + ' ' + 'x'.repeat(900) + '\\r\\n'); fs.writeFileSync(${JSON.stringify(path.join(dir, 'step'))}, process.pid + ' ' + n); }, 100);`);
+let n = 0; setInterval(() => { process.stdout.write('step ' + ++n + ' ' + 'x'.repeat(900) + '\\r\\n'); fs.writeFileSync(${JSON.stringify(path.join(dir, 'step.new'))}, process.pid + ' ' + n); fs.renameSync(${JSON.stringify(path.join(dir, 'step.new'))}, ${JSON.stringify(path.join(dir, 'step'))}); }, 100);`);
   writeFileSync(path.join(b, 'claude'), `#!/bin/sh\nexec "${process.execPath}" "${path.join(b, 'ai.cjs')}" "$@"\n`, { mode: 0o755 });
   const env = { ...process.env, HOME: dir, LIMITRELAY_HOME: state, LIMITRELAY_NO_OPEN: '1', LIMITRELAY_NO_SHOW: '1', LIMITRELAY_NO_UPDATE_CHECK: '1', LIMITRELAY_NO_NOTIFY: '1', PATH: `${b}${path.delimiter}${process.env.PATH}` };
   for (const k of Object.keys(env)) if (/^CLAUDE|^LIMITRELAY_(SUPERVISOR|HOSTED|TOOL|ACCOUNT|LINE|BAR|OWN)/.test(k)) delete env[k];

@@ -115,6 +115,8 @@ def main():
 
     hosted = os.environ.pop("LIMITRELAY_HOSTED", "")  # the chat is in the LimitRelay window alone, which says how large it is
 
+    last = {"size": (36, 110)}
+
     def size():
         if hosted:
             try:
@@ -123,8 +125,12 @@ def main():
                 return max(5, min(300, lines)), max(20, min(500, cols))
             except (OSError, ValueError):
                 pass
-        s = os.get_terminal_size(1)
-        return s.lines, s.columns
+        try:
+            s = os.get_terminal_size(1)
+            last["size"] = s.lines, s.columns
+        except OSError:  # it was closed this very moment: the loop below sees it too, and must live to do so
+            state["gone" if opts.get("keep") and not state["away"] else "stop"] = True
+        return last["size"]
 
     def layout():
         lines, cols = size()
@@ -203,10 +209,7 @@ def main():
         spec = importlib.util.spec_from_file_location("host", os.path.join(os.path.dirname(os.path.abspath(__file__)), "host.py"))
         host = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(host)
-        try:
-            rows, wide = size()
-        except OSError:
-            rows, wide = 36, 110
+        rows, wide = last["size"]
         here, there = os.openpty()  # a terminal that nobody sees, in place of the one that is gone
         set_size(here, max(12, rows), max(40, wide))
         tty.setraw(there)
@@ -715,7 +718,10 @@ def main():
             tail += b"\x1b[%d;1H\x1b[2K" % (height + 1 + i)
         out(tail + b"\x1b8")
         shown(1.0)
-        termios.tcsetattr(0, termios.TCSANOW if way["since"] else termios.TCSADRAIN, old)  # one that hangs would never have taken it all
+        try:
+            termios.tcsetattr(0, termios.TCSANOW if way["since"] else termios.TCSADRAIN, old)  # one that hangs would never have taken it all
+        except (OSError, termios.error):
+            pass
     code = os.waitstatus_to_exitcode(status) if status is not None and hasattr(os, "waitstatus_to_exitcode") else (status or 0) >> 8
     sys.exit(code if code >= 0 else 128 - code)
 
