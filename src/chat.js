@@ -449,7 +449,7 @@ export async function serve() {
       if (!known) return answer(401, { error: 'Open this window again: press F6 in a chat, or type lmr chat.' });
       if (now() - marked > 5 || !existsSync(marker)) watching(); // by its own clock: with alerts off nobody else keeps it fresh, and the chats went blank
       last = now();
-      if (!post && url.pathname === '/api/chats') return answer(200, { version: VERSION, update: { newer: updates.available(), ...updates.progress(), ...(changed() ? { ready: updates.spelled(updates.installed()) || 'new', works: works() } : {}) }, shown: updates.spelled(VERSION), chats: windows().map(shown), look: chosen(), choices: LOOK, voice: voice.status() });
+      if (!post && url.pathname === '/api/chats') return answer(200, { version: VERSION, update: { newer: updates.available(), ...updates.progress(), ...(changed() && updates.installed() !== VERSION ? { ready: updates.spelled(updates.installed()) || 'new', works: works() } : {}) }, shown: updates.spelled(VERSION), chats: windows().map(shown), look: chosen(), choices: LOOK, voice: voice.status() });
       if (!post && url.pathname === '/api/news') return answer(200, await updates.news());
       if (post && url.pathname === '/api/update') {
         if (!body.fresh) return answer(200, { newer: updates.available(), ...updates.begin() });
