@@ -89,7 +89,7 @@ writeFileSync(${JSON.stringify(path.join(at.dir, 'answers'))}, readFileSync(base
   at.run([['READY', 'half a '], ['GOT-from', ''], ['GOT-from', 'sentence\r'], ['GOT-half', 'quit\r']], [bin, 'opencode']);
   if (phone.exitCode === null) await new Promise((r) => phone.on('close', r));
   assert.deepEqual(readFileSync(path.join(at.dir, 'sent'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)[0]), ['from the phone', 'half a sentence', 'quit']);
-  assert.match(readFileSync(path.join(at.dir, 'answers'), 'utf8'), /^\d+ \d+ say fit\|ok\|/);
+  assert.match(readFileSync(path.join(at.dir, 'answers'), 'utf8'), /^\d+ \d+ say fit \d+\|ok\|/);
 });
 
 test('Ctrl+V puts every copied picture into the chat, and is left alone when none was copied', { skip: process.platform === 'win32', timeout: 90000 }, (t) => {
